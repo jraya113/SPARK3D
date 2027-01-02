@@ -2,7 +2,7 @@
 #include "spark3d/kernel/library_faults.hpp"
 
 #include "kernel_helpers.hpp"
-#include "mass_properties.hpp"
+#include "spark3d/kernel/mass_properties.hpp"
 #include "topology_tracker.hpp"
 
 #include <BRepAlgoAPI_Cut.hxx>

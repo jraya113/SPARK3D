@@ -30,12 +30,23 @@ add_library(spark3d_io STATIC
     src/brep_io.cpp
     src/part_looks.cpp
     src/part_looks.hpp
+    src/step_annotation_parts.cpp
+    src/step_annotation_parts.hpp
+    src/step_annotation_reading.cpp
     src/step_annotations.cpp
     src/step_annotations.hpp
     src/step_callouts.cpp
     src/step_callouts.hpp
+    src/step_completion.cpp
+    src/step_completion.hpp
     src/step_cycles.cpp
     src/step_cycles.hpp
+    src/step_text.cpp
+    src/step_text.hpp
+    src/step_tolerance_details.cpp
+    src/step_tolerance_details.hpp
+    src/step_views.cpp
+    src/step_views.hpp
     src/tolerance_signs.cpp
     src/tolerance_signs.hpp
     src/mesh_io.cpp

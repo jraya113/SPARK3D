@@ -186,101 +186,51 @@ std::optional<Vec3> TipOf(const Shape& section) {
 
 } // namespace
 
-Result<std::vector<Shape>> MatchSections(const std::vector<Shape>& sections, const std::vector<MatchedPlaces>& sets) {
+namespace {
+
+/// Divides sections so that they have the same number of edges
+class SectionMatching {
+public:
+    SectionMatching(const std::vector<Shape>& sections, const std::vector<MatchedPlaces>& sets) : sections_(sections), sets_(sets) {}
+
+    Result<std::vector<Shape>> Run();
+
+private:
     using Out = Result<std::vector<Shape>>;
-    return Guarded("The sections could not be matched", [&]() -> Out {
-        if (sets.empty() || sets.size() > kMostSets) {
-            return Out::Failure(sets.empty() ? "Add a set of points first" : "There are too many sets of points");
+
+    std::string ReadSections();
+    std::string AlignStarts();
+    void DivideStretches();
+    std::string MakeWires();
+
+    const std::vector<Shape>& sections_;
+    const std::vector<MatchedPlaces>& sets_;
+    std::vector<std::optional<Walk>> walks_; // None for a section that is a point
+    std::optional<bool> closed_;
+    std::size_t stretches_ = 0;
+    std::vector<Shape> matched_;
+};
+
+Result<std::vector<Shape>> SectionMatching::Run() {
+    {
+        if (const std::string problem = ReadSections(); !problem.empty()) {
+            return Out::Failure(problem);
         }
-        for (const auto& set : sets) {
-            if (set.size() != sections.size() || !std::all_of(set.begin(), set.end(), [](double v) { return std::isfinite(v); })) {
-                return Out::Failure("Each set of points needs one place on every section");
-            }
-        }
-        std::vector<std::optional<Walk>> walks; // None for a section that is a point
-        std::optional<bool> closed;
-        for (const auto& section : sections) {
-            if (section.IsNull()) {
-                return Out::Failure("A section is empty");
-            }
-            if (UnwrapShape(section).ShapeType() == TopAbs_VERTEX) {
-                walks.emplace_back();
-                continue;
-            }
-            auto outline = Outline::Of(UnwrapShape(section));
-            if (!outline) {
-                return Out::Failure("Each section must be one line without branches or holes");
-            }
-            if (closed && *closed != outline->IsClosed()) {
-                return Out::Failure("The sections must be all open or all closed");
-            }
-            closed = outline->IsClosed();
-            walks.emplace_back(Walk{std::move(*outline)});
-        }
-        if (!closed) {
+        if (!closed_) {
             return Out::Failure("A loft needs at least one section that is not a point");
         }
 
-        // Each walk starts at the first set, or at the end of an open line, and all go the same way around.
-        std::vector<std::size_t> order(sets.size());
-        for (std::size_t i = 0; i < order.size(); ++i) {
-            order[i] = i;
-        }
-        const Walk* before = nullptr;
-        for (std::size_t s = 0; s < walks.size(); ++s) {
-            if (!walks[s]) {
-                continue;
-            }
-            Walk& walk = *walks[s];
-            const auto look = [&](bool backwards) {
-                walk.backwards = backwards;
-                walk.begin = *closed ? walk.outline.PositionOf(sets[order[0]][s]) : backwards ? 1.0 : 0.0;
-                walk.places.clear();
-                for (const auto set : order) {
-                    walk.places.push_back(walk.Seen(walk.outline.PositionOf(sets[set][s])));
-                }
-                if (*closed) {
-                    walk.places.front() = 0.0;
-                }
-            };
-            if (before == nullptr) {
-                look(false);
-                const auto places = walk.places;
-                std::sort(order.begin(), order.end(), [&](std::size_t a, std::size_t b) { return places[a] < places[b]; });
-                look(false);
-                if (!InOrder(walk.places)) {
-                    return Out::Failure("Two sets of points have the same place on a section");
-                }
-            } else {
-                bool turned = false;
-                if (*closed) {
-                    const gp_Vec turn = before->outline.Turn() * (before->backwards ? -1.0 : 1.0);
-                    turned = turn.Dot(walk.outline.Turn()) < 0.0;
-                } else {
-                    const auto end = [](const Walk& w, double seen) { return w.outline.PointAt(w.OnOutline(seen)); };
-                    look(false);
-                    turned = end(*before, 0.0).Distance(end(walk, 0.0)) + end(*before, 1.0).Distance(end(walk, 1.0)) >
-                             end(*before, 0.0).Distance(end(walk, 1.0)) + end(*before, 1.0).Distance(end(walk, 0.0));
-                }
-                look(turned);
-                if (!InOrder(walk.places)) {
-                    look(!turned); // The sets themselves tell the way.
-                    if (!InOrder(walk.places)) {
-                        return Out::Failure("The sets of points cross each other. Each section must meet them in the same order");
-                    }
-                }
-            }
-            before = &walk;
+        if (const std::string problem = AlignStarts(); !problem.empty()) {
+            return Out::Failure(problem);
         }
 
         // Stretches between neighboring sets, with the corners that lie in them
-        std::size_t stretches = 0;
-        for (auto& walk : walks) {
+        for (auto& walk : walks_) {
             if (!walk) {
                 continue;
             }
             auto& places = walk->places;
-            if (!*closed && places.front() > kSame) {
+            if (!*closed_ && places.front() > kSame) {
                 places.insert(places.begin(), 0.0);
             }
             if (places.back() < 1.0 - kSame) {
@@ -288,14 +238,14 @@ Result<std::vector<Shape>> MatchSections(const std::vector<Shape>& sections, con
             }
             places.front() = 0.0;
             places.back() = 1.0;
-            if (stretches != 0 && stretches != places.size() - 1) {
+            if (stretches_ != 0 && stretches_ != places.size() - 1) {
                 return Out::Failure("A set of points lies at the end of one line, but not at the end of the others");
             }
-            stretches = places.size() - 1;
-            walk->corners.resize(stretches);
+            stretches_ = places.size() - 1;
+            walk->corners.resize(stretches_);
             for (const double corner : walk->outline.Corners()) {
                 const double seen = walk->Seen(corner);
-                for (std::size_t i = 0; i < stretches; ++i) {
+                for (std::size_t i = 0; i < stretches_; ++i) {
                     if (seen > places[i] + kSame && seen < places[i + 1] - kSame) {
                         walk->corners[i].push_back((seen - places[i]) / (places[i + 1] - places[i]));
                     }
@@ -305,79 +255,181 @@ Result<std::vector<Shape>> MatchSections(const std::vector<Shape>& sections, con
                 std::sort(corners.begin(), corners.end());
             }
         }
-        for (std::size_t i = 0; i < stretches; ++i) {
-            // Sections with as many corners as each other join corner to corner, and the smooth ones follow.
-            std::size_t count = 0;
-            bool isEven = true;
-            for (const auto& walk : walks) {
-                if (walk && !walk->corners[i].empty()) {
-                    isEven = isEven && (count == 0 || count == walk->corners[i].size());
-                    count = walk->corners[i].size();
-                }
-            }
-            std::vector<double> shared;
-            if (isEven) {
-                double with = 0.0;
-                shared.assign(count, 0.0);
-                for (const auto& walk : walks) {
-                    if (walk && !walk->corners[i].empty()) {
-                        with += 1.0;
-                        for (std::size_t c = 0; c < count; ++c) {
-                            shared[c] += walk->corners[i][c];
-                        }
-                    }
-                }
-                for (auto& value : shared) {
-                    value /= with;
-                }
-            } else {
-                for (const auto& walk : walks) {
-                    if (walk) {
-                        shared.insert(shared.end(), walk->corners[i].begin(), walk->corners[i].end());
-                    }
-                }
-                std::sort(shared.begin(), shared.end());
-                shared.erase(std::unique(shared.begin(), shared.end(), [](double a, double b) { return b - a < 1.0e-3; }), shared.end());
-            }
-            for (auto& walk : walks) {
-                if (walk && !(isEven && !walk->corners[i].empty())) {
-                    std::vector<double> own = walk->corners[i];
-                    walk->corners[i] = shared;
-                    for (auto& value : walk->corners[i]) { // Stay exactly on its own corners.
-                        for (const double corner : own) {
-                            value = std::abs(value - corner) < 1.0e-3 ? corner : value;
-                        }
-                    }
-                }
-            }
-        }
+        DivideStretches();
 
-        std::vector<Shape> matched;
-        for (std::size_t s = 0; s < sections.size(); ++s) {
-            if (!walks[s]) {
-                matched.push_back(sections[s]);
-                continue;
-            }
-            const Walk& walk = *walks[s];
-            std::vector<double> cuts;
-            for (std::size_t i = 0; i < stretches; ++i) {
-                cuts.push_back(walk.places[i]);
-                for (const double corner : walk.corners[i]) {
-                    cuts.push_back(walk.places[i] + corner * (walk.places[i + 1] - walk.places[i]));
-                }
-            }
-            cuts.push_back(1.0);
-            BRepBuilderAPI_MakeWire wire;
-            for (std::size_t i = 0; i + 1 < cuts.size(); ++i) {
-                wire.Add(walk.outline.PartAround(walk.OnOutline(0.5 * (cuts[i] + cuts[i + 1])), 0.5 * (cuts[i + 1] - cuts[i]), walk.backwards));
-                if (!wire.IsDone()) {
-                    return Out::Failure("The sections could not be matched");
-                }
-            }
-            matched.push_back(WrapShape(wire.Wire()));
+        if (const std::string problem = MakeWires(); !problem.empty()) {
+            return Out::Failure(problem);
         }
-        return Out::Success(std::move(matched));
-    });
+        return Out::Success(std::move(matched_));
+    }
+}
+
+std::string SectionMatching::ReadSections() {
+    if (sets_.empty() || sets_.size() > kMostSets) {
+        return sets_.empty() ? "Add a set of points first" : "There are too many sets of points";
+    }
+    for (const auto& set : sets_) {
+        if (set.size() != sections_.size() || !std::all_of(set.begin(), set.end(), [](double v) { return std::isfinite(v); })) {
+            return "Each set of points needs one place on every section";
+        }
+    }
+    for (const auto& section : sections_) {
+        if (section.IsNull()) {
+            return "A section is empty";
+        }
+        if (UnwrapShape(section).ShapeType() == TopAbs_VERTEX) {
+            walks_.emplace_back();
+            continue;
+        }
+        auto outline = Outline::Of(UnwrapShape(section));
+        if (!outline) {
+            return "Each section must be one line without branches or holes";
+        }
+        if (closed_ && *closed_ != outline->IsClosed()) {
+            return "The sections must be all open or all closed";
+        }
+        closed_ = outline->IsClosed();
+        walks_.emplace_back(Walk{std::move(*outline)});
+    }
+    return {};
+}
+
+std::string SectionMatching::AlignStarts() {
+    // Each walk starts at the first set, or at the end of an open line, and all go the same way around.
+    std::vector<std::size_t> order(sets_.size());
+    for (std::size_t i = 0; i < order.size(); ++i) {
+        order[i] = i;
+    }
+    const Walk* before = nullptr;
+    for (std::size_t s = 0; s < walks_.size(); ++s) {
+        if (!walks_[s]) {
+            continue;
+        }
+        Walk& walk = *walks_[s];
+        const auto look = [&](bool backwards) {
+            walk.backwards = backwards;
+            walk.begin = *closed_ ? walk.outline.PositionOf(sets_[order[0]][s]) : backwards ? 1.0
+                                                                                            : 0.0;
+            walk.places.clear();
+            for (const auto set : order) {
+                walk.places.push_back(walk.Seen(walk.outline.PositionOf(sets_[set][s])));
+            }
+            if (*closed_) {
+                walk.places.front() = 0.0;
+            }
+        };
+        if (before == nullptr) {
+            look(false);
+            const auto places = walk.places;
+            std::sort(order.begin(), order.end(), [&](std::size_t a, std::size_t b) { return places[a] < places[b]; });
+            look(false);
+            if (!InOrder(walk.places)) {
+                return "Two sets of points have the same place on a section";
+            }
+        } else {
+            bool turned = false;
+            if (*closed_) {
+                const gp_Vec turn = before->outline.Turn() * (before->backwards ? -1.0 : 1.0);
+                turned = turn.Dot(walk.outline.Turn()) < 0.0;
+            } else {
+                const auto end = [](const Walk& w, double seen) { return w.outline.PointAt(w.OnOutline(seen)); };
+                look(false);
+                turned = end(*before, 0.0).Distance(end(walk, 0.0)) + end(*before, 1.0).Distance(end(walk, 1.0)) >
+                         end(*before, 0.0).Distance(end(walk, 1.0)) + end(*before, 1.0).Distance(end(walk, 0.0));
+            }
+            look(turned);
+            if (!InOrder(walk.places)) {
+                look(!turned); // The sets themselves tell the way.
+                if (!InOrder(walk.places)) {
+                    return "The sets of points cross each other. Each section must meet them in the same order";
+                }
+            }
+        }
+        before = &walk;
+    }
+    return {};
+}
+
+void SectionMatching::DivideStretches() {
+    for (std::size_t i = 0; i < stretches_; ++i) {
+        // Sections with as many corners as each other join corner to corner, and the smooth ones follow.
+        std::size_t count = 0;
+        bool isEven = true;
+        for (const auto& walk : walks_) {
+            if (walk && !walk->corners[i].empty()) {
+                isEven = isEven && (count == 0 || count == walk->corners[i].size());
+                count = walk->corners[i].size();
+            }
+        }
+        std::vector<double> shared;
+        if (isEven) {
+            double with = 0.0;
+            shared.assign(count, 0.0);
+            for (const auto& walk : walks_) {
+                if (walk && !walk->corners[i].empty()) {
+                    with += 1.0;
+                    for (std::size_t c = 0; c < count; ++c) {
+                        shared[c] += walk->corners[i][c];
+                    }
+                }
+            }
+            for (auto& value : shared) {
+                value /= with;
+            }
+        } else {
+            for (const auto& walk : walks_) {
+                if (walk) {
+                    shared.insert(shared.end(), walk->corners[i].begin(), walk->corners[i].end());
+                }
+            }
+            std::sort(shared.begin(), shared.end());
+            shared.erase(std::unique(shared.begin(), shared.end(), [](double a, double b) { return b - a < 1.0e-3; }), shared.end());
+        }
+        for (auto& walk : walks_) {
+            if (walk && !(isEven && !walk->corners[i].empty())) {
+                std::vector<double> own = walk->corners[i];
+                walk->corners[i] = shared;
+                for (auto& value : walk->corners[i]) { // Stay exactly on its own corners.
+                    for (const double corner : own) {
+                        value = std::abs(value - corner) < 1.0e-3 ? corner : value;
+                    }
+                }
+            }
+        }
+    }
+}
+
+std::string SectionMatching::MakeWires() {
+    for (std::size_t s = 0; s < sections_.size(); ++s) {
+        if (!walks_[s]) {
+            matched_.push_back(sections_[s]);
+            continue;
+        }
+        const Walk& walk = *walks_[s];
+        std::vector<double> cuts;
+        for (std::size_t i = 0; i < stretches_; ++i) {
+            cuts.push_back(walk.places[i]);
+            for (const double corner : walk.corners[i]) {
+                cuts.push_back(walk.places[i] + corner * (walk.places[i + 1] - walk.places[i]));
+            }
+        }
+        cuts.push_back(1.0);
+        BRepBuilderAPI_MakeWire wire;
+        for (std::size_t i = 0; i + 1 < cuts.size(); ++i) {
+            wire.Add(walk.outline.PartAround(walk.OnOutline(0.5 * (cuts[i] + cuts[i + 1])), 0.5 * (cuts[i + 1] - cuts[i]), walk.backwards));
+            if (!wire.IsDone()) {
+                return "The sections could not be matched";
+            }
+        }
+        matched_.push_back(WrapShape(wire.Wire()));
+    }
+    return {};
+}
+
+} // namespace
+
+Result<std::vector<Shape>> MatchSections(const std::vector<Shape>& sections, const std::vector<MatchedPlaces>& sets) {
+    return Guarded("The sections could not be matched", [&]() { return SectionMatching(sections, sets).Run(); });
 }
 
 Result<std::vector<OutlinePoint>> PointsOfOutline(const Shape& section) {

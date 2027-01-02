@@ -76,6 +76,40 @@ Vec3f InPicture(const Image& image, float u, float v) {
     return Mix(Mix(image.At(x0, y0), image.At(x1, y0), x - left), Mix(image.At(x0, y1), image.At(x1, y1), x - left), y - top);
 }
 
+/// Growth rings, fibers, and pores
+void ApplyWood(const Material& m, const Vec3f& p, float depth, Surface& s) {
+    // Growth rings around a trunk that lies along X, a little off the part.
+    const Vec3f bent = p + Vec3f{0.0F, Rough({p.x * 0.05F, p.y * 0.3F, p.z * 0.3F}, 3), Rough({p.x * 0.05F + 9.0F, p.y * 0.3F, p.z * 0.3F}, 3)} * 2.2F;
+    const float ring = std::sqrt((bent.y - 3.7F) * (bent.y - 3.7F) + (bent.z + 11.0F) * (bent.z + 11.0F));
+    const float inRing = ring - std::floor(ring);
+    const float late = SmoothStep(0.35F, 0.95F, inRing) * (1.0F - SmoothStep(0.95F, 1.0F, inRing));
+    const float fiber = Noise({p.x * 0.6F, p.y * 14.0F, p.z * 14.0F});
+    const float pore = SmoothStep(0.72F, 0.9F, Noise({p.x * 1.1F, p.y * 24.0F, p.z * 24.0F}));
+    s.color = Mix(s.color, m.patternColor, std::clamp(depth * (0.75F * late + 0.35F * (fiber - 0.5F) + 0.35F * pore), 0.0F, 1.0F));
+    s.color = s.color * (0.88F + 0.24F * Rough(p * 0.15F, 2));
+    s.normal = Bumped(s.normal, p, 0.03F, 0.012F * depth, [](const Vec3f& q) { return Noise({q.x * 0.6F, q.y * 14.0F, q.z * 14.0F}); });
+    s.roughness = std::clamp(s.roughness + 0.15F * (fiber - 0.5F) + 0.1F * pore, 0.05F, 1.0F);
+}
+
+/// Woven tows
+void ApplyCarbonFiber(const Vec3f& p, float depth, Surface& s) {
+    const Flat laid = LaidOn(p, Facing(s.normal));
+    const auto column = static_cast<int>(std::floor(laid.u));
+    const auto line = static_cast<int>(std::floor(laid.v));
+    const bool lengthwise = (((column + line) % 4) + 4) % 4 < 2;
+    const float along = lengthwise ? laid.v : laid.u;
+    const float across = (lengthwise ? laid.u : laid.v);
+    const float inTow = 2.0F * (across - std::floor(across)) - 1.0F;
+    const int shift = lengthwise ? column : line;
+    float place = (along + static_cast<float>(shift)) * 0.5F;
+    place = 2.0F * (place - std::floor(place)) - 1.0F;
+    const Vec3f acrossDirection = lengthwise ? laid.right : laid.up;
+    const Vec3f alongDirection = lengthwise ? laid.up : laid.right;
+    const float thread = Noise({across * 26.0F, along * 0.4F, static_cast<float>(shift)}) - 0.5F;
+    s.normal = Normalized(s.normal + acrossDirection * (depth * (0.35F * inTow + 0.9F * thread)) + alongDirection * (depth * 0.22F * place));
+    s.color = s.color * (1.0F - 0.75F * SmoothStep(0.82F, 1.0F, std::abs(inTow)));
+}
+
 void ApplyPattern(const Material& m, const Vec3f& point, const Vec3f& flat, Surface& s) {
     const float size = std::max(1.0e-3F, m.patternSize);
     const float depth = m.patternDepth;
@@ -111,20 +145,7 @@ void ApplyPattern(const Material& m, const Vec3f& point, const Vec3f& flat, Surf
         s.color = s.color * (0.75F + 0.5F * Unit(HashOf(grain.hash, 10)));
         return;
     }
-    case Pattern::Wood: {
-        // Growth rings around a trunk that lies along X, a little off the part.
-        const Vec3f bent = p + Vec3f{0.0F, Rough({p.x * 0.05F, p.y * 0.3F, p.z * 0.3F}, 3), Rough({p.x * 0.05F + 9.0F, p.y * 0.3F, p.z * 0.3F}, 3)} * 2.2F;
-        const float ring = std::sqrt((bent.y - 3.7F) * (bent.y - 3.7F) + (bent.z + 11.0F) * (bent.z + 11.0F));
-        const float inRing = ring - std::floor(ring);
-        const float late = SmoothStep(0.35F, 0.95F, inRing) * (1.0F - SmoothStep(0.95F, 1.0F, inRing));
-        const float fiber = Noise({p.x * 0.6F, p.y * 14.0F, p.z * 14.0F});
-        const float pore = SmoothStep(0.72F, 0.9F, Noise({p.x * 1.1F, p.y * 24.0F, p.z * 24.0F}));
-        s.color = Mix(s.color, m.patternColor, std::clamp(depth * (0.75F * late + 0.35F * (fiber - 0.5F) + 0.35F * pore), 0.0F, 1.0F));
-        s.color = s.color * (0.88F + 0.24F * Rough(p * 0.15F, 2));
-        s.normal = Bumped(s.normal, p, 0.03F, 0.012F * depth, [](const Vec3f& q) { return Noise({q.x * 0.6F, q.y * 14.0F, q.z * 14.0F}); });
-        s.roughness = std::clamp(s.roughness + 0.15F * (fiber - 0.5F) + 0.1F * pore, 0.05F, 1.0F);
-        return;
-    }
+    case Pattern::Wood: ApplyWood(m, p, depth, s); return;
     case Pattern::Concrete: {
         const float cloud = Rough(p * 0.12F, 5);
         const float sand = Noise(p * 6.0F);
@@ -153,24 +174,7 @@ void ApplyPattern(const Material& m, const Vec3f& point, const Vec3f& flat, Surf
         s.color = Mix(base, s.color, depth);
         return;
     }
-    case Pattern::CarbonFiber: {
-        const Flat laid = LaidOn(p, Facing(s.normal));
-        const auto column = static_cast<int>(std::floor(laid.u));
-        const auto line = static_cast<int>(std::floor(laid.v));
-        const bool lengthwise = (((column + line) % 4) + 4) % 4 < 2;
-        const float along = lengthwise ? laid.v : laid.u;
-        const float across = (lengthwise ? laid.u : laid.v);
-        const float inTow = 2.0F * (across - std::floor(across)) - 1.0F;
-        const int shift = lengthwise ? column : line;
-        float place = (along + static_cast<float>(shift)) * 0.5F;
-        place = 2.0F * (place - std::floor(place)) - 1.0F;
-        const Vec3f acrossDirection = lengthwise ? laid.right : laid.up;
-        const Vec3f alongDirection = lengthwise ? laid.up : laid.right;
-        const float thread = Noise({across * 26.0F, along * 0.4F, static_cast<float>(shift)}) - 0.5F;
-        s.normal = Normalized(s.normal + acrossDirection * (depth * (0.35F * inTow + 0.9F * thread)) + alongDirection * (depth * 0.22F * place));
-        s.color = s.color * (1.0F - 0.75F * SmoothStep(0.82F, 1.0F, std::abs(inTow)));
-        return;
-    }
+    case Pattern::CarbonFiber: ApplyCarbonFiber(p, depth, s); return;
     case Pattern::Brick:
     case Pattern::RoofTiles:
     case Pattern::Tiles:

@@ -1,14 +1,17 @@
 #include "spark3d/recognition/feature_recognition.hpp"
 
 #include "face_graph.hpp"
+#include "arms.hpp"
 #include "feature_list.hpp"
 #include "form_steps.hpp"
 #include "profile_sketch.hpp"
 #include "repeats.hpp"
+#include "shared_sizes.hpp"
 #include "spark3d/document/feature_params.hpp"
 #include "spark3d/kernel/kernel_adapter.hpp"
 #include "spark3d/kernel/occt_shape.hpp"
 #include "spark3d/kernel/shape_placement.hpp"
+#include "spark3d/sketch/sketch_editor.hpp"
 #include "steps.hpp"
 
 #include <BRepAdaptor_Surface.hxx>
@@ -19,6 +22,7 @@
 #include <gp_Vec.hxx>
 
 #include <algorithm>
+#include <array>
 #include <cmath>
 #include <iterator>
 #include <map>
@@ -103,7 +107,7 @@ public:
     }
 
     [[nodiscard]] bool Apply(const Step& step) {
-        if (Rule().slack > 0.0 && Try(false, [&] { return ApplyRepeated(step, step.volume); })) {
+        if (Try(false, [&] { return ApplyRepeated(step, step.volume) || ApplyArms(step, step.volume); })) {
             return true;
         }
         return std::visit([&](const auto& what) { return Make(what, step.volume); }, step.what);
@@ -112,7 +116,7 @@ public:
     /// For the steps of the base shape, which only fit as a whole.
     [[nodiscard]] bool ApplyBase(const std::vector<Step>& steps, double volume) {
         for (const auto& step : steps) {
-            const bool isRepeated = Rule().slack > 0.0 && Try(false, [&] { return ApplyRepeated(step, std::nullopt); });
+            const bool isRepeated = Try(false, [&] { return ApplyRepeated(step, std::nullopt) || ApplyArms(step, std::nullopt); });
             if (!isRepeated && !std::visit([&](const auto& what) { return Make(what, std::nullopt); }, step.what)) {
                 return false;
             }
@@ -121,6 +125,23 @@ public:
     }
 
     [[nodiscard]] const FeatureCounts& Counts() const { return counts_; }
+
+    /// Gives sizes that belong together one parameter, unless the part then comes out in another way.
+    void Share(Recognition& out, const std::vector<std::string>& taken) const {
+        auto features = out.features;
+        auto parameters = ShareSizes(features, Session(), taken);
+        document::DocumentSession trial;
+        trial.SetSketchSolver(sketch::SolveConstraints);
+        if (parameters.empty() || !trial.SetGlobalParameters(parameters).ok || !trial.AddFeatures(features).ok) {
+            return;
+        }
+        const auto volume = trial.GetBodyVolume(options_.bodyId);
+        if (volume && std::abs(volume.value - CurrentVolume()) <= 1.0e-7 * CurrentVolume()) {
+            out.features = std::move(features);
+            out.parameters = std::move(parameters);
+        }
+    }
+
 private:
     /// Makes the first of several equal shapes and a pattern of it.
     bool ApplyRepeated(const Step& step, std::optional<double> volume) {
@@ -140,7 +161,7 @@ private:
             }
             PrismStep single = *prism;
             single.profile = faces.front();
-            const double part = AreaOf(single.profile) * single.length;
+            const double part = VolumeOf(SolidOf(single));
             wanted = start + (prism->op == kernel::BooleanOp::Cut ? -part : part);
             if (!Make(single, wanted)) {
                 return false;
@@ -165,6 +186,27 @@ private:
         }
         ++counts_.patterns;
         return true;
+    }
+
+    /// Makes the hub of a wheel, then one arm and a pattern of it.
+    bool ApplyArms(const Step& step, std::optional<double> volume) {
+        const auto* prism = std::get_if<PrismStep>(&step.what);
+        const auto split = prism != nullptr ? SplitArms(*prism) : std::nullopt;
+        if (!split) {
+            return false;
+        }
+        const FeatureCounts counted = counts_;
+        if (!Make(split->hub, std::nullopt)) {
+            return false;
+        }
+        Step arms = step;
+        arms.what = split->arms;
+        if (ApplyRepeated(arms, volume)) {
+            return true;
+        }
+        TakeBack(2); // The sketch and what it makes
+        counts_ = counted;
+        return false;
     }
 
     [[nodiscard]] bool IsRoundAround(const gp_Ax1& axis) const { return !RoundFaceAround(axis).empty(); }
@@ -279,11 +321,14 @@ private:
         const auto side = DirectionOf(plane.normal).Dot(step.direction) > 0.0 ? document::ExtrudeSide::AlongNormal
                                                                               : document::ExtrudeSide::AgainstNormal;
         f.parameters = {{param::kDistance, Rule().Round(step.length)}, {param::kSide, static_cast<double>(side)}};
+        if (step.taper != 0.0) {
+            f.parameters[param::kTaperDeg] = Rule().Round(step.taper);
+        }
         // A cut to the end stays one when the body grows, but it must not reach anything else.
         if (step.through) {
             FeatureNode through = f;
             through.parameters[param::kExtent] = static_cast<double>(document::ExtrudeExtent::ThroughAll);
-            const double wanted = volume ? *volume : CurrentVolume() - AreaOf(step.profile) * step.length;
+            const double wanted = volume ? *volume : CurrentVolume() - VolumeOf(SolidOf(step));
             if (Add({sketch, through}, wanted)) {
                 ++counts_.pockets;
                 return true;
@@ -419,6 +464,14 @@ private:
                 }
             }
         }
+        // A thin ring slips through that.
+        constexpr int kFine = 997;
+        for (int i = 1; i < kFine; ++i) {
+            const gp_Pnt2d uv(u0 + (u1 - u0) * i / kFine, 0.5 * (v0 + v1));
+            if (inside.Perform(uv) == TopAbs_IN) {
+                return surface.Value(uv.X(), uv.Y());
+            }
+        }
         return surface.Value(0.5 * (u0 + u1), 0.5 * (v0 + v1));
     }
 
@@ -431,7 +484,9 @@ bool Comparison::Matches() const {
     const auto near = [](double a, double b, double tolerance) {
         return std::abs(a - b) <= tolerance * std::max(std::abs(a), std::abs(b));
     };
-    return near(originalVolume, rebuiltVolume, 1.0e-5) && near(originalArea, rebuiltArea, 1.0e-4) && largestGap <= 0.001;
+    // The sides of threads are never the same to the last digit. Over the whole surface, that adds up.
+    const bool sameVolume = near(originalVolume, rebuiltVolume, 1.0e-5) || std::abs(originalVolume - rebuiltVolume) <= 5.0e-5 * originalArea;
+    return sameVolume && near(originalArea, rebuiltArea, 1.0e-4) && largestGap <= 0.001;
 }
 
 kernel::Result<Comparison> CompareSolids(const Shape& original, const Shape& rebuilt) {
@@ -495,8 +550,66 @@ kernel::Result<Recognition> BuildSteps(const Shape& solid, const TopoDS_Shape& c
         return Out::Failure(comparison.error);
     }
     out.comparison = comparison.value;
+    builder.Share(out, options.takenNames);
     return Out::Success(std::move(out));
 }
+
+/// Takes off what was added last, until only the base shape is left.
+class Undressing {
+public:
+    Undressing(TopoDS_Shape part, double slack) : core_(std::move(part)), slack_(slack) {}
+
+    /// Each look gets another chance after one of the others found something. Without a share of the time for each,
+    /// blends that nothing can take off would leave none to look for holes.
+    void Run(const Deadline& deadline) {
+        for (std::size_t i = 0, idle = 0; idle < kLooks.size() && !deadline.Passed(); i = (i + 1) % kLooks.size()) {
+            idle = Take(i, deadline.Share(kShareOfTurn)) ? 1 : idle + 1;
+        }
+    }
+
+    /// On a busy computer a share may be too short. Looks that ran out of it get more of the time that is left.
+    /// False when that finds nothing either.
+    bool TryAgain(const Deadline& deadline) {
+        for (std::size_t i = 0; i < kLooks.size(); ++i) {
+            if (isCutShort_[i] && !deadline.Passed() && Take(i, deadline.Share(0.6))) {
+                Run(deadline.Share(0.6));
+                return true;
+            }
+        }
+        return false;
+    }
+
+    [[nodiscard]] const TopoDS_Shape& Core() const { return core_; }
+
+    /// What has to be put back on, in this order.
+    [[nodiscard]] std::vector<Step> StepsFromTheCore() const {
+        std::vector<Step> steps;
+        std::transform(peeled_.rbegin(), peeled_.rend(), std::back_inserter(steps), [](const auto& each) { return each.step; });
+        return steps;
+    }
+
+private:
+    using Look = std::vector<Peeled> (*)(const TopoDS_Shape&, const Deadline&, double);
+    static constexpr std::array<Look, 8> kLooks{PeelCoils, PeelShells, PeelFurnishedShells, PeelBlends, PeelBores, PeelHoles, PeelPockets, PeelBlendsAtFreeForms};
+
+    bool Take(std::size_t i, const Deadline& turn) {
+        const StopBooleans stop([&turn] { return turn.Passed(); });
+        auto found = kLooks[i](core_, turn, slack_);
+        isCutShort_[i] = found.empty() && turn.Passed();
+        if (found.empty()) {
+            return false;
+        }
+        isCutShort_.fill(false);
+        core_ = found.back().rest;
+        std::move(found.begin(), found.end(), std::back_inserter(peeled_));
+        return true;
+    }
+
+    TopoDS_Shape core_;
+    double slack_;
+    std::vector<Peeled> peeled_;
+    std::array<bool, kLooks.size()> isCutShort_{};
+};
 
 } // namespace
 
@@ -515,38 +628,20 @@ kernel::Result<Recognition> RecognizeFeatures(const Shape& solid, const Recognit
         if (part.IsNull()) {
             return Out::Failure("The solid has errors, so its features can't be found");
         }
-        // Takes off what was added last, until only the base shape is left.
-        std::vector<Peeled> peeled;
-        TopoDS_Shape core = part;
-        const Deadline peeling(0.6 * options.secondsAtMost, options.cancelled); // The base shape needs time as well.
-        using Peel = std::vector<Peeled> (*)(const TopoDS_Shape&, const Deadline&, double);
-        constexpr Peel kPeels[] = {PeelShells, PeelBlends, PeelBores, PeelHoles, PeelPockets, PeelBlendsAtFreeForms};
-        // Each one gets another chance after one of the others found something, or when its time was up. Without
-        // a share for each, blends that nothing can take off would leave no time to look for holes.
-        for (std::size_t i = 0, idle = 0; idle < std::size(kPeels) && !peeling.Passed(); i = (i + 1) % std::size(kPeels)) {
-            const Deadline turn = peeling.Share(kShareOfTurn);
-            const StopBooleans stop([&turn] { return turn.Passed(); });
-            auto found = kPeels[i](core, turn, options.slack);
-            idle = found.empty() ? idle + 1 : 1;
-            if (!found.empty()) {
-                core = found.back().rest;
-                std::move(found.begin(), found.end(), std::back_inserter(peeled));
-            }
-        }
-        std::reverse(peeled.begin(), peeled.end());
-        std::vector<Step> later;
-        for (auto& each : peeled) {
-            later.push_back(std::move(each.step));
-        }
-
-        auto base = [&] {
+        Undressing undressing(part, options.slack);
+        undressing.Run(deadline.Share(0.6)); // The base shape needs time as well.
+        const auto explain = [&] {
             const StopBooleans stop([&deadline] { return deadline.Passed(); });
-            return ExplainBase(core, deadline);
-        }();
-        if (options.slack > 0.0) {
-            base = JoinEqual(base, options.slack);
-            later = JoinEqual(later, options.slack);
+            return ExplainBase(undressing.Core(), deadline);
+        };
+        auto base = explain();
+        while (base.empty() && undressing.TryAgain(deadline)) {
+            base = explain();
         }
+        const TopoDS_Shape core = undressing.Core();
+        auto later = undressing.StepsFromTheCore();
+        base = JoinEqual(base, options.slack);
+        later = JoinEqual(later, options.slack);
         // Now and then round numbers do not fit together. Then finer ones may.
         for (const double share : {1.0, 0.25}) {
             RecognitionOptions rounded = options;
@@ -573,6 +668,20 @@ std::string ImportOf(const document::ICommandSession& session, std::string_view 
     return {};
 }
 
+document::CommandResult UseFeatures(document::ICommandSession& session, const std::string& importFeatureId, const Recognition& recognition) {
+    if (recognition.parameters.empty()) {
+        return session.ReplaceFeature(importFeatureId, recognition.features);
+    }
+    const auto changed = session.Copy();
+    if (auto added = changed->SetGlobalParameters(recognition.parameters); !added.ok) {
+        return added;
+    }
+    if (auto replaced = changed->ReplaceFeature(importFeatureId, recognition.features); !replaced.ok) {
+        return replaced;
+    }
+    return session.Adopt("Find Features", *changed);
+}
+
 kernel::Result<Recognition> RecognizeImport(const document::ICommandSession& session, std::string_view importFeatureId,
                                             const std::atomic<bool>* cancelled) {
     using Out = kernel::Result<Recognition>;
@@ -588,6 +697,9 @@ kernel::Result<Recognition> RecognizeImport(const document::ICommandSession& ses
     options.bodyId = feature->outputBodyId;
     options.firstFeatureNumber = session.NextFeatureNumber();
     options.cancelled = cancelled;
+    for (const auto& each : session.ListGlobalParameters()) {
+        options.takenNames.push_back(each.name);
+    }
     return RecognizeFeatures(shape.value, options);
 }
 

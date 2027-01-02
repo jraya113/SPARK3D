@@ -10,6 +10,7 @@
 #include <fstream>
 #include <iomanip>
 #include <map>
+#include <optional>
 #include <set>
 #include <sstream>
 #include <vector>
@@ -161,74 +162,17 @@ std::string Drawing2DGenerator::BuildRevisionCloudPath(
     return d.str();
 }
 
-Result<std::string> Drawing2DGenerator::GenerateFloorPlanSvg(
-    const IfcDocument& doc,
-    const std::string& levelGlobalId,
-    const Drawing2DOptions& opt) {
-    const auto lvl = doc.FindLevel(levelGlobalId);
-    if (!lvl) {
-        return Result<std::string>::Failure("Level not found: " + levelGlobalId);
-    }
+namespace {
 
-    double minX = 0.0, minY = 0.0, maxX = 12.0, maxY = 12.0;
-    bool any = false;
-    for (const auto& el : doc.Elements()) {
-        if (!any) {
-            minX = el.bounds.min.x; minY = el.bounds.min.y;
-            maxX = el.bounds.max.x; maxY = el.bounds.max.y;
-            any = true;
-        } else {
-            minX = std::min(minX, el.bounds.min.x);
-            minY = std::min(minY, el.bounds.min.y);
-            maxX = std::max(maxX, el.bounds.max.x);
-            maxY = std::max(maxY, el.bounds.max.y);
-        }
-    }
+/// Draws the floor plan of one level as SVG
+class FloorPlan {
+public:
+    FloorPlan(const IfcDocument& doc, const std::string& levelGlobalId, const Drawing2DOptions& opt)
+        : doc_(doc), levelGlobalId_(levelGlobalId), opt_(opt) {}
 
-    const double spanX = std::max(1.0, maxX - minX);
-    const double spanY = std::max(1.0, maxY - minY);
-    const double availW = static_cast<double>(opt.canvasWidthPx) - opt.marginPx * 2.0;
-    const double availH = static_cast<double>(opt.canvasHeightPx) - opt.marginPx * 2.0 - 80.0;
-    const double scale = std::min(availW / spanX, availH / spanY);
-    const double offsetX = (static_cast<double>(opt.canvasWidthPx) - spanX * scale) * 0.5;
-    const double offsetY = opt.marginPx + (availH - spanY * scale) * 0.5;
+    Result<std::string> Run();
 
-    auto mapX = [&](double x) { return offsetX + (x - minX) * scale; };
-    auto mapY = [&](double y) { return offsetY + (maxY - y) * scale; };
-
-    const auto clashIds = ClashElementIds(doc);
-    std::ostringstream out;
-    out << std::fixed << std::setprecision(2);
-    WriteSvgHeader(out, opt, "FLOOR PLAN — " + lvl->name);
-
-    // Gridlines with circular bubbles, which go on top of everything else
-    std::ostringstream bubbles;
-    bubbles << std::fixed << std::setprecision(2);
-    if (opt.showGridLines) {
-        out << "<g id=\"grid-lines\">\n";
-        for (const auto& g : doc.GridLines()) {
-            double x1 = mapX(g.start.x), y1 = mapY(g.start.y);
-            double x2 = mapX(g.end.x), y2 = mapY(g.end.y);
-            // The letter goes above or to the right of the building, whose parts would cover it.
-            constexpr double kOut = 15.0;
-            if (std::abs(x1 - x2) < 1.0) {
-                y2 = std::max(y1, y2);
-                y1 = std::min({y1, mapY(g.end.y), mapY(maxY)}) - kOut;
-            } else if (std::abs(y1 - y2) < 1.0) {
-                x2 = std::min(x1, x2);
-                x1 = std::max({x1, mapX(g.end.x), mapX(maxX)}) + kOut;
-            }
-            out << "<line x1=\"" << x1 << "\" y1=\"" << y1 << "\" x2=\"" << x2 << "\" y2=\"" << y2
-                << "\" stroke=\"#94a3b8\" stroke-width=\"1\" stroke-dasharray=\"6,4\"/>\n";
-            bubbles << "<circle cx=\"" << x1 << "\" cy=\"" << y1
-                << "\" r=\"13\" fill=\"#ffffff\" stroke=\"#334155\" stroke-width=\"1.2\"/>\n";
-            bubbles << "<text x=\"" << x1 << "\" y=\"" << (y1 + 4.0)
-                << "\" text-anchor=\"middle\" font-family=\"sans-serif\" font-size=\"11\" font-weight=\"bold\" fill=\"#0f172a\">"
-                << EscapeXml(g.label) << "</text>\n";
-        }
-        out << "</g>\n";
-    }
-
+private:
     struct Label {
         std::string text; // Ready for the file
         std::size_t letters = 0;
@@ -236,25 +180,175 @@ Result<std::string> Drawing2DGenerator::GenerateFloorPlanSvg(
         double y = 0.0;
         const char* color = "";
     };
-    std::vector<Label> labels;
 
-    // Room spaces first (subtle background fill)
-    for (const auto& el : doc.Elements()) {
-        if (el.levelGlobalId != levelGlobalId || el.type != IfcElementType::Space) continue;
-        const double x = mapX(el.bounds.min.x);
-        const double y = mapY(el.bounds.max.y);
-        const double w = el.bounds.SizeX() * scale;
-        const double h = el.bounds.SizeY() * scale;
-        const double area = FootprintArea(el);
-        out << "<path d=\"" << PathData(PlanOutline(el, lvl->elevationMeters + kPlanCutM), [&](const Point2& p) { return Point2{mapX(p.x), mapY(p.y)}; })
-            << "\" fill=\"#f1f5f9\" fill-opacity=\"0.65\" stroke=\"#cbd5e1\" stroke-width=\"1\"/>\n";
-        labels.push_back({EscapeXml(el.name) + " (" + FormatArea(area, opt.units) + ")", LettersOf(el.name) + 11, x + w * 0.5, y + h * 0.5, "#334155"});
+    // Solid architectural / structural / MEP elements
+    struct PendingTag {
+        TagBox box;
+        bool isDoor = true;
+    };
+
+    void FindExtent();
+    double MapX(double x);
+    double MapY(double y);
+    void DrawGridLines();
+    void NameRooms();
+    Point2 OnSheet(const Point2& p);
+    void DrawElements();
+    static bool ChooseLook(bool isClash, std::string& fill, std::string& stroke, const IfcElement& el, std::string& dash);
+    void DrawOpening(const IfcElement& el, double w, double x, double y, double h);
+    void DrawTags();
+    void DrawRevisionClouds();
+    void DrawDimensions();
+    void DrawLevelMarks();
+    void DrawLegends();
+
+    const IfcDocument& doc_;
+    const std::string& levelGlobalId_;
+    const Drawing2DOptions& opt_;
+    std::optional<IfcLevel> lvl_;
+    double minX_ = 0.0;
+    double minY_ = 0.0;
+    double maxX_ = 12.0;
+    double maxY_ = 12.0;
+    bool any_ = false;
+    double spanX_ = 0.0;
+    double scale_ = 0.0;
+    double offsetX_ = 0.0;
+    double offsetY_ = 0.0;
+    std::set<std::string> clashIds_;
+    std::ostringstream out_;
+    std::ostringstream bubbles_;
+    std::vector<Label> labels_;
+    std::size_t rooms_ = 0;
+    std::set<std::string> revisionIds_;
+    double cutHeight_ = 0.0;
+    std::vector<PendingTag> pendingTags_;
+    std::vector<std::tuple<double, double, double, double>> revCloudBoxes_;
+    int doorTag_ = 0;
+    int winTag_ = 0;
+};
+
+Result<std::string> FloorPlan::Run() {
+    lvl_ = doc_.FindLevel(levelGlobalId_);
+    if (!lvl_) {
+        return Result<std::string>::Failure("Level not found: " + levelGlobalId_);
     }
-    const std::size_t rooms = labels.size();
+
+    FindExtent();
+
+    spanX_ = std::max(1.0, maxX_ - minX_);
+    const double spanY = std::max(1.0, maxY_ - minY_);
+    const double availW = static_cast<double>(opt_.canvasWidthPx) - opt_.marginPx * 2.0;
+    const double availH = static_cast<double>(opt_.canvasHeightPx) - opt_.marginPx * 2.0 - 80.0;
+    scale_ = std::min(availW / spanX_, availH / spanY);
+    offsetX_ = (static_cast<double>(opt_.canvasWidthPx) - spanX_ * scale_) * 0.5;
+    offsetY_ = opt_.marginPx + (availH - spanY * scale_) * 0.5;
+
+    clashIds_ = ClashElementIds(doc_);
+    out_ << std::fixed << std::setprecision(2);
+    WriteSvgHeader(out_, opt_, "FLOOR PLAN — " + lvl_->name);
+
+    // Gridlines with circular bubbles, which go on top of everything else
+    bubbles_ << std::fixed << std::setprecision(2);
+    DrawGridLines();
+
+    NameRooms();
+
+    cutHeight_ = lvl_->elevationMeters + kPlanCutM;
+
+    DrawElements();
+
+    DrawTags();
+
+    DrawRevisionClouds();
+
+    DrawDimensions();
+
+    DrawLevelMarks();
+
+    out_ << bubbles_.str();
+
+    DrawLegends();
+
+    WriteTitleBlock(out_, opt_, doc_.ProjectName(), lvl_->name + " Plan", scale_);
+    out_ << "</svg>\n";
+    return Result<std::string>::Success(out_.str());
+}
+
+void FloorPlan::FindExtent() {
+    for (const auto& el : doc_.Elements()) {
+        if (!any_) {
+            minX_ = el.bounds.min.x;
+            minY_ = el.bounds.min.y;
+            maxX_ = el.bounds.max.x;
+            maxY_ = el.bounds.max.y;
+            any_ = true;
+        } else {
+            minX_ = std::min(minX_, el.bounds.min.x);
+            minY_ = std::min(minY_, el.bounds.min.y);
+            maxX_ = std::max(maxX_, el.bounds.max.x);
+            maxY_ = std::max(maxY_, el.bounds.max.y);
+        }
+    }
+}
+
+double FloorPlan::MapX(double x) {
+    return offsetX_ + (x - minX_) * scale_;
+}
+
+double FloorPlan::MapY(double y) {
+    return offsetY_ + (maxY_ - y) * scale_;
+}
+
+void FloorPlan::DrawGridLines() {
+    if (opt_.showGridLines) {
+        out_ << "<g id=\"grid-lines\">\n";
+        for (const auto& g : doc_.GridLines()) {
+            double x1 = MapX(g.start.x);
+            double y1 = MapY(g.start.y);
+            double x2 = MapX(g.end.x);
+            double y2 = MapY(g.end.y);
+            // The letter goes above or to the right of the building, whose parts would cover it.
+            constexpr double kOut = 15.0;
+            if (std::abs(x1 - x2) < 1.0) {
+                y2 = std::max(y1, y2);
+                y1 = std::min({y1, MapY(g.end.y), MapY(maxY_)}) - kOut;
+            } else if (std::abs(y1 - y2) < 1.0) {
+                x2 = std::min(x1, x2);
+                x1 = std::max({x1, MapX(g.end.x), MapX(maxX_)}) + kOut;
+            }
+            out_ << "<line x1=\"" << x1 << "\" y1=\"" << y1 << "\" x2=\"" << x2 << "\" y2=\"" << y2
+                 << "\" stroke=\"#94a3b8\" stroke-width=\"1\" stroke-dasharray=\"6,4\"/>\n";
+            bubbles_ << "<circle cx=\"" << x1 << "\" cy=\"" << y1
+                     << "\" r=\"13\" fill=\"#ffffff\" stroke=\"#334155\" stroke-width=\"1.2\"/>\n";
+            bubbles_ << "<text x=\"" << x1 << "\" y=\"" << (y1 + 4.0)
+                     << "\" text-anchor=\"middle\" font-family=\"sans-serif\" font-size=\"11\" font-weight=\"bold\" fill=\"#0f172a\">"
+                     << EscapeXml(g.label) << "</text>\n";
+        }
+        out_ << "</g>\n";
+    }
+}
+
+void FloorPlan::NameRooms() {
+    // Room spaces first (subtle background fill)
+    for (const auto& el : doc_.Elements()) {
+        if (el.levelGlobalId != levelGlobalId_ || el.type != IfcElementType::Space) continue;
+        const double x = MapX(el.bounds.min.x);
+        const double y = MapY(el.bounds.max.y);
+        const double w = el.bounds.SizeX() * scale_;
+        const double h = el.bounds.SizeY() * scale_;
+        const double area = FootprintArea(el);
+        out_ << "<path d=\"" << PathData(PlanOutline(el, lvl_->elevationMeters + kPlanCutM), [&](const Point2& p) {
+            return Point2{MapX(p.x), MapY(p.y)};
+        }) << "\" fill=\"#f1f5f9\" fill-opacity=\"0.65\" stroke=\"#cbd5e1\" stroke-width=\"1\"/>\n";
+        labels_.push_back({EscapeXml(el.name) + " (" + Drawing2DGenerator::FormatArea(area, opt_.units) + ")",
+                           LettersOf(el.name) + 11, x + w * 0.5, y + h * 0.5, "#334155"});
+    }
+    rooms_ = labels_.size();
     // One name for all parts of a duct that was led around something, at its longest part
     std::map<std::string, const IfcElement*> runs;
-    for (const auto& el : doc.Elements()) {
-        if (el.levelGlobalId == levelGlobalId && (el.type == IfcElementType::Duct || el.type == IfcElementType::Pipe)) {
+    for (const auto& el : doc_.Elements()) {
+        if (el.levelGlobalId == levelGlobalId_ && (el.type == IfcElementType::Duct || el.type == IfcElementType::Pipe)) {
             const auto [at, isNew] = runs.try_emplace(RunName(el.name), &el);
             const auto reach = [](const IfcElement& part) { return std::max(part.bounds.SizeX(), part.bounds.SizeY()); };
             if (!isNew && reach(el) > reach(*at->second)) {
@@ -266,321 +360,347 @@ Result<std::string> Drawing2DGenerator::GenerateFloorPlanSvg(
         const auto airflow = el->properties.find("AirflowCFM");
         const std::string text = name + " (" + (airflow != el->properties.end() ? airflow->second + " CFM" : el->materialName) + ")";
         const auto middle = el->bounds.Center();
-        labels.push_back({EscapeXml(text), LettersOf(text), mapX(middle.x), mapY(middle.y), "#0c4a6e"});
+        labels_.push_back({EscapeXml(text), LettersOf(text), MapX(middle.x), MapY(middle.y), "#0c4a6e"});
     }
 
-    std::set<std::string> revisionIds;
-    if (opt.revisionDiff != nullptr) {
-        for (const auto& entry : opt.revisionDiff->entries) {
+    if (opt_.revisionDiff != nullptr) {
+        for (const auto& entry : opt_.revisionDiff->entries) {
             if (entry.kind == DiffKind::Added || entry.kind == DiffKind::Modified) {
-                revisionIds.insert(entry.globalId);
+                revisionIds_.insert(entry.globalId);
             }
         }
     }
+}
 
-    const double cutHeight = lvl->elevationMeters + kPlanCutM;
-    const auto onSheet = [&](const Point2& p) { return Point2{mapX(p.x), mapY(p.y)}; };
+Point2 FloorPlan::OnSheet(const Point2& p) {
+    return Point2{MapX(p.x), MapY(p.y)};
+}
 
-    // Solid architectural / structural / MEP elements
-    struct PendingTag {
-        TagBox box;
-        bool isDoor = true;
-    };
-    std::vector<PendingTag> pendingTags;
-    std::vector<std::tuple<double, double, double, double>> revCloudBoxes;
-    int doorTag = 0;
-    int winTag = 0;
-    for (const auto& el : doc.Elements()) {
+void FloorPlan::DrawElements() {
+    for (const auto& el : doc_.Elements()) {
         if (el.type == IfcElementType::Space) continue;
         const bool isColumnSpanning = (el.type == IfcElementType::Column &&
-                                       el.bounds.min.z <= lvl->elevationMeters + 0.1 &&
-                                       el.bounds.max.z >= lvl->elevationMeters + 0.1);
-        if (el.levelGlobalId != levelGlobalId && !isColumnSpanning) continue;
+                                       el.bounds.min.z <= lvl_->elevationMeters + 0.1 &&
+                                       el.bounds.max.z >= lvl_->elevationMeters + 0.1);
+        if (el.levelGlobalId != levelGlobalId_ && !isColumnSpanning) continue;
 
-        const double x = mapX(el.bounds.min.x);
-        const double y = mapY(el.bounds.max.y);
-        const double w = std::max(2.0, el.bounds.SizeX() * scale);
-        const double h = std::max(2.0, el.bounds.SizeY() * scale);
-        const bool isClash = opt.showClashes && clashIds.contains(el.globalId);
+        const double x = MapX(el.bounds.min.x);
+        const double y = MapY(el.bounds.max.y);
+        const double w = std::max(2.0, el.bounds.SizeX() * scale_);
+        const double h = std::max(2.0, el.bounds.SizeY() * scale_);
+        const bool isClash = opt_.showClashes && clashIds_.contains(el.globalId);
 
         std::string fill = "#cbd5e1";
         std::string stroke = "#0f172a";
         std::string dash;
-        if (isClash) {
-            fill = "#fca5a5";
-            stroke = "#b91c1c";
-        } else if (el.type == IfcElementType::Wall) {
-            fill = "#334155";
-        } else if (el.type == IfcElementType::Column) {
-            fill = "#475569";
-        } else if (el.type == IfcElementType::Door) {
-            fill = "#fef3c7";
-            stroke = "#b45309";
-        } else if (el.type == IfcElementType::Window) {
-            fill = "#bae6fd";
-            stroke = "#0369a1";
-        } else if (el.type == IfcElementType::Beam) {
-            fill = "none";
-            stroke = "#64748b";
-            dash = " stroke-dasharray=\"8,4\"";
-        } else if (el.discipline == IfcDiscipline::MEP) {
-            fill = "#7dd3fc";
-            stroke = "#0284c7";
-        } else if (el.type == IfcElementType::Slab || el.type == IfcElementType::Roof) {
+        if (!ChooseLook(isClash, fill, stroke, el, dash)) {
             continue;
         }
 
         if (IsPlainBox(el)) {
-            out << "<rect id=\"" << EscapeXml(el.globalId) << "\" x=\"" << x << "\" y=\"" << y << "\" width=\"" << w << "\" height=\"" << h;
+            out_ << "<rect id=\"" << EscapeXml(el.globalId) << "\" x=\"" << x << "\" y=\"" << y << "\" width=\"" << w << "\" height=\"" << h;
         } else {
-            out << "<path id=\"" << EscapeXml(el.globalId) << "\" d=\"" << PathData(PlanOutline(el, cutHeight), onSheet);
+            out_ << "<path id=\"" << EscapeXml(el.globalId) << "\" d=\""
+                 << PathData(PlanOutline(el, cutHeight_), [this](const Point2& p) { return OnSheet(p); });
         }
-        out << "\" fill=\"" << fill << "\" stroke=\"" << stroke << "\" stroke-width=\"1.4\"" << dash << "/>\n";
+        out_ << "\" fill=\"" << fill << "\" stroke=\"" << stroke << "\" stroke-width=\"1.4\"" << dash << "/>\n";
 
         if (el.discipline == IfcDiscipline::MEP && el.properties.contains("FixtureKind")) {
-            out << "<circle cx=\"" << (x + w * 0.5) << "\" cy=\"" << (y + h * 0.5)
-                << "\" r=\"5\" fill=\"#0284c7\" stroke=\"#ffffff\" stroke-width=\"1\"/>\n";
+            out_ << "<circle cx=\"" << (x + w * 0.5) << "\" cy=\"" << (y + h * 0.5)
+                 << "\" r=\"5\" fill=\"#0284c7\" stroke=\"#ffffff\" stroke-width=\"1\"/>\n";
         }
 
-        // Revit-style Door (D#) & Window (W#) annotation tag bubbles (deferred for collision avoidance)
-        if (el.type == IfcElementType::Door || el.type == IfcElementType::Window) {
-            if (el.type == IfcElementType::Door) {
-                ++doorTag;
-                const std::string tag = "D" + std::to_string(doorTag);
-                // Architectural 90-degree door swing leaf + dashed arc
-                const double rSwing = std::max(8.0, std::min(w, 28.0));
-                out << "<line x1=\"" << x << "\" y1=\"" << y << "\" x2=\"" << x << "\" y2=\"" << (y - rSwing)
-                    << "\" stroke=\"#b45309\" stroke-width=\"1.2\"/>\n";
-                out << "<path d=\"M " << x << " " << (y - rSwing) << " A " << rSwing << " " << rSwing
-                    << " 0 0 1 " << (x + rSwing) << " " << y
-                    << "\" fill=\"none\" stroke=\"#b45309\" stroke-width=\"0.9\" stroke-dasharray=\"3,2\"/>\n";
-                TagBox tb;
-                tb.id = tag;
-                tb.anchorX = x + w * 0.5;
-                tb.anchorY = y + h * 0.5;
-                tb.x = tb.anchorX;
-                tb.y = tb.anchorY - 16.0;
-                tb.width = 20.0;
-                tb.height = 20.0;
-                pendingTags.push_back({tb, true});
-            } else {
-                ++winTag;
-                const std::string tag = "W" + std::to_string(winTag);
-                TagBox tb;
-                tb.id = tag;
-                tb.anchorX = x + w * 0.5;
-                tb.anchorY = y;
-                tb.x = tb.anchorX;
-                tb.y = tb.anchorY - 14.0;
-                tb.width = 24.0;
-                tb.height = 22.0;
-                pendingTags.push_back({tb, false});
-            }
-        }
+        DrawOpening(el, w, x, y, h);
 
-        if (revisionIds.contains(el.globalId)) {
-            revCloudBoxes.emplace_back(x, y, w, h);
+        if (revisionIds_.contains(el.globalId)) {
+            revCloudBoxes_.emplace_back(x, y, w, h);
         }
     }
+}
 
+bool FloorPlan::ChooseLook(bool isClash, std::string& fill, std::string& stroke, const IfcElement& el, std::string& dash) {
+    if (isClash) {
+        fill = "#fca5a5";
+        stroke = "#b91c1c";
+    } else if (el.type == IfcElementType::Wall) {
+        fill = "#334155";
+    } else if (el.type == IfcElementType::Column) {
+        fill = "#475569";
+    } else if (el.type == IfcElementType::Door) {
+        fill = "#fef3c7";
+        stroke = "#b45309";
+    } else if (el.type == IfcElementType::Window) {
+        fill = "#bae6fd";
+        stroke = "#0369a1";
+    } else if (el.type == IfcElementType::Beam) {
+        fill = "none";
+        stroke = "#64748b";
+        dash = " stroke-dasharray=\"8,4\"";
+    } else if (el.discipline == IfcDiscipline::MEP) {
+        fill = "#7dd3fc";
+        stroke = "#0284c7";
+    } else if (el.type == IfcElementType::Slab || el.type == IfcElementType::Roof) {
+        return false;
+    }
+    return true;
+}
+
+void FloorPlan::DrawOpening(const IfcElement& el, double w, double x, double y, double h) {
+    // Revit-style Door (D#) & Window (W#) annotation tag bubbles (deferred for collision avoidance)
+    if (el.type == IfcElementType::Door || el.type == IfcElementType::Window) {
+        if (el.type == IfcElementType::Door) {
+            ++doorTag_;
+            const std::string tag = "D" + std::to_string(doorTag_);
+            // Architectural 90-degree door swing leaf + dashed arc
+            const double rSwing = std::max(8.0, std::min(w, 28.0));
+            out_ << "<line x1=\"" << x << "\" y1=\"" << y << "\" x2=\"" << x << "\" y2=\"" << (y - rSwing)
+                 << "\" stroke=\"#b45309\" stroke-width=\"1.2\"/>\n";
+            out_ << "<path d=\"M " << x << " " << (y - rSwing) << " A " << rSwing << " " << rSwing
+                 << " 0 0 1 " << (x + rSwing) << " " << y
+                 << "\" fill=\"none\" stroke=\"#b45309\" stroke-width=\"0.9\" stroke-dasharray=\"3,2\"/>\n";
+            TagBox tb;
+            tb.id = tag;
+            tb.anchorX = x + w * 0.5;
+            tb.anchorY = y + h * 0.5;
+            tb.x = tb.anchorX;
+            tb.y = tb.anchorY - 16.0;
+            tb.width = 20.0;
+            tb.height = 20.0;
+            pendingTags_.push_back({tb, true});
+        } else {
+            ++winTag_;
+            const std::string tag = "W" + std::to_string(winTag_);
+            TagBox tb;
+            tb.id = tag;
+            tb.anchorX = x + w * 0.5;
+            tb.anchorY = y;
+            tb.x = tb.anchorX;
+            tb.y = tb.anchorY - 14.0;
+            tb.width = 24.0;
+            tb.height = 22.0;
+            pendingTags_.push_back({tb, false});
+        }
+    }
+}
+
+void FloorPlan::DrawTags() {
     // Run deterministic AABB collision-avoidance pass over Door/Window tags and names
-    if (!pendingTags.empty() || !labels.empty()) {
+    if (!pendingTags_.empty() || !labels_.empty()) {
         constexpr double kLabelFont = 11.0;
         // Names of rooms go above the line of the section, and those of ducts below it.
-        const double cutLine = mapY(MiddleCut(doc, 'Y'));
-        for (std::size_t i = 0; i < labels.size() && opt.showGridLines; ++i) {
-            if (std::abs(labels[i].y - cutLine) < kLabelFont) {
-                labels[i].y = cutLine + (i < rooms ? -kLabelFont : kLabelFont);
+        const double cutLine = MapY(MiddleCut(doc_, 'Y'));
+        for (std::size_t i = 0; i < labels_.size() && opt_.showGridLines; ++i) {
+            if (std::abs(labels_[i].y - cutLine) < kLabelFont) {
+                labels_[i].y = cutLine + (i < rooms_ ? -kLabelFont : kLabelFont);
             }
         }
         std::vector<TagBox> boxes;
-        boxes.reserve(pendingTags.size() + labels.size());
-        for (const auto& pt : pendingTags) boxes.push_back(pt.box);
-        for (const auto& label : labels) {
+        boxes.reserve(pendingTags_.size() + labels_.size());
+        for (const auto& pt : pendingTags_) boxes.push_back(pt.box);
+        for (const auto& label : labels_) {
             boxes.push_back({label.text, label.x, label.y, 0.6 * kLabelFont * static_cast<double>(label.letters), kLabelFont + 3.0, label.x, label.y});
         }
-        ResolveTagCollisions(boxes, 60, 4.0);
-        for (std::size_t i = 0; i < labels.size(); ++i) {
-            const auto& b = boxes[pendingTags.size() + i];
+        Drawing2DGenerator::ResolveTagCollisions(boxes, 60, 4.0);
+        for (std::size_t i = 0; i < labels_.size(); ++i) {
+            const auto& b = boxes[pendingTags_.size() + i];
             if (std::hypot(b.x - b.anchorX, b.y - b.anchorY) > b.height) {
-                out << "<line x1=\"" << b.anchorX << "\" y1=\"" << b.anchorY << "\" x2=\"" << b.x << "\" y2=\"" << b.y
-                    << "\" stroke=\"#64748b\" stroke-width=\"0.8\" stroke-dasharray=\"2,2\"/>\n";
+                out_ << "<line x1=\"" << b.anchorX << "\" y1=\"" << b.anchorY << "\" x2=\"" << b.x << "\" y2=\"" << b.y
+                     << "\" stroke=\"#64748b\" stroke-width=\"0.8\" stroke-dasharray=\"2,2\"/>\n";
             }
         }
-        for (std::size_t i = 0; i < labels.size(); ++i) {
-            const auto& b = boxes[pendingTags.size() + i];
-            out << "<rect x=\"" << (b.x - b.width * 0.5) << "\" y=\"" << (b.y - b.height * 0.5) << "\" width=\"" << b.width << "\" height=\"" << b.height
-                << "\" fill=\"#ffffff\" fill-opacity=\"0.85\"/>\n";
-            out << "<text x=\"" << b.x << "\" y=\"" << (b.y + 4.0) << "\" text-anchor=\"middle\" font-family=\"sans-serif\" font-size=\"" << kLabelFont
-                << "\" font-weight=\"bold\" fill=\"" << labels[i].color << "\">" << labels[i].text << "</text>\n";
+        for (std::size_t i = 0; i < labels_.size(); ++i) {
+            const auto& b = boxes[pendingTags_.size() + i];
+            out_ << "<rect x=\"" << (b.x - b.width * 0.5) << "\" y=\"" << (b.y - b.height * 0.5) << "\" width=\"" << b.width
+                 << "\" height=\"" << b.height << "\" fill=\"#ffffff\" fill-opacity=\"0.85\"/>\n";
+            out_ << "<text x=\"" << b.x << "\" y=\"" << (b.y + 4.0)
+                 << "\" text-anchor=\"middle\" font-family=\"sans-serif\" font-size=\"" << kLabelFont
+                 << "\" font-weight=\"bold\" fill=\"" << labels_[i].color << "\">" << labels_[i].text << "</text>\n";
         }
-        out << "<g id=\"annotation-tags\">\n";
-        for (std::size_t i = 0; i < pendingTags.size(); ++i) {
+        out_ << "<g id=\"annotation-tags\">\n";
+        for (std::size_t i = 0; i < pendingTags_.size(); ++i) {
             const auto& b = boxes[i];
             const double dist = std::hypot(b.x - b.anchorX, b.y - b.anchorY);
             if (dist > 22.0) {
-                out << "<line x1=\"" << b.anchorX << "\" y1=\"" << b.anchorY
-                    << "\" x2=\"" << b.x << "\" y2=\"" << b.y
-                    << "\" stroke=\"#64748b\" stroke-width=\"0.8\" stroke-dasharray=\"2,2\"/>\n";
+                out_ << "<line x1=\"" << b.anchorX << "\" y1=\"" << b.anchorY
+                     << "\" x2=\"" << b.x << "\" y2=\"" << b.y
+                     << "\" stroke=\"#64748b\" stroke-width=\"0.8\" stroke-dasharray=\"2,2\"/>\n";
             }
-            if (pendingTags[i].isDoor) {
-                out << "<circle cx=\"" << b.x << "\" cy=\"" << b.y
-                    << "\" r=\"9\" fill=\"#fef3c7\" stroke=\"#b45309\" stroke-width=\"1.2\"/>\n";
-                out << "<text x=\"" << b.x << "\" y=\"" << (b.y + 3.5)
-                    << "\" text-anchor=\"middle\" font-family=\"sans-serif\" font-size=\"9\" font-weight=\"bold\" fill=\"#78350f\">"
-                    << EscapeXml(b.id) << "</text>\n";
+            if (pendingTags_[i].isDoor) {
+                out_ << "<circle cx=\"" << b.x << "\" cy=\"" << b.y
+                     << "\" r=\"9\" fill=\"#fef3c7\" stroke=\"#b45309\" stroke-width=\"1.2\"/>\n";
+                out_ << "<text x=\"" << b.x << "\" y=\"" << (b.y + 3.5)
+                     << "\" text-anchor=\"middle\" font-family=\"sans-serif\" font-size=\"9\" font-weight=\"bold\" fill=\"#78350f\">"
+                     << EscapeXml(b.id) << "</text>\n";
             } else {
-                out << "<polygon points=\"" << b.x << "," << (b.y - 10.0) << " "
-                    << (b.x + 11.0) << "," << b.y << " "
-                    << b.x << "," << (b.y + 10.0) << " "
-                    << (b.x - 11.0) << "," << b.y
-                    << "\" fill=\"#e0f2fe\" stroke=\"#0369a1\" stroke-width=\"1.2\"/>\n";
-                out << "<text x=\"" << b.x << "\" y=\"" << (b.y + 3.0)
-                    << "\" text-anchor=\"middle\" font-family=\"sans-serif\" font-size=\"8\" font-weight=\"bold\" fill=\"#0c4a6e\">"
-                    << EscapeXml(b.id) << "</text>\n";
+                out_ << "<polygon points=\"" << b.x << "," << (b.y - 10.0) << " "
+                     << (b.x + 11.0) << "," << b.y << " "
+                     << b.x << "," << (b.y + 10.0) << " "
+                     << (b.x - 11.0) << "," << b.y
+                     << "\" fill=\"#e0f2fe\" stroke=\"#0369a1\" stroke-width=\"1.2\"/>\n";
+                out_ << "<text x=\"" << b.x << "\" y=\"" << (b.y + 3.0)
+                     << "\" text-anchor=\"middle\" font-family=\"sans-serif\" font-size=\"8\" font-weight=\"bold\" fill=\"#0c4a6e\">"
+                     << EscapeXml(b.id) << "</text>\n";
             }
         }
-        out << "</g>\n";
+        out_ << "</g>\n";
     }
+}
 
+void FloorPlan::DrawRevisionClouds() {
     // Automated Revision Clouds from BimModelDiff
-    if (!revCloudBoxes.empty()) {
-        out << "<g id=\"revision-clouds\">\n";
-        for (const auto& [rx, ry, rw, rh] : revCloudBoxes) {
-            const std::string pathD = BuildRevisionCloudPath(rx, ry, rw, rh, 9.0);
-            out << "<path d=\"" << pathD
-                << "\" fill=\"none\" stroke=\"#dc2626\" stroke-width=\"1.6\"/>\n";
+    if (!revCloudBoxes_.empty()) {
+        out_ << "<g id=\"revision-clouds\">\n";
+        for (const auto& [rx, ry, rw, rh] : revCloudBoxes_) {
+            const std::string pathD = Drawing2DGenerator::BuildRevisionCloudPath(rx, ry, rw, rh, 9.0);
+            out_ << "<path d=\"" << pathD
+                 << "\" fill=\"none\" stroke=\"#dc2626\" stroke-width=\"1.6\"/>\n";
             const double tx = rx + rw + 10.0;
             const double ty = ry - 6.0;
-            out << "<polygon points=\"" << tx << "," << (ty - 10.0) << " "
-                << (tx + 9.0) << "," << (ty + 4.0) << " "
-                << (tx - 9.0) << "," << (ty + 4.0)
-                << "\" fill=\"#fef2f2\" stroke=\"#dc2626\" stroke-width=\"1.1\"/>\n";
-            out << "<text x=\"" << tx << "\" y=\"" << (ty + 2.0)
-                << "\" text-anchor=\"middle\" font-family=\"sans-serif\" font-size=\"6.5\" font-weight=\"bold\" fill=\"#991b1b\">"
-                << EscapeXml(opt.revisionLabel) << "</text>\n";
+            out_ << "<polygon points=\"" << tx << "," << (ty - 10.0) << " "
+                 << (tx + 9.0) << "," << (ty + 4.0) << " "
+                 << (tx - 9.0) << "," << (ty + 4.0)
+                 << "\" fill=\"#fef2f2\" stroke=\"#dc2626\" stroke-width=\"1.1\"/>\n";
+            out_ << "<text x=\"" << tx << "\" y=\"" << (ty + 2.0)
+                 << "\" text-anchor=\"middle\" font-family=\"sans-serif\" font-size=\"6.5\" font-weight=\"bold\" fill=\"#991b1b\">"
+                 << EscapeXml(opt_.revisionLabel) << "</text>\n";
         }
-        out << "</g>\n";
+        out_ << "</g>\n";
     }
+}
 
+void FloorPlan::DrawDimensions() {
     // Exterior bay chain dimension strings + overall dimension lines
-    if (opt.showDimensions) {
-        out << "<g id=\"dimensions\">\n";
-        const double dimYOverall = mapY(minY) + 46.0;
-        const double dimYChain = mapY(minY) + 24.0;
-        if (opt.showChainDimensions) {
+    if (opt_.showDimensions) {
+        out_ << "<g id=\"dimensions\">\n";
+        const double dimYOverall = MapY(minY_) + 46.0;
+        const double dimYChain = MapY(minY_) + 24.0;
+        if (opt_.showChainDimensions) {
             std::vector<double> gxVals;
             std::vector<double> gyVals;
-            for (const auto& g : doc.GridLines()) {
+            for (const auto& g : doc_.GridLines()) {
                 if (std::abs(g.start.x - g.end.x) < 0.05) gxVals.push_back(g.start.x);
                 if (std::abs(g.start.y - g.end.y) < 0.05) gyVals.push_back(g.start.y);
             }
             const auto ux = DedupeSorted(std::move(gxVals));
             if (ux.size() >= 2) {
                 for (std::size_t i = 0; i + 1 < ux.size(); ++i) {
-                    const double px0 = mapX(ux[i]);
-                    const double px1 = mapX(ux[i + 1]);
+                    const double px0 = MapX(ux[i]);
+                    const double px1 = MapX(ux[i + 1]);
                     const double bay = ux[i + 1] - ux[i];
-                    out << "<line x1=\"" << px0 << "\" y1=\"" << dimYChain << "\" x2=\"" << px1 << "\" y2=\"" << dimYChain
-                        << "\" stroke=\"#334155\" stroke-width=\"0.9\"/>\n";
-                    out << "<line x1=\"" << (px0 - 3.5) << "\" y1=\"" << (dimYChain + 3.5) << "\" x2=\"" << (px0 + 3.5) << "\" y2=\"" << (dimYChain - 3.5)
-                        << "\" stroke=\"#0f172a\" stroke-width=\"1.2\"/>\n";
-                    out << "<line x1=\"" << (px1 - 3.5) << "\" y1=\"" << (dimYChain + 3.5) << "\" x2=\"" << (px1 + 3.5) << "\" y2=\"" << (dimYChain - 3.5)
-                        << "\" stroke=\"#0f172a\" stroke-width=\"1.2\"/>\n";
-                    out << "<text x=\"" << ((px0 + px1) * 0.5) << "\" y=\"" << (dimYChain - 4.0)
-                        << "\" text-anchor=\"middle\" font-family=\"sans-serif\" font-size=\"9.5\" fill=\"#334155\">"
-                        << EscapeXml(FormatLength(bay, opt.units)) << "</text>\n";
+                    out_ << "<line x1=\"" << px0 << "\" y1=\"" << dimYChain << "\" x2=\"" << px1 << "\" y2=\"" << dimYChain
+                         << "\" stroke=\"#334155\" stroke-width=\"0.9\"/>\n";
+                    out_ << "<line x1=\"" << (px0 - 3.5) << "\" y1=\"" << (dimYChain + 3.5) << "\" x2=\"" << (px0 + 3.5)
+                         << "\" y2=\"" << (dimYChain - 3.5) << "\" stroke=\"#0f172a\" stroke-width=\"1.2\"/>\n";
+                    out_ << "<line x1=\"" << (px1 - 3.5) << "\" y1=\"" << (dimYChain + 3.5) << "\" x2=\"" << (px1 + 3.5)
+                         << "\" y2=\"" << (dimYChain - 3.5) << "\" stroke=\"#0f172a\" stroke-width=\"1.2\"/>\n";
+                    out_ << "<text x=\"" << ((px0 + px1) * 0.5) << "\" y=\"" << (dimYChain - 4.0)
+                         << "\" text-anchor=\"middle\" font-family=\"sans-serif\" font-size=\"9.5\" fill=\"#334155\">"
+                         << EscapeXml(Drawing2DGenerator::FormatLength(bay, opt_.units)) << "</text>\n";
                 }
             }
             const auto uy = DedupeSorted(std::move(gyVals));
             if (uy.size() >= 2) {
-                const double dimXChain = mapX(minX) - 24.0;
+                const double dimXChain = MapX(minX_) - 24.0;
                 for (std::size_t i = 0; i + 1 < uy.size(); ++i) {
-                    const double py0 = mapY(uy[i]);
-                    const double py1 = mapY(uy[i + 1]);
+                    const double py0 = MapY(uy[i]);
+                    const double py1 = MapY(uy[i + 1]);
                     const double bay = uy[i + 1] - uy[i];
-                    out << "<line x1=\"" << dimXChain << "\" y1=\"" << py0 << "\" x2=\"" << dimXChain << "\" y2=\"" << py1
-                        << "\" stroke=\"#334155\" stroke-width=\"0.9\"/>\n";
-                    out << "<line x1=\"" << (dimXChain - 3.5) << "\" y1=\"" << (py0 + 3.5) << "\" x2=\"" << (dimXChain + 3.5) << "\" y2=\"" << (py0 - 3.5)
-                        << "\" stroke=\"#0f172a\" stroke-width=\"1.2\"/>\n";
-                    out << "<line x1=\"" << (dimXChain - 3.5) << "\" y1=\"" << (py1 + 3.5) << "\" x2=\"" << (dimXChain + 3.5) << "\" y2=\"" << (py1 - 3.5)
-                        << "\" stroke=\"#0f172a\" stroke-width=\"1.2\"/>\n";
-                    out << "<text x=\"" << (dimXChain - 6.0) << "\" y=\"" << ((py0 + py1) * 0.5 + 3.0)
-                        << "\" text-anchor=\"end\" font-family=\"sans-serif\" font-size=\"9\" fill=\"#334155\">"
-                        << EscapeXml(FormatLength(bay, opt.units)) << "</text>\n";
+                    out_ << "<line x1=\"" << dimXChain << "\" y1=\"" << py0 << "\" x2=\"" << dimXChain << "\" y2=\"" << py1
+                         << "\" stroke=\"#334155\" stroke-width=\"0.9\"/>\n";
+                    out_ << "<line x1=\"" << (dimXChain - 3.5) << "\" y1=\"" << (py0 + 3.5) << "\" x2=\"" << (dimXChain + 3.5)
+                         << "\" y2=\"" << (py0 - 3.5) << "\" stroke=\"#0f172a\" stroke-width=\"1.2\"/>\n";
+                    out_ << "<line x1=\"" << (dimXChain - 3.5) << "\" y1=\"" << (py1 + 3.5) << "\" x2=\"" << (dimXChain + 3.5)
+                         << "\" y2=\"" << (py1 - 3.5) << "\" stroke=\"#0f172a\" stroke-width=\"1.2\"/>\n";
+                    out_ << "<text x=\"" << (dimXChain - 6.0) << "\" y=\"" << ((py0 + py1) * 0.5 + 3.0)
+                         << "\" text-anchor=\"end\" font-family=\"sans-serif\" font-size=\"9\" fill=\"#334155\">"
+                         << EscapeXml(Drawing2DGenerator::FormatLength(bay, opt_.units)) << "</text>\n";
                 }
             }
         }
-        out << "<line x1=\"" << mapX(minX) << "\" y1=\"" << dimYOverall << "\" x2=\"" << mapX(maxX) << "\" y2=\"" << dimYOverall
-            << "\" stroke=\"#0f172a\" stroke-width=\"1.2\"/>\n";
-        out << "<text x=\"" << ((mapX(minX) + mapX(maxX)) * 0.5) << "\" y=\"" << (dimYOverall - 5.0)
-            << "\" text-anchor=\"middle\" font-family=\"sans-serif\" font-size=\"12\" font-weight=\"bold\" fill=\"#0f172a\">"
-            << EscapeXml(FormatLength(spanX, opt.units)) << "</text>\n";
-        out << "</g>\n";
+        out_ << "<line x1=\"" << MapX(minX_) << "\" y1=\"" << dimYOverall << "\" x2=\"" << MapX(maxX_) << "\" y2=\"" << dimYOverall
+             << "\" stroke=\"#0f172a\" stroke-width=\"1.2\"/>\n";
+        out_ << "<text x=\"" << ((MapX(minX_) + MapX(maxX_)) * 0.5) << "\" y=\"" << (dimYOverall - 5.0)
+             << "\" text-anchor=\"middle\" font-family=\"sans-serif\" font-size=\"12\" font-weight=\"bold\" fill=\"#0f172a\">"
+             << EscapeXml(Drawing2DGenerator::FormatLength(spanX_, opt_.units)) << "</text>\n";
+        out_ << "</g>\n";
     }
+}
 
+void FloorPlan::DrawLevelMarks() {
     // Linked Revit-style Section Cut Line & Callout Bubble (A-A -> A101)
-    if (opt.showGridLines) {
-        const double sy = mapY(MiddleCut(doc, 'Y'));
-        const double sx0 = mapX(minX) - 28.0;
-        const double sx1 = mapX(maxX) + 28.0;
-        out << "<line x1=\"" << sx0 << "\" y1=\"" << sy << "\" x2=\"" << sx1 << "\" y2=\"" << sy
-            << "\" stroke=\"#0f172a\" stroke-width=\"1.5\" stroke-dasharray=\"12,4,3,4\"/>\n";
+    if (opt_.showGridLines) {
+        const double sy = MapY(MiddleCut(doc_, 'Y'));
+        const double sx0 = MapX(minX_) - 28.0;
+        const double sx1 = MapX(maxX_) + 28.0;
+        out_ << "<line x1=\"" << sx0 << "\" y1=\"" << sy << "\" x2=\"" << sx1 << "\" y2=\"" << sy
+             << "\" stroke=\"#0f172a\" stroke-width=\"1.5\" stroke-dasharray=\"12,4,3,4\"/>\n";
         // Left callout bubble
-        out << "<circle cx=\"" << (sx0 - 14.0) << "\" cy=\"" << sy
-            << "\" r=\"14\" fill=\"#ffffff\" stroke=\"#0f172a\" stroke-width=\"1.6\"/>\n";
-        out << "<line x1=\"" << (sx0 - 28.0) << "\" y1=\"" << sy << "\" x2=\"" << sx0 << "\" y2=\"" << sy
-            << "\" stroke=\"#0f172a\" stroke-width=\"1.0\"/>\n";
-        out << "<text x=\"" << (sx0 - 14.0) << "\" y=\"" << (sy - 3.0)
-            << "\" text-anchor=\"middle\" font-family=\"sans-serif\" font-size=\"9\" font-weight=\"bold\" fill=\"#0f172a\">A</text>\n";
-        out << "<text x=\"" << (sx0 - 14.0) << "\" y=\"" << (sy + 10.0)
-            << "\" text-anchor=\"middle\" font-family=\"sans-serif\" font-size=\"7\" fill=\"#334155\">A101</text>\n";
+        out_ << "<circle cx=\"" << (sx0 - 14.0) << "\" cy=\"" << sy
+             << "\" r=\"14\" fill=\"#ffffff\" stroke=\"#0f172a\" stroke-width=\"1.6\"/>\n";
+        out_ << "<line x1=\"" << (sx0 - 28.0) << "\" y1=\"" << sy << "\" x2=\"" << sx0 << "\" y2=\"" << sy
+             << "\" stroke=\"#0f172a\" stroke-width=\"1.0\"/>\n";
+        out_ << "<text x=\"" << (sx0 - 14.0) << "\" y=\"" << (sy - 3.0)
+             << "\" text-anchor=\"middle\" font-family=\"sans-serif\" font-size=\"9\" font-weight=\"bold\" fill=\"#0f172a\">A</text>\n";
+        out_ << "<text x=\"" << (sx0 - 14.0) << "\" y=\"" << (sy + 10.0)
+             << "\" text-anchor=\"middle\" font-family=\"sans-serif\" font-size=\"7\" fill=\"#334155\">A101</text>\n";
         // Right tail flag
-        out << "<circle cx=\"" << (sx1 + 14.0) << "\" cy=\"" << sy
-            << "\" r=\"14\" fill=\"#ffffff\" stroke=\"#0f172a\" stroke-width=\"1.6\"/>\n";
-        out << "<text x=\"" << (sx1 + 14.0) << "\" y=\"" << (sy + 4.0)
-            << "\" text-anchor=\"middle\" font-family=\"sans-serif\" font-size=\"10\" font-weight=\"bold\" fill=\"#0f172a\">A</text>\n";
+        out_ << "<circle cx=\"" << (sx1 + 14.0) << "\" cy=\"" << sy
+             << "\" r=\"14\" fill=\"#ffffff\" stroke=\"#0f172a\" stroke-width=\"1.6\"/>\n";
+        out_ << "<text x=\"" << (sx1 + 14.0) << "\" y=\"" << (sy + 4.0)
+             << "\" text-anchor=\"middle\" font-family=\"sans-serif\" font-size=\"10\" font-weight=\"bold\" fill=\"#0f172a\">A</text>\n";
     }
+}
 
-    out << bubbles.str();
-
+void FloorPlan::DrawLegends() {
     // Room Color-Fill Legend swatch when Spaces exist
     bool hasSpaces = false;
-    for (const auto& el : doc.Elements()) {
-        if (el.levelGlobalId == levelGlobalId && el.type == IfcElementType::Space) {
+    for (const auto& el : doc_.Elements()) {
+        if (el.levelGlobalId == levelGlobalId_ && el.type == IfcElementType::Space) {
             hasSpaces = true; break;
         }
     }
-    if (hasSpaces && opt.showTitleBlock) {
-        out << "<rect x=\"36\" y=\"" << (opt.canvasHeightPx - 88) << "\" width=\"210\" height=\"46\" fill=\"#f8fafc\" stroke=\"#cbd5e1\" stroke-width=\"1\"/>\n";
-        out << "<text x=\"46\" y=\"" << (opt.canvasHeightPx - 70) << "\" font-family=\"sans-serif\" font-size=\"9\" font-weight=\"bold\" fill=\"#0f172a\">ROOM COLOR SCHEME</text>\n";
-        out << "<rect x=\"46\" y=\"" << (opt.canvasHeightPx - 62) << "\" width=\"14\" height=\"10\" fill=\"#dbeafe\" stroke=\"#3b82f6\" stroke-width=\"0.8\"/>\n";
-        out << "<text x=\"66\" y=\"" << (opt.canvasHeightPx - 53) << "\" font-family=\"sans-serif\" font-size=\"8.5\" fill=\"#334155\">Occupied / Office Area</text>\n";
+    if (hasSpaces && opt_.showTitleBlock) {
+        out_ << "<rect x=\"36\" y=\"" << (opt_.canvasHeightPx - 88)
+             << "\" width=\"210\" height=\"46\" fill=\"#f8fafc\" stroke=\"#cbd5e1\" stroke-width=\"1\"/>\n";
+        out_ << "<text x=\"46\" y=\"" << (opt_.canvasHeightPx - 70)
+             << "\" font-family=\"sans-serif\" font-size=\"9\" font-weight=\"bold\" fill=\"#0f172a\">ROOM COLOR SCHEME</text>\n";
+        out_ << "<rect x=\"46\" y=\"" << (opt_.canvasHeightPx - 62)
+             << "\" width=\"14\" height=\"10\" fill=\"#dbeafe\" stroke=\"#3b82f6\" stroke-width=\"0.8\"/>\n";
+        out_ << "<text x=\"66\" y=\"" << (opt_.canvasHeightPx - 53)
+             << "\" font-family=\"sans-serif\" font-size=\"8.5\" fill=\"#334155\">Occupied / Office Area</text>\n";
     }
 
     // Graphic Scale Bar (0 .. 2 .. 4 m) + compact North Arrow on standalone Floor Plans
-    if (opt.showTitleBlock) {
-        const double barLen = 4.0 * scale;
+    if (opt_.showTitleBlock) {
+        const double barLen = 4.0 * scale_;
         const double bx = 268.0;
-        const double by = opt.canvasHeightPx - 58.0;
-        out << "<rect x=\"" << bx << "\" y=\"" << by << "\" width=\"" << (barLen * 0.5) << "\" height=\"8\" fill=\"#0f172a\"/>\n";
-        out << "<rect x=\"" << (bx + barLen * 0.5) << "\" y=\"" << by << "\" width=\"" << (barLen * 0.5) << "\" height=\"8\" fill=\"#ffffff\" stroke=\"#0f172a\" stroke-width=\"1\"/>\n";
-        out << "<text x=\"" << bx << "\" y=\"" << (by - 4.0) << "\" font-family=\"sans-serif\" font-size=\"8.5\" fill=\"#0f172a\">0</text>\n";
-        out << "<text x=\"" << (bx + barLen * 0.5) << "\" y=\"" << (by - 4.0) << "\" text-anchor=\"middle\" font-family=\"sans-serif\" font-size=\"8.5\" fill=\"#0f172a\">"
-            << EscapeXml(FormatLength(2.0, opt.units, 0)) << "</text>\n";
-        out << "<text x=\"" << (bx + barLen) << "\" y=\"" << (by - 4.0) << "\" text-anchor=\"end\" font-family=\"sans-serif\" font-size=\"8.5\" fill=\"#0f172a\">"
-            << EscapeXml(FormatLength(4.0, opt.units, 0)) << "</text>\n";
+        const double by = opt_.canvasHeightPx - 58.0;
+        out_ << "<rect x=\"" << bx << "\" y=\"" << by << "\" width=\"" << (barLen * 0.5) << "\" height=\"8\" fill=\"#0f172a\"/>\n";
+        out_ << "<rect x=\"" << (bx + barLen * 0.5) << "\" y=\"" << by << "\" width=\"" << (barLen * 0.5)
+             << "\" height=\"8\" fill=\"#ffffff\" stroke=\"#0f172a\" stroke-width=\"1\"/>\n";
+        out_ << "<text x=\"" << bx << "\" y=\"" << (by - 4.0) << "\" font-family=\"sans-serif\" font-size=\"8.5\" fill=\"#0f172a\">0</text>\n";
+        out_ << "<text x=\"" << (bx + barLen * 0.5) << "\" y=\"" << (by - 4.0)
+             << "\" text-anchor=\"middle\" font-family=\"sans-serif\" font-size=\"8.5\" fill=\"#0f172a\">"
+             << EscapeXml(Drawing2DGenerator::FormatLength(2.0, opt_.units, 0)) << "</text>\n";
+        out_ << "<text x=\"" << (bx + barLen) << "\" y=\"" << (by - 4.0)
+             << "\" text-anchor=\"end\" font-family=\"sans-serif\" font-size=\"8.5\" fill=\"#0f172a\">"
+             << EscapeXml(Drawing2DGenerator::FormatLength(4.0, opt_.units, 0)) << "</text>\n";
         // Graphic North Arrow badge
         const double nx = bx + barLen + 42.0;
         const double ny = by + 4.0;
-        out << "<circle cx=\"" << nx << "\" cy=\"" << ny << "\" r=\"14\" fill=\"#ffffff\" stroke=\"#0f172a\" stroke-width=\"1.2\"/>\n";
-        out << "<polygon points=\"" << nx << "," << (ny - 11) << " " << (nx - 5) << "," << (ny + 7)
-            << " " << nx << "," << (ny + 3) << " " << (nx + 5) << "," << (ny + 7) << "\" fill=\"#0f172a\"/>\n";
+        out_ << "<circle cx=\"" << nx << "\" cy=\"" << ny << "\" r=\"14\" fill=\"#ffffff\" stroke=\"#0f172a\" stroke-width=\"1.2\"/>\n";
+        out_ << "<polygon points=\"" << nx << "," << (ny - 11) << " " << (nx - 5) << "," << (ny + 7)
+             << " " << nx << "," << (ny + 3) << " " << (nx + 5) << "," << (ny + 7) << "\" fill=\"#0f172a\"/>\n";
     }
+}
 
-    WriteTitleBlock(out, opt, doc.ProjectName(), lvl->name + " Plan", scale);
-    out << "</svg>\n";
-    return Result<std::string>::Success(out.str());
+} // namespace
+
+Result<std::string> Drawing2DGenerator::GenerateFloorPlanSvg(
+    const IfcDocument& doc,
+    const std::string& levelGlobalId,
+    const Drawing2DOptions& opt) {
+    return FloorPlan(doc, levelGlobalId, opt).Run();
 }
 
 Result<bool> Drawing2DGenerator::WriteSvgFile(

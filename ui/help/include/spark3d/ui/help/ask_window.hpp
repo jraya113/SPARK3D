@@ -55,6 +55,8 @@ protected:
     void hideEvent(QHideEvent* event) override;
 
 private:
+    /// Takes questions from the microphone
+    void ConnectListener();
     void ShowTopic(const QString& topicId);
     void ShowOthers(const QStringList& topicIds);
     void UpdateColors();

@@ -165,7 +165,7 @@ Result<Shape> HollowThrough(const TopoDS_Shape& body, const ShapeMap& open, doub
             return tracker.Finish(Result<Shape>::Success(WrapShape(walls)));
         }
         // The other ways can work for minutes on walls without room, and do not stop when told to.
-        if (&how == kWays.data() && thickness < 0.0 && !HasRoomInside(body, open, thickness)) {
+        if (&how == kWays.data() && thickness < 0.0 && ShareWithRoom(body, open, thickness) <= 0.0) {
             return Result<Shape>::Failure(kNoRoomInside);
         }
     }

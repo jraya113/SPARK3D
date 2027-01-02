@@ -300,11 +300,11 @@ kernel::Result<PresentationFile> LoadPresentation(const std::filesystem::path& p
     }
     const json j = json::parse(opened.value.text, nullptr, false);
     if (!j.is_object() || j.value("format", json()) != kFormatName) {
-        return Out::Failure("This file is not a SPARK3D presentation, or it is damaged");
+        return Out::Failure("This file is not a Spark Designer presentation, or it is damaged");
     }
     try {
         if (package::WholeNumber(j.at("version")) > kPresentationFileVersion) {
-            return Out::Failure("This presentation was saved by a newer version of SPARK3D");
+            return Out::Failure("This presentation was saved by a newer version of Spark Designer");
         }
         PresentationFile out;
         out.model = LinkedFile(path, j.at("model").get<std::string>());

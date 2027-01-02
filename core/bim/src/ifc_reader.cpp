@@ -243,7 +243,7 @@ void IfcReader::AddNotes() {
         for (const auto& [kind, count] : shapes_.LeftOut()) {
             kinds += (kinds.empty() ? "" : ", ") + (kind.empty() ? "unknown" : kind) + " (" + std::to_string(count) + ")";
         }
-        document_.AddImportNote("Some shapes were left out, because SPARK3D can't read their kind yet: " + kinds + ".");
+        document_.AddImportNote("Some shapes were left out, because Spark Designer can't read their kind yet: " + kinds + ".");
     }
     if (shapes_.NotCut() > 0) {
         document_.AddImportNote("Shapes that are shown without the parts cut off them: " + std::to_string(shapes_.NotCut()) + ".");

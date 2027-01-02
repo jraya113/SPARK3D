@@ -1,6 +1,8 @@
 #include "basic_features.hpp"
 
+#include "missing_items.hpp"
 #include "edge_rounds.hpp"
+#include "face_origins.hpp"
 #include "feature_operations.hpp"
 #include "spark3d/document/feature_params.hpp"
 #include "spark3d/kernel/kernel_adapter.hpp"
@@ -174,7 +176,7 @@ CommandResult EvaluateLoftCircles(const FeatureNode& f, TargetBodies& targets) {
     return CommandResult::Success("LoftCircles", {outId}, {f.id});
 }
 
-CommandResult EvaluateBoolean(const FeatureNode& f, TargetBodies& targets) {
+CommandResult EvaluateBoolean(FeatureNode& f, TargetBodies& targets) {
     const std::string outId = OutputOf(f);
     kernel::TopologyHistory shapeHistory;
     BodyRecord* lhs = targets.Find(f.targetBodyId);
@@ -189,7 +191,11 @@ CommandResult EvaluateBoolean(const FeatureNode& f, TargetBodies& targets) {
     if (!res) {
         return CommandResult::Failure("Boolean", res.error);
     }
-    targets.Put(outId, f.name, res.value, outId == lhs->id ? &shapeHistory : nullptr);
+    const BodyRecord tool = *rhs; // A new body moves the others in memory.
+    BodyRecord& body = targets.Put(outId, f.name, res.value, outId == lhs->id ? &shapeHistory : nullptr);
+    if (outId == f.targetBodyId) {
+        KeepToolNames(f, tool, body);
+    }
     return CommandResult::Success("Boolean", {outId}, {f.id});
 }
 
@@ -206,7 +212,7 @@ CommandResult EvaluateFillet(const FeatureNode& f, TargetBodies& targets) {
         for (const auto& id : f.targetFaceIds) {
             const auto index = ResolveFace(*target, id);
             if (!index) {
-                return CommandResult::Failure("Fillet", "Face ID not found: '" + id + "'");
+                return CommandResult::Failure("Fillet", FaceMissing(id));
             }
             faces.push_back(*index);
         }
@@ -262,7 +268,7 @@ CommandResult EvaluatePushPullFace(const FeatureNode& f, TargetBodies& targets) 
     const auto faceIdx = ResolveFace(*target, f.targetFaceId);
     if (!faceIdx) {
         return CommandResult::Failure(
-            "PushPullFace", "Face ID not found: '" + f.targetFaceId + "'");
+            "PushPullFace", FaceMissing(f.targetFaceId));
     }
     const double offset = ParamOr(f, "offset", 0.0);
     auto res = kernel::KernelAdapter::PushPullFace(target->shape, *faceIdx, offset, &shapeHistory);
@@ -284,7 +290,7 @@ CommandResult EvaluateShell(FeatureNode& f, TargetBodies& targets) {
         if (const auto idx = ResolveFace(*target, fid)) {
             openIndices.push_back(*idx);
         } else {
-            return CommandResult::Failure("Shell", "Face ID not found: '" + fid + "'");
+            return CommandResult::Failure("Shell", FaceMissing(fid));
         }
     }
     const double thickness = ParamOr(f, param::kThickness, -1.0);
@@ -319,7 +325,7 @@ CommandResult EvaluateDeleteFaces(const FeatureNode& f, TargetBodies& targets) {
         if (const auto idx = ResolveFace(*target, fid)) {
             faceIndices.push_back(*idx);
         } else {
-            return CommandResult::Failure("DeleteFaces", "Face ID not found: '" + fid + "'");
+            return CommandResult::Failure("DeleteFaces", FaceMissing(fid));
         }
     }
     auto res = kernel::KernelAdapter::DeleteFaceAndHeal(target->shape, faceIndices, &shapeHistory);
@@ -338,7 +344,7 @@ CommandResult EvaluateOffsetFace(const FeatureNode& f, TargetBodies& targets) {
     }
     const auto faceIdx = ResolveFace(*target, f.targetFaceId);
     if (!faceIdx) {
-        return CommandResult::Failure("OffsetFace", "Face ID not found: '" + f.targetFaceId + "'");
+        return CommandResult::Failure("OffsetFace", FaceMissing(f.targetFaceId));
     }
     auto res = kernel::KernelAdapter::OffsetFace(target->shape, *faceIdx, ParamOr(f, "offset", 0.0), &shapeHistory);
     if (!res) {
@@ -356,7 +362,7 @@ CommandResult EvaluateMoveFace(const FeatureNode& f, TargetBodies& targets) {
     }
     const auto faceIdx = ResolveFace(*target, f.targetFaceId);
     if (!faceIdx) {
-        return CommandResult::Failure("MoveFace", "Face ID not found: '" + f.targetFaceId + "'");
+        return CommandResult::Failure("MoveFace", FaceMissing(f.targetFaceId));
     }
     const kernel::Vec3 tr{ParamOr(f, "dx", 0.0), ParamOr(f, "dy", 0.0), ParamOr(f, "dz", 0.0)};
     auto res = kernel::KernelAdapter::MoveFace(target->shape, *faceIdx, tr, &shapeHistory);
@@ -375,7 +381,7 @@ CommandResult EvaluateRotateFace(const FeatureNode& f, TargetBodies& targets) {
     }
     const auto faceIdx = ResolveFace(*target, f.targetFaceId);
     if (!faceIdx) {
-        return CommandResult::Failure("RotateFace", "Face ID not found: '" + f.targetFaceId + "'");
+        return CommandResult::Failure("RotateFace", FaceMissing(f.targetFaceId));
     }
     auto res = kernel::KernelAdapter::RotateFace(
         target->shape, *faceIdx, {f.origin, f.direction}, ParamOr(f, "angleDeg", 0.0), &shapeHistory);

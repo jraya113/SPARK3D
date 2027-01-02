@@ -10,7 +10,6 @@
 #include <algorithm>
 #include <array>
 #include <bit>
-#include <charconv>
 #include <chrono>
 #include <cmath>
 #include <cstddef>
@@ -410,30 +409,6 @@ kernel::Result<kernel::Joined> FollowScan(const std::vector<Shape>& surfaces, co
     return Out::Success(std::move(made.value.solid));
 }
 
-std::string TextOf(const kernel::KnownSpaces& spaces) {
-    std::string text;
-    for (const auto& [key, isPart] : spaces) {
-        std::array<char, 16> digits{};
-        const auto end = std::to_chars(digits.data(), digits.data() + digits.size(), key, 16).ptr;
-        text += (text.empty() ? "" : " ") + std::string(isPart ? "+" : "-") + std::string(digits.data(), end);
-    }
-    return text;
-}
-
-kernel::KnownSpaces KnownSpacesOf(std::string_view text) {
-    kernel::KnownSpaces spaces;
-    while (!text.empty()) {
-        const auto word = text.substr(0, text.find(' '));
-        text.remove_prefix(std::min(text.size(), word.size() + 1));
-        std::uint64_t key = 0;
-        if (word.size() > 1 && (word.front() == '+' || word.front() == '-') &&
-            std::from_chars(word.data() + 1, word.data() + word.size(), key, 16).ptr == word.data() + word.size()) {
-            spaces[key] = word.front() == '+';
-        }
-    }
-    return spaces;
-}
-
 kernel::Result<OpenPlaces> FindOpenPlaces(const kernel::Triangles& scan, const std::vector<Shape>& surfaces, double reach,
                                           const std::atomic<bool>* stop) {
     using Out = kernel::Result<OpenPlaces>;
@@ -538,195 +513,264 @@ kernel::Result<ScanSolid> MakeFilled(ICommandSession& session, const ScanSolidRe
 
 } // namespace
 
-kernel::Result<ScanSolid> MakeScanSolid(ICommandSession& session, const ScanSolidRequest& request, const std::atomic<bool>* stop) {
-    using Out = kernel::Result<ScanSolid>;
-    const auto scanBody = session.GetBodyShape(request.scanBodyId);
-    if (!scanBody || !kernel::IsMesh(scanBody.value)) {
-        return Out::Failure(scanBody ? "The scan has to be a mesh" : scanBody.error);
-    }
-    const auto items = ItemsOf(session, request.surfaceBodyIds);
-    if (!items) {
-        return Out::Failure(items.error);
-    }
-    const auto scan = kernel::TrianglesOf(scanBody.value);
-    const ScanSpace space(scan);
-    if (!(space.Volume() > 0.0)) {
-        return Out::Failure("The scan encloses no volume");
-    }
+namespace {
 
-    std::vector<kernel::Rounding> roundings;
-    if (request.roundings) {
-        if (auto found = kernel::FindRoundings(OwnShapes(items.value), request.tolerance)) {
-            roundings = std::move(found.value);
-        }
-        std::erase_if(roundings, [&](const auto& r) { return items.value[static_cast<std::size_t>(r.surface)].featureId.empty(); });
-    }
-    std::set<int> isRounding;
-    for (const auto& rounding : roundings) {
-        isRounding.insert(rounding.surface);
-    }
+/// Makes a solid from a scan
+class ScanSolidMaking {
+public:
+    ScanSolidMaking(ICommandSession& session, const ScanSolidRequest& request, const std::atomic<bool>* stop)
+        : session_(session), request_(request), stop_(stop) {}
+
+    kernel::Result<ScanSolid> Run();
+
+private:
+    using Out = kernel::Result<ScanSolid>;
 
     // Surfaces have to cross to close a solid, but far ones cut the space into many narrow parts.
     struct Try {
         double extend, narrowest; // As shares of the size of the scan
     };
+
     struct Best {
         Try how{};
         double open = std::numeric_limits<double>::max();
         std::vector<std::string> used, narrow;
         kernel::KnownSpaces spaces;
-    } best;
-    std::string problem = "Select the surfaces of the scan";
-    std::set<std::pair<double, std::vector<std::string>>> done;
+    };
+    Best best;
+
     using Clock = std::chrono::steady_clock;
-    const auto since = [](Clock::time_point start) { return std::chrono::duration<double>(Clock::now() - start).count(); };
+
+    static double Since(Clock::time_point start);
     /// Joins what `isUsed` says. Returns whether that closes the solid better than `atLeast` over the best one so far.
-    const auto attempt = [&](const Try how, const std::function<bool(const Item&)>& isUsed, double atLeast) {
-        std::vector<Shape> shapes;
-        std::vector<std::string> used, narrow;
-        for (std::size_t i = 0; i < items.value.size(); ++i) {
-            const auto& item = items.value[i];
-            if (isRounding.contains(static_cast<int>(i)) || !isUsed(item)) {
-                continue;
-            }
-            if (item.width < how.narrowest * space.Size()) {
-                narrow.push_back(item.bodyId);
-                continue;
-            }
-            shapes.push_back(item.shape);
-            used.push_back(item.bodyId);
+    bool Attempt(const Try how, const std::function<bool(const Item&)>& isUsed, double atLeast);
+    std::optional<kernel::Result<ScanSolid>> Search();
+    void Search(const std::function<bool(const Item&)>& isUsed, std::size_t most);
+    std::string AddSolid();
+    std::string AddRoundings();
+
+    ICommandSession& session_;
+    const ScanSolidRequest& request_;
+    const std::atomic<bool>* stop_;
+    kernel::Result<std::vector<Item>> items_;
+    kernel::Triangles scan_;
+    std::optional<ScanSpace> space_;
+    std::vector<kernel::Rounding> roundings_;
+    std::set<int> isRounding_;
+    Best best_;
+    std::string problem_;
+    std::set<std::pair<double, std::vector<std::string>>> done_;
+    std::chrono::steady_clock::time_point begun_;
+    std::vector<const Item*> freeform_;
+    ScanSolid out_;
+    std::vector<kernel::Rounding> edges_;
+    std::vector<kernel::Rounding> corners_;
+    std::vector<kernel::Rounding> made_;
+};
+
+kernel::Result<ScanSolid> ScanSolidMaking::Run() {
+    const auto scanBody = session_.GetBodyShape(request_.scanBodyId);
+    if (!scanBody || !kernel::IsMesh(scanBody.value)) {
+        return Out::Failure(scanBody ? "The scan has to be a mesh" : scanBody.error);
+    }
+    items_ = ItemsOf(session_, request_.surfaceBodyIds);
+    if (!items_) {
+        return Out::Failure(items_.error);
+    }
+    scan_ = kernel::TrianglesOf(scanBody.value);
+    space_.emplace(scan_);
+    if (!(space_->Volume() > 0.0)) {
+        return Out::Failure("The scan encloses no volume");
+    }
+
+    if (request_.roundings) {
+        if (auto found = kernel::FindRoundings(OwnShapes(items_.value), request_.tolerance)) {
+            roundings_ = std::move(found.value);
         }
-        if (shapes.empty() || !done.emplace(how.extend, used).second) {
-            return false;
+        std::erase_if(roundings_, [&](const auto& r) { return items_.value[static_cast<std::size_t>(r.surface)].featureId.empty(); });
+    }
+    for (const auto& rounding : roundings_) {
+        isRounding_.insert(rounding.surface);
+    }
+
+    problem_ = "Select the surfaces of the scan";
+    if (auto early = Search()) {
+        return std::move(*early);
+    }
+
+    if (const std::string problem = AddSolid(); !problem.empty()) {
+        return Out::Failure(problem);
+    }
+
+    if (const std::string problem = AddRoundings(); !problem.empty()) {
+        return Out::Failure(problem);
+    }
+    out_.roundings = static_cast<int>(made_.size());
+    out_.roundingsLeft = static_cast<int>(edges_.size() - made_.size());
+    if (out_.roundingsLeft == 0) {
+        made_.insert(made_.end(), corners_.begin(), corners_.end());
+    }
+    for (const auto& rounding : made_) { // The Fillet step holds the size now.
+        static_cast<void>(session_.RemoveFeature(items_.value[static_cast<std::size_t>(rounding.surface)].featureId));
+    }
+    if (const auto volume = session_.GetBodyVolume(out_.bodyId)) {
+        out_.volume = volume.value;
+    }
+    return Out::Success(std::move(out_));
+}
+
+double ScanSolidMaking::Since(Clock::time_point start) {
+    return std::chrono::duration<double>(Clock::now() - start).count();
+}
+
+bool ScanSolidMaking::Attempt(const Try how, const std::function<bool(const Item&)>& isUsed, double atLeast) {
+    std::vector<Shape> shapes;
+    std::vector<std::string> used;
+    std::vector<std::string> narrow;
+    for (std::size_t i = 0; i < items_.value.size(); ++i) {
+        const auto& item = items_.value[i];
+        if (isRounding_.contains(static_cast<int>(i)) || !isUsed(item)) {
+            continue;
         }
-        const auto joined = space.Join(shapes, {how.extend * space.Size(), request.tolerance, used}, stop);
-        if (!joined) {
-            problem = joined.error;
-            return false;
+        if (item.width < how.narrowest * space_->Size()) {
+            narrow.push_back(item.bodyId);
+            continue;
         }
-        const double open = (joined.value.doubtful + std::max(0.0, space.Volume() - joined.value.covered)) / space.Volume();
-        if (!(open < best.open - atLeast)) {
-            return false;
-        }
-        best = {how, open, std::move(used), std::move(narrow), joined.value.spaces};
-        return true;
-    };
-    const auto begun = Clock::now();
-    const auto search = [&](const std::function<bool(const Item&)>& isUsed, std::size_t most) {
-        const std::array<Try, 7> tries{Try{0.02, 0.0}, Try{0.05, 0.0}, Try{0.02, 0.01}, Try{0.05, 0.01}, Try{0.1, 0.0}, Try{0.1, 0.01}, Try{0.2, 0.01}};
-        for (std::size_t i = 0; i < std::min(most, tries.size()) && !IsStopped(stop); ++i) {
-            const auto started = Clock::now();
-            static_cast<void>(attempt(tries[i], isUsed, 0.0));
-            if (best.open < kClosed || since(started) > kSlowSeconds || (request.fill && since(begun) > kSlowSeconds)) {
-                break;
-            }
-        }
-    };
-    std::vector<const Item*> freeform;
-    for (const auto& item : items.value) {
+        shapes.push_back(item.shape);
+        used.push_back(item.bodyId);
+    }
+    if (shapes.empty() || !done_.emplace(how.extend, used).second) {
+        return false;
+    }
+    const auto joined = space_->Join(shapes, {how.extend * space_->Size(), request_.tolerance, used}, stop_);
+    if (!joined) {
+        problem_ = joined.error;
+        return false;
+    }
+    const double open = (joined.value.doubtful + std::max(0.0, space_->Volume() - joined.value.covered)) / space_->Volume();
+    if (!(open < best_.open - atLeast)) {
+        return false;
+    }
+    best_ = {how, open, std::move(used), std::move(narrow), joined.value.spaces};
+    return true;
+}
+
+std::optional<kernel::Result<ScanSolid>> ScanSolidMaking::Search() {
+    begun_ = Clock::now();
+    for (const auto& item : items_.value) {
         if (item.isFree) {
-            freeform.push_back(&item);
+            freeform_.push_back(&item);
         }
     }
     constexpr std::size_t kFewFree = 10; // More than that hardly ever fit together at once.
-    if (freeform.size() <= kFewFree) {
-        search([](const Item&) { return true; }, freeform.empty() ? 7 : 2);
+    if (freeform_.size() <= kFewFree) {
+        Search([](const Item&) { return true; }, freeform_.empty() ? 7 : 2);
     }
-    if (!freeform.empty() && best.open >= kClosed && !IsStopped(stop)) {
+    if (!freeform_.empty() && best_.open >= kClosed && !IsStopped(stop_)) {
         // One freeform surface that does not fit can keep all others from closing. So start without them, and add those that help.
-        search([](const Item& item) { return !item.isFree; }, 7);
-        std::stable_sort(freeform.begin(), freeform.end(), [](const Item* a, const Item* b) { return a->area > b->area; });
+        Search([](const Item& item) { return !item.isFree; }, 7);
+        std::stable_sort(freeform_.begin(), freeform_.end(), [](const Item* a, const Item* b) { return a->area > b->area; });
         const auto started = Clock::now();
-        for (const auto* one : freeform) {
-            if (request.fill || best.open < kClosed || since(started) > kMostSeconds || IsStopped(stop)) { // Filling is faster.
+        for (const auto* one : freeform_) {
+            if (request_.fill || best_.open < kClosed || Since(started) > kMostSeconds || IsStopped(stop_)) { // Filling is faster.
                 break;
             }
-            const std::set<std::string> now(best.used.begin(), best.used.end());
+            const std::set<std::string> now(best_.used.begin(), best_.used.end());
             if (!now.contains(one->bodyId)) {
-                const Try how = best.used.empty() ? Try{0.05, 0.0} : best.how;
-                static_cast<void>(attempt(
+                const Try how = best_.used.empty() ? Try{0.05, 0.0} : best_.how;
+                static_cast<void>(Attempt(
                     how, [&](const Item& item) { return now.contains(item.bodyId) || (now.empty() && !item.isFree) || &item == one; }, kHelps));
             }
         }
     }
-    if (IsStopped(stop)) {
+    if (IsStopped(stop_)) {
         return Out::Failure("Cancelled");
     }
     std::string notFilled;
-    if (request.fill && !request.surfaceBodyIds.empty() && (best.used.empty() || best.open > kFills)) {
-        auto filled = MakeFilled(session, request, scan, space.Volume(), stop);
-        if (filled || IsStopped(stop)) {
+    if (request_.fill && !request_.surfaceBodyIds.empty() && (best_.used.empty() || best_.open > kFills)) {
+        auto filled = MakeFilled(session_, request_, scan_, space_->Volume(), stop_);
+        if (filled || IsStopped(stop_)) {
             return filled;
         }
-        problem = best.used.empty() ? filled.error : problem;
+        problem_ = best_.used.empty() ? filled.error : problem_;
         notFilled = ". The solid can't follow the scan there: " + filled.error;
     }
-    if (best.used.empty()) {
-        return Out::Failure(problem);
+    if (best_.used.empty()) {
+        return Out::Failure(problem_);
     }
-    if (best.open > kMostOpen) {
+    if (best_.open > kMostOpen) {
         return Out::Failure("The surfaces leave too much of the part open: about " +
-                            std::to_string(static_cast<int>(std::lround(100.0 * std::min(1.0, best.open)))) + " % of it" + notFilled);
+                            std::to_string(static_cast<int>(std::lround(100.0 * std::min(1.0, best_.open)))) + " % of it" + notFilled);
     }
+    return std::nullopt;
+}
 
+void ScanSolidMaking::Search(const std::function<bool(const Item&)>& isUsed, std::size_t most) {
+    const std::array<Try, 7> tries{Try{0.02, 0.0}, Try{0.05, 0.0}, Try{0.02, 0.01}, Try{0.05, 0.01}, Try{0.1, 0.0}, Try{0.1, 0.01}, Try{0.2, 0.01}};
+    for (std::size_t i = 0; i < std::min(most, tries.size()) && !IsStopped(stop_); ++i) {
+        const auto started = Clock::now();
+        static_cast<void>(Attempt(tries[i], isUsed, 0.0));
+        if (best_.open < kClosed || Since(started) > kSlowSeconds || (request_.fill && Since(begun_) > kSlowSeconds)) {
+            break;
+        }
+    }
+}
+
+std::string ScanSolidMaking::AddSolid() {
     FeatureNode solid;
     solid.type = FeatureType::ScanSolid;
     solid.name = "Solid from Scan";
-    solid.toolBodyId = request.scanBodyId;
-    solid.toolBodyIds = best.used;
-    solid.parameters = {{param::kExtendBy, best.how.extend * space.Size()}, {param::kGap, request.tolerance}};
-    solid.text = TextOf(best.spaces); // The scan can't tell any more once a surface is far from it.
-    const auto added = session.AddFeature(solid);
+    solid.toolBodyId = request_.scanBodyId;
+    solid.toolBodyIds = best_.used;
+    solid.parameters = {{param::kExtendBy, best_.how.extend * space_->Size()}, {param::kGap, request_.tolerance}};
+    solid.text = TextOf(best_.spaces); // The scan can't tell any more once a surface is far from it.
+    const auto added = session_.AddFeature(solid);
     if (!added.ok || added.affectedBodyIds.empty()) {
-        return Out::Failure(added.error);
+        return added.error;
     }
-    ScanSolid out;
-    out.scanVolume = space.Volume();
-    out.open = best.open;
-    out.tooNarrow = std::move(best.narrow);
-    for (const auto* one : freeform) {
-        out.freeLeft += std::find(best.used.begin(), best.used.end(), one->bodyId) == best.used.end() ? 1 : 0;
+    out_.scanVolume = space_->Volume();
+    out_.open = best_.open;
+    out_.tooNarrow = std::move(best_.narrow);
+    for (const auto* one : freeform_) {
+        out_.freeLeft += std::find(best_.used.begin(), best_.used.end(), one->bodyId) == best_.used.end() ? 1 : 0;
     }
-    for (const auto& body : session.ListBodies()) {
+    for (const auto& body : session_.ListBodies()) {
         if (std::find(added.affectedBodyIds.begin(), added.affectedBodyIds.end(), body.id) != added.affectedBodyIds.end() &&
-            body.id != request.scanBodyId) {
-            out.bodyId = body.id;
+            body.id != request_.scanBodyId) {
+            out_.bodyId = body.id;
         }
     }
+    return {};
+}
 
+std::string ScanSolidMaking::AddRoundings() {
     // Large ones first, because a small rounding can run around a large one, but not the other way.
-    std::vector<kernel::Rounding> edges, corners;
-    std::partition_copy(roundings.begin(), roundings.end(), std::back_inserter(corners), std::back_inserter(edges),
+
+    std::partition_copy(roundings_.begin(), roundings_.end(), std::back_inserter(corners_), std::back_inserter(edges_),
                         [](const auto& r) { return r.second < 0; });
-    std::stable_sort(edges.begin(), edges.end(), [](const auto& a, const auto& b) { return a.radius > b.radius; });
-    EdgeRounder rounder(session, out.bodyId, OwnShapes(items.value), request.tolerance, space.Volume());
-    std::vector<kernel::Rounding> made;
-    for (std::size_t from = 0; from < edges.size();) {
-        if (IsStopped(stop)) {
-            return Out::Failure("Cancelled");
+    std::stable_sort(edges_.begin(), edges_.end(), [](const auto& a, const auto& b) { return a.radius > b.radius; });
+    EdgeRounder rounder(session_, out_.bodyId, OwnShapes(items_.value), request_.tolerance, space_->Volume());
+    for (std::size_t from = 0; from < edges_.size();) {
+        if (IsStopped(stop_)) {
+            return "Cancelled";
         }
         std::vector<kernel::Rounding> group;
         std::vector<double> radii;
-        const double largest = edges[from].radius;
-        for (; from < edges.size() && largest - edges[from].radius <= std::max(0.08 * largest, request.tolerance); ++from) {
-            group.push_back(edges[from]);
-            radii.push_back(edges[from].radius);
+        const double largest = edges_[from].radius;
+        for (; from < edges_.size() && largest - edges_[from].radius <= std::max(0.08 * largest, request_.tolerance); ++from) {
+            group.push_back(edges_[from]);
+            radii.push_back(edges_[from].radius);
         }
-        const auto rounded = rounder.Round(group, RadiusFor(radii, request.tolerance, request.steps));
-        made.insert(made.end(), rounded.begin(), rounded.end());
+        const auto rounded = rounder.Round(group, RadiusFor(radii, request_.tolerance, request_.steps));
+        made_.insert(made_.end(), rounded.begin(), rounded.end());
     }
-    out.roundings = static_cast<int>(made.size());
-    out.roundingsLeft = static_cast<int>(edges.size() - made.size());
-    if (out.roundingsLeft == 0) {
-        made.insert(made.end(), corners.begin(), corners.end());
-    }
-    for (const auto& rounding : made) { // The Fillet step holds the size now.
-        static_cast<void>(session.RemoveFeature(items.value[static_cast<std::size_t>(rounding.surface)].featureId));
-    }
-    if (const auto volume = session.GetBodyVolume(out.bodyId)) {
-        out.volume = volume.value;
-    }
-    return Out::Success(std::move(out));
+    return {};
+}
+
+} // namespace
+
+kernel::Result<ScanSolid> MakeScanSolid(ICommandSession& session, const ScanSolidRequest& request, const std::atomic<bool>* stop) {
+    return ScanSolidMaking(session, request, stop).Run();
 }
 
 } // namespace spark3d::document

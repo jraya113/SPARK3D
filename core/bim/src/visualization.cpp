@@ -1,6 +1,7 @@
 #include "spark3d/bim/visualization.hpp"
 
 #include <algorithm>
+#include <array>
 #include <cctype>
 #include <cmath>
 #include <iomanip>
@@ -223,6 +224,31 @@ std::vector<DailyShadowSample> SolarStudyAnalyzer::ComputeDailyStudy(
     return samples;
 }
 
+namespace {
+
+void DrawCompass(int canvasWidthPx, std::ostringstream& out, const SolarPosition& solar) {
+    // Solar compass indicator (top-right)
+    const double cx = canvasWidthPx - 76.0;
+    const double cy = 76.0;
+    const double cr = 34.0;
+    out << "<g id=\"solar-compass\">\n";
+    out << "<circle cx=\"" << cx << "\" cy=\"" << cy << "\" r=\"" << cr
+        << "\" fill=\"#ffffff\" stroke=\"#334155\" stroke-width=\"1.2\"/>\n";
+    out << "<text x=\"" << cx << "\" y=\"" << (cy - cr - 5.0)
+        << "\" text-anchor=\"middle\" font-family=\"sans-serif\" font-size=\"10\" font-weight=\"bold\" fill=\"#0f172a\">N</text>\n";
+    if (solar.isDaylight) {
+        const double azRad = solar.azimuthDeg * kDegToRad;
+        const double sx = cx + std::sin(azRad) * (cr - 4.0);
+        const double sy = cy - std::cos(azRad) * (cr - 4.0);
+        out << "<line x1=\"" << cx << "\" y1=\"" << cy << "\" x2=\"" << sx << "\" y2=\"" << sy
+            << "\" stroke=\"#d97706\" stroke-width=\"2.0\"/>\n";
+        out << "<circle cx=\"" << sx << "\" cy=\"" << sy << "\" r=\"5.5\" fill=\"#f59e0b\" stroke=\"#b45309\" stroke-width=\"1.0\"/>\n";
+    }
+    out << "</g>\n";
+}
+
+} // namespace
+
 Result<std::string> SolarStudyAnalyzer::GenerateShadowStudySvg(
     const IfcDocument& doc,
     const SolarPosition& solar,
@@ -235,7 +261,10 @@ Result<std::string> SolarStudyAnalyzer::GenerateShadowStudySvg(
 
     const auto shadows = ComputeDocumentShadows(doc, solar, groundZ);
 
-    double minX = 0.0, maxX = 12.0, minY = 0.0, maxY = 12.0;
+    double minX = 0.0;
+    double maxX = 12.0;
+    double minY = 0.0;
+    double maxY = 12.0;
     bool any = false;
     auto expand = [&](double x, double y) {
         if (!any) {
@@ -313,24 +342,7 @@ Result<std::string> SolarStudyAnalyzer::GenerateShadowStudySvg(
     }
     out << "</g>\n";
 
-    // Solar compass indicator (top-right)
-    const double cx = canvasWidthPx - 76.0;
-    const double cy = 76.0;
-    const double cr = 34.0;
-    out << "<g id=\"solar-compass\">\n";
-    out << "<circle cx=\"" << cx << "\" cy=\"" << cy << "\" r=\"" << cr
-        << "\" fill=\"#ffffff\" stroke=\"#334155\" stroke-width=\"1.2\"/>\n";
-    out << "<text x=\"" << cx << "\" y=\"" << (cy - cr - 5.0)
-        << "\" text-anchor=\"middle\" font-family=\"sans-serif\" font-size=\"10\" font-weight=\"bold\" fill=\"#0f172a\">N</text>\n";
-    if (solar.isDaylight) {
-        const double azRad = solar.azimuthDeg * kDegToRad;
-        const double sx = cx + std::sin(azRad) * (cr - 4.0);
-        const double sy = cy - std::cos(azRad) * (cr - 4.0);
-        out << "<line x1=\"" << cx << "\" y1=\"" << cy << "\" x2=\"" << sx << "\" y2=\"" << sy
-            << "\" stroke=\"#d97706\" stroke-width=\"2.0\"/>\n";
-        out << "<circle cx=\"" << sx << "\" cy=\"" << sy << "\" r=\"5.5\" fill=\"#f59e0b\" stroke=\"#b45309\" stroke-width=\"1.0\"/>\n";
-    }
-    out << "</g>\n";
+    DrawCompass(canvasWidthPx, out, solar);
 
     out << "</svg>\n";
     return Result<std::string>::Success(out.str());

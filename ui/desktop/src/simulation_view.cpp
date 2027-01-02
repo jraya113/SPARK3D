@@ -152,187 +152,250 @@ void Simulation::UpdateView() {
     }
 }
 
-void Simulation::ShowSymbols(const Study* study) {
-    if (!workspace_.viewport_) {
+/// The signs of loads and supports in the 3D view
+class SymbolDrawing {
+public:
+    SymbolDrawing(Simulation& workspace, const Simulation::Study* study) : workspace_(workspace), study_(study) {}
+
+    void Run();
+
+private:
+    void FindShapes();
+    std::vector<kernel::SurfacePlace> PlacesOn(const std::vector<std::string>& ids);
+    void Add(Shape kind, const Vec3& at, const Vec3& along, const Color& color, bool away = false, double scale = 1.0);
+    void Arrow(const SurfacePlace& p, const Vec3& along, const Color& color);
+    void AddLoad(const simulation::Load& load, const std::vector<kernel::SurfacePlace>& places, double sign, const Vec3& middle);
+    void AddForce(const std::vector<kernel::SurfacePlace>& places, const simulation::Load& load, double sign);
+    void AddHeatSource(const Vec3& middle, const simulation::Load& load);
+    void AddHeatSpot(const std::vector<kernel::SurfacePlace>& places, const simulation::Load& load, double sign);
+    void AddWind(const simulation::Load& load, const Vec3& middle);
+    void AddSpeed(const Vec3& middle, const simulation::Load& load, double sign);
+    void AddFan(const simulation::Load& load, double sign);
+
+    Simulation& workspace_;
+    const Simulation::Study* study_;
+    std::vector<StudySymbol> symbols_;
+    double size_ = 10.0;
+    std::map<std::string, kernel::Shape> shapes_;
+    kernel::BoundingBox b_;
+};
+
+void SymbolDrawing::Run() {
+    if (!workspace_.workspace_.viewport_) {
         return;
     }
-    std::vector<StudySymbol> symbols;
-    double size = 10.0;
-    std::map<std::string, kernel::Shape> shapes;
-    kernel::BoundingBox b;
-    if (study) {
-        for (const auto& id : simulation::BodiesOf(*study)) {
-            const auto shape = ShapeOfPart(*study, id);
+    FindShapes();
+    if (!shapes_.empty()) {
+        size_ = 0.11 * std::hypot(b_.SizeX(), b_.SizeY(), b_.SizeZ());
+        const Vec3 middle{0.5 * (b_.min.x + b_.max.x), 0.5 * (b_.min.y + b_.max.y), 0.5 * (b_.min.z + b_.max.z)};
+        for (const auto& support : study_->supports) {
+            if (!simulation::Accepts(study_->kind, support.kind)) {
+                continue;
+            }
+            for (const auto& p : PlacesOn(support.faceIds)) {
+                const bool rolls = support.kind == SupportKind::Frictionless || support.kind == SupportKind::Pin;
+                Add(rolls ? Shape::Roll : Shape::Hold, p.at, p.normal, kSupportColor, false, 0.8);
+            }
+        }
+        for (const auto& load : study_->loads) {
+            if (!simulation::Accepts(study_->kind, load.kind)) {
+                continue;
+            }
+            const auto places = PlacesOn(load.faceIds);
+            if (simulation::NeedsFaces(load.kind) && places.empty()) {
+                continue;
+            }
+            const double sign = load.magnitude < 0.0 ? -1.0 : 1.0;
+            AddLoad(load, places, sign, middle);
+        }
+    }
+    workspace_.workspace_.viewport_->ShowSymbols(symbols_, size_);
+}
+
+void SymbolDrawing::FindShapes() {
+    if (study_) {
+        for (const auto& id : simulation::BodiesOf(*study_)) {
+            const auto shape = workspace_.ShapeOfPart(*study_, id);
             const auto box = shape ? kernel::KernelAdapter::ComputeBoundingBox(shape.value) : kernel::Result<kernel::BoundingBox>::Failure({});
             if (!box) {
                 continue; // Its rows in the browser say so.
             }
             const auto& own = box.value;
-            b = shapes.empty() ? own
-                               : kernel::BoundingBox{{std::min(b.min.x, own.min.x), std::min(b.min.y, own.min.y), std::min(b.min.z, own.min.z)},
-                                                     {std::max(b.max.x, own.max.x), std::max(b.max.y, own.max.y), std::max(b.max.z, own.max.z)}};
-            shapes.emplace(id, shape.value);
+            b_ = shapes_.empty() ? own
+                                 : kernel::BoundingBox{{std::min(b_.min.x, own.min.x), std::min(b_.min.y, own.min.y), std::min(b_.min.z, own.min.z)},
+                                                       {std::max(b_.max.x, own.max.x), std::max(b_.max.y, own.max.y), std::max(b_.max.z, own.max.z)}};
+            shapes_.emplace(id, shape.value);
         }
     }
-    if (!shapes.empty()) {
-        size = 0.11 * std::hypot(b.SizeX(), b.SizeY(), b.SizeZ());
-        const Vec3 middle{0.5 * (b.min.x + b.max.x), 0.5 * (b.min.y + b.max.y), 0.5 * (b.min.z + b.max.z)};
-        const auto placesOn = [&](const std::vector<std::string>& ids) {
-            std::vector<SurfacePlace> out;
-            const int rows = ids.size() > 3 ? 2 : 3;
-            for (const auto& id : ids) {
-                const auto shape = shapes.find(simulation::BodyAndFace(*study, id).bodyId);
-                if (const auto index = FaceIndex(*study, id); index && shape != shapes.end()) {
-                    const auto places = kernel::KernelAdapter::SampleFace(shape->second, *index, rows);
-                    out.insert(out.end(), places.begin(), places.end());
-                }
-            }
-            return out;
-        };
-        const auto add = [&](Shape kind, const Vec3& at, const Vec3& along, const Color& color, bool away = false, double scale = 1.0) {
-            symbols.push_back({kind, at, along, away, color, scale});
-        };
-        for (const auto& support : study->supports) {
-            if (!simulation::Accepts(study->kind, support.kind)) {
-                continue;
-            }
-            for (const auto& p : placesOn(support.faceIds)) {
-                const bool rolls = support.kind == SupportKind::Frictionless || support.kind == SupportKind::Pin;
-                add(rolls ? Shape::Roll : Shape::Hold, p.at, p.normal, kSupportColor, false, 0.8);
-            }
-        }
-        for (const auto& load : study->loads) {
-            if (!simulation::Accepts(study->kind, load.kind)) {
-                continue;
-            }
-            const auto places = placesOn(load.faceIds);
-            if (simulation::NeedsFaces(load.kind) && places.empty()) {
-                continue;
-            }
-            const double sign = load.magnitude < 0.0 ? -1.0 : 1.0;
-            const auto arrow = [&](const SurfacePlace& p, const Vec3& along, const Color& color) {
-                add(Shape::Arrow, p.at, along, color, Dot(along, p.normal) > 0.0);
-            };
-            switch (load.kind) {
-            case LoadKind::Force: {
-                Vec3 inward;
-                for (const auto& p : places) {
-                    inward = Plus(inward, p.normal, -1.0);
-                }
-                const Vec3 along = Scaled(Unit(load.along == LoadDirection::Vector ? load.direction : inward), sign);
-                for (const auto& p : places) {
-                    arrow(p, along, kLoadColor);
-                }
-                break;
-            }
-            case LoadKind::Pressure:
-                for (const auto& p : places) {
-                    arrow(p, Scaled(p.normal, -sign), kLoadColor);
-                }
-                break;
-            case LoadKind::Bearing: {
-                const Vec3 along = Scaled(Unit(load.direction), sign);
-                for (const auto& p : places) {
-                    if (Dot(p.normal, along) < -0.3) {
-                        arrow(p, along, kLoadColor);
-                    }
-                }
-                break;
-            }
-            case LoadKind::Moment:
-            case LoadKind::Spin: {
-                const auto axis = AxisOf(places);
-                add(Shape::Turn, axis.at, Scaled(Unit(load.along == LoadDirection::Vector ? load.direction : axis.normal), sign), kLoadColor, false, 1.6);
-                break;
-            }
-            case LoadKind::Preload: { // Both ends of the bolt are pulled together.
-                const auto axis = AxisOf(places);
-                add(Shape::Arrow, Plus(axis.at, axis.normal, 1.2 * size), Scaled(axis.normal, -1.0), kLoadColor);
-                add(Shape::Arrow, Plus(axis.at, axis.normal, -1.2 * size), axis.normal, kLoadColor);
-                break;
-            }
-            case LoadKind::Gravity:
-                add(Shape::Arrow, {middle.x, middle.y, b.max.z + 1.7 * size}, Scaled(Unit(load.direction), sign), kLoadColor, false, 1.6);
-                break;
-            case LoadKind::Warming: add(Shape::Dot, middle, {0, 0, 1}, sign > 0.0 ? kHeatColor : kColdColor, false, 2.0); break;
-            case LoadKind::HeatSource: {
-                Vec3 at = middle;
-                if (const auto shape = shapes.find(load.bodyId); shape != shapes.end()) {
-                    if (const auto box = kernel::KernelAdapter::ComputeBoundingBox(shape->second)) {
-                        at = Scaled(Plus(box.value.min, box.value.max), 0.5);
-                    }
-                }
-                add(Shape::Dot, at, {0, 0, 1}, kHeatColor, false, 2.0);
-                break;
-            }
-            case LoadKind::HeatSpot: {
-                // A ball of the size of the spot
-                const auto nearest = std::ranges::min_element(places, {}, [&load](const SurfacePlace& p) {
-                    return std::hypot(p.at.x - load.at.x, p.at.y - load.at.y, p.at.z - load.at.z);
-                });
-                add(Shape::Dot, load.at, nearest->normal, sign > 0.0 ? kHeatColor : kColdColor, false, std::clamp(5.0 * load.diameter / size, 0.3, 3.0));
-                break;
-            }
-            case LoadKind::Temperature:
-                for (const auto& p : places) {
-                    add(Shape::Dot, p.at, p.normal, load.magnitude > study->freeTemperature ? kHeatColor : kColdColor);
-                }
-                break;
-            case LoadKind::HeatFlow:
-                for (const auto& p : places) {
-                    arrow(p, Scaled(p.normal, -sign), kHeatColor);
-                }
-                break;
-            case LoadKind::Convection:
-                for (const auto& p : places) {
-                    arrow(p, p.normal, kColdColor);
-                }
-                break;
-            case LoadKind::Wind: {
-                // A row of arrows in front of the body
-                const Vec3 along = Unit(load.direction);
-                const Vec3 side = Unit(Cross(along, std::abs(along.z) < 0.9 ? Vec3{0, 0, 1} : Vec3{1, 0, 0}));
-                const double reach = 0.5 * (std::abs(along.x) * b.SizeX() + std::abs(along.y) * b.SizeY() + std::abs(along.z) * b.SizeZ()) + size;
-                for (const double place : {-1.2, 0.0, 1.2}) {
-                    add(Shape::Arrow, Plus(Plus(middle, along, -reach), side, place * size), along, kFlowColor, false, 1.6);
-                }
-                break;
-            }
-            case LoadKind::Speed: {
-                Vec3 at{middle.x, middle.y, middle.z};
-                double reach = 0.5 * std::hypot(b.SizeX(), b.SizeY(), b.SizeZ());
-                if (const auto shape = shapes.find(load.bodyId); shape != shapes.end()) {
-                    if (const auto box = kernel::KernelAdapter::ComputeBoundingBox(shape->second)) {
-                        at = Scaled(Plus(box.value.min, box.value.max), 0.5);
-                        reach = 0.5 * std::hypot(box.value.SizeX(), box.value.SizeY(), box.value.SizeZ());
-                    }
-                }
-                const Vec3 along = Scaled(Unit(load.direction), sign);
-                add(Shape::Arrow, Plus(at, along, -reach), along, kLoadColor, false, 1.6);
-                break;
-            }
-            case LoadKind::Fan: {
-                // A turning arrow in the opening, and the way of the air through it
-                const Vec3 along = Scaled(Unit(load.direction), sign);
-                add(Shape::Turn, load.at, along, kFlowColor, false, std::clamp(load.diameter / size, 0.5, 4.0));
-                add(Shape::Arrow, load.at, along, kFlowColor, true, 1.6);
-                break;
-            }
-            case LoadKind::FlowSpeed:
-            case LoadKind::FlowVolume:
-                for (const auto& p : places) {
-                    arrow(p, Scaled(p.normal, -sign), kFlowColor);
-                }
-                break;
-            case LoadKind::FlowPressure:
-                for (const auto& p : places) {
-                    add(Shape::Dot, p.at, p.normal, kFlowColor);
-                }
-                break;
-            }
+}
+
+std::vector<kernel::SurfacePlace> SymbolDrawing::PlacesOn(const std::vector<std::string>& ids) {
+    std::vector<SurfacePlace> out;
+    const int rows = ids.size() > 3 ? 2 : 3;
+    for (const auto& id : ids) {
+        const auto shape = shapes_.find(simulation::BodyAndFace(*study_, id).bodyId);
+        if (const auto index = workspace_.FaceIndex(*study_, id); index && shape != shapes_.end()) {
+            const auto places = kernel::KernelAdapter::SampleFace(shape->second, *index, rows);
+            out.insert(out.end(), places.begin(), places.end());
         }
     }
-    workspace_.viewport_->ShowSymbols(symbols, size);
+    return out;
+}
+
+void SymbolDrawing::Add(Shape kind, const Vec3& at, const Vec3& along, const Color& color, bool away, double scale) {
+    symbols_.push_back({kind, at, along, away, color, scale});
+}
+
+void SymbolDrawing::Arrow(const SurfacePlace& p, const Vec3& along, const Color& color) {
+    Add(Shape::Arrow, p.at, along, color, Dot(along, p.normal) > 0.0);
+}
+
+void SymbolDrawing::AddLoad(const simulation::Load& load, const std::vector<kernel::SurfacePlace>& places, double sign, const Vec3& middle) {
+    switch (load.kind) {
+    case LoadKind::Force: {
+        AddForce(places, load, sign);
+        break;
+    }
+    case LoadKind::Pressure:
+        for (const auto& p : places) {
+            Arrow(p, Scaled(p.normal, -sign), kLoadColor);
+        }
+        break;
+    case LoadKind::Bearing: {
+        const Vec3 along = Scaled(Unit(load.direction), sign);
+        for (const auto& p : places) {
+            if (Dot(p.normal, along) < -0.3) {
+                Arrow(p, along, kLoadColor);
+            }
+        }
+        break;
+    }
+    case LoadKind::Moment:
+    case LoadKind::Spin: {
+        const auto axis = AxisOf(places);
+        Add(Shape::Turn, axis.at, Scaled(Unit(load.along == LoadDirection::Vector ? load.direction : axis.normal), sign), kLoadColor, false, 1.6);
+        break;
+    }
+    case LoadKind::Preload: { // Both ends of the bolt are pulled together.
+        const auto axis = AxisOf(places);
+        Add(Shape::Arrow, Plus(axis.at, axis.normal, 1.2 * size_), Scaled(axis.normal, -1.0), kLoadColor);
+        Add(Shape::Arrow, Plus(axis.at, axis.normal, -1.2 * size_), axis.normal, kLoadColor);
+        break;
+    }
+    case LoadKind::Gravity:
+        Add(Shape::Arrow, {middle.x, middle.y, b_.max.z + 1.7 * size_}, Scaled(Unit(load.direction), sign), kLoadColor, false, 1.6);
+        break;
+    case LoadKind::Warming: Add(Shape::Dot, middle, {0, 0, 1}, sign > 0.0 ? kHeatColor : kColdColor, false, 2.0); break;
+    case LoadKind::HeatSource: {
+        AddHeatSource(middle, load);
+        break;
+    }
+    case LoadKind::HeatSpot: {
+        AddHeatSpot(places, load, sign);
+        break;
+    }
+    case LoadKind::Temperature:
+        for (const auto& p : places) {
+            Add(Shape::Dot, p.at, p.normal, load.magnitude > study_->freeTemperature ? kHeatColor : kColdColor);
+        }
+        break;
+    case LoadKind::HeatFlow:
+        for (const auto& p : places) {
+            Arrow(p, Scaled(p.normal, -sign), kHeatColor);
+        }
+        break;
+    case LoadKind::Convection:
+        for (const auto& p : places) {
+            Arrow(p, p.normal, kColdColor);
+        }
+        break;
+    case LoadKind::Wind: {
+        AddWind(load, middle);
+        break;
+    }
+    case LoadKind::Speed: {
+        AddSpeed(middle, load, sign);
+        break;
+    }
+    case LoadKind::Fan: {
+        AddFan(load, sign);
+        break;
+    }
+    case LoadKind::FlowSpeed:
+    case LoadKind::FlowVolume:
+        for (const auto& p : places) {
+            Arrow(p, Scaled(p.normal, -sign), kFlowColor);
+        }
+        break;
+    case LoadKind::FlowPressure:
+        for (const auto& p : places) {
+            Add(Shape::Dot, p.at, p.normal, kFlowColor);
+        }
+        break;
+    }
+}
+
+void SymbolDrawing::AddForce(const std::vector<kernel::SurfacePlace>& places, const simulation::Load& load, double sign) {
+    Vec3 inward;
+    for (const auto& p : places) {
+        inward = Plus(inward, p.normal, -1.0);
+    }
+    const Vec3 along = Scaled(Unit(load.along == LoadDirection::Vector ? load.direction : inward), sign);
+    for (const auto& p : places) {
+        Arrow(p, along, kLoadColor);
+    }
+}
+
+void SymbolDrawing::AddHeatSource(const Vec3& middle, const simulation::Load& load) {
+    Vec3 at = middle;
+    if (const auto shape = shapes_.find(load.bodyId); shape != shapes_.end()) {
+        if (const auto box = kernel::KernelAdapter::ComputeBoundingBox(shape->second)) {
+            at = Scaled(Plus(box.value.min, box.value.max), 0.5);
+        }
+    }
+    Add(Shape::Dot, at, {0, 0, 1}, kHeatColor, false, 2.0);
+}
+
+void SymbolDrawing::AddHeatSpot(const std::vector<kernel::SurfacePlace>& places, const simulation::Load& load, double sign) {
+    // A ball of the size of the spot
+    const auto nearest = std::ranges::min_element(places, {}, [&load](const SurfacePlace& p) {
+        return std::hypot(p.at.x - load.at.x, p.at.y - load.at.y, p.at.z - load.at.z);
+    });
+    Add(Shape::Dot, load.at, nearest->normal, sign > 0.0 ? kHeatColor : kColdColor, false, std::clamp(5.0 * load.diameter / size_, 0.3, 3.0));
+}
+
+void SymbolDrawing::AddWind(const simulation::Load& load, const Vec3& middle) {
+    // A row of arrows in front of the body
+    const Vec3 along = Unit(load.direction);
+    const Vec3 side = Unit(Cross(along, std::abs(along.z) < 0.9 ? Vec3{0, 0, 1} : Vec3{1, 0, 0}));
+    const double reach = 0.5 * (std::abs(along.x) * b_.SizeX() + std::abs(along.y) * b_.SizeY() + std::abs(along.z) * b_.SizeZ()) + size_;
+    for (const double place : {-1.2, 0.0, 1.2}) {
+        Add(Shape::Arrow, Plus(Plus(middle, along, -reach), side, place * size_), along, kFlowColor, false, 1.6);
+    }
+}
+
+void SymbolDrawing::AddSpeed(const Vec3& middle, const simulation::Load& load, double sign) {
+    Vec3 at{middle.x, middle.y, middle.z};
+    double reach = 0.5 * std::hypot(b_.SizeX(), b_.SizeY(), b_.SizeZ());
+    if (const auto shape = shapes_.find(load.bodyId); shape != shapes_.end()) {
+        if (const auto box = kernel::KernelAdapter::ComputeBoundingBox(shape->second)) {
+            at = Scaled(Plus(box.value.min, box.value.max), 0.5);
+            reach = 0.5 * std::hypot(box.value.SizeX(), box.value.SizeY(), box.value.SizeZ());
+        }
+    }
+    const Vec3 along = Scaled(Unit(load.direction), sign);
+    Add(Shape::Arrow, Plus(at, along, -reach), along, kLoadColor, false, 1.6);
+}
+
+void SymbolDrawing::AddFan(const simulation::Load& load, double sign) {
+    // A turning arrow in the opening, and the way of the air through it
+    const Vec3 along = Scaled(Unit(load.direction), sign);
+    Add(Shape::Turn, load.at, along, kFlowColor, false, std::clamp(load.diameter / size_, 0.5, 4.0));
+    Add(Shape::Arrow, load.at, along, kFlowColor, true, 1.6);
+}
+
+void Simulation::ShowSymbols(const Study* study) {
+    SymbolDrawing(*this, study).Run();
 }
 
 // --- Results ---

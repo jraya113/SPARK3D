@@ -5,6 +5,7 @@
 #include "desktop_test_fixture.hpp"
 #include "settings.hpp"
 #include "spark3d/document/length_unit.hpp"
+#include "theme.hpp"
 
 #include <QDialogButtonBox>
 #include <QKeyEvent>
@@ -263,7 +264,7 @@ TEST_F(DesktopKeysTest, ALongRequestLeavesTheFieldsInThePanel) {
 
 TEST_F(DesktopKeysTest, OptionsApplyAndAreKept) {
     InWindow("optionsButton", [this](QDialog& window) {
-        window.findChild<QComboBox*>(QStringLiteral("theme"))->setCurrentIndex(1);
+        window.findChild<QComboBox*>(QStringLiteral("theme"))->setCurrentIndex(2);
         window.findChild<QCheckBox*>(QStringLiteral("showCube"))->setChecked(false);
         window.findChild<QSpinBox*>(QStringLiteral("recentFiles"))->setValue(3);
         window.findChild<QDoubleSpinBox*>(QStringLiteral("selectOtherPause"))->setValue(0.0);
@@ -273,7 +274,7 @@ TEST_F(DesktopKeysTest, OptionsApplyAndAreKept) {
         window.accept();
     });
     const auto kept = LoadAppOptions();
-    EXPECT_TRUE(kept.dark);
+    EXPECT_EQ(kept.theme, ThemeName::Blueprint);
     EXPECT_FALSE(kept.view.showCube);
     EXPECT_EQ(kept.recentFiles, 3);
     EXPECT_EQ(kept.selectOtherPause, 0);
@@ -283,7 +284,7 @@ TEST_F(DesktopKeysTest, OptionsApplyAndAreKept) {
         window.findChild<QComboBox*>(QStringLiteral("theme"))->setCurrentIndex(0);
         window.reject();
     });
-    EXPECT_TRUE(LoadAppOptions().dark) << "Cancel changes nothing";
+    EXPECT_EQ(LoadAppOptions().theme, ThemeName::Blueprint) << "Cancel changes nothing";
 }
 
 TEST_F(DesktopKeysTest, DocumentSettingsChangeThisDocument) {

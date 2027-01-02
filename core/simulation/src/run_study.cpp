@@ -23,6 +23,7 @@
 #include <functional>
 #include <limits>
 #include <new>
+#include <optional>
 #include <utility>
 #include <vector>
 
@@ -416,181 +417,231 @@ double AutomaticElementSize(const kernel::Shape& shape) {
 
 namespace {
 
-kernel::Result<StudyResult> Solve(const RunRequest& given) {
+/// Runs a study with CalculiX
+class StudyRun {
+public:
+    explicit StudyRun(const RunRequest& given) : given_(given) {}
+
+    kernel::Result<StudyResult> Run();
+
+private:
     using Out = kernel::Result<StudyResult>;
-    RunRequest request = given;
-    const auto started = std::chrono::steady_clock::now();
-    const auto stage = [&request](RunStage s) {
-        if (request.onStage) {
-            request.onStage(s);
-        }
-    };
-    const auto cancelled = [&request]() { return request.cancel && request.cancel->load(); };
-    if (auto missing = MissingInput(request.study); !missing.empty()) {
+
+    void Stage(RunStage s);
+    bool Cancelled();
+    std::optional<kernel::Result<StudyResult>> MakeDeck();
+    int Lookup(std::string_view key);
+    std::string RunSolver();
+    kernel::Result<StudyResult> ReadResults();
+
+    const RunRequest& given_;
+    RunRequest request_;
+    std::chrono::steady_clock::time_point started_;
+    std::vector<MeshPart> parts_;
+    kernel::Result<meshing::VolumeMesh> mesh_;
+    kernel::Result<Deck> deck_;
+    WorkFolder folder_;
+};
+
+kernel::Result<StudyResult> StudyRun::Run() {
+    request_ = given_;
+    started_ = std::chrono::steady_clock::now();
+    if (auto missing = MissingInput(request_.study); !missing.empty()) {
         return Out::Failure(std::move(missing));
     }
-    if (request.study.kind == StudyKind::Fatigue) {
-        request.study = StressStudyOf(request.study);
+    if (request_.study.kind == StudyKind::Fatigue) {
+        request_.study = StressStudyOf(request_.study);
     }
-    if (request.study.kind == StudyKind::Flow) {
-        return RunFlow(request);
+    if (request_.study.kind == StudyKind::Flow) {
+        return RunFlow(request_);
     }
-    if (request.study.kind == StudyKind::Cooling) {
-        return RunCooling(request);
+    if (request_.study.kind == StudyKind::Cooling) {
+        return RunCooling(request_);
     }
-    if (request.study.kind != StudyKind::Impact && request.solver.empty() && !SolverIsInstalled()) {
+    if (request_.study.kind != StudyKind::Impact && request_.solver.empty() && !SolverIsInstalled()) {
         return Out::Failure("CalculiX, which does the calculation, is not installed");
     }
 
-    PartOnlyAtWelds(request.study, request.welds);
-    if (BodiesOf(request.study).size() != request.others.size() + 1) {
+    PartOnlyAtWelds(request_.study, request_.welds);
+    if (BodiesOf(request_.study).size() != request_.others.size() + 1) {
         return Out::Failure("One of the bodies of the study no longer exists");
     }
 
-    stage(RunStage::Meshing);
-    if (request.study.leftOutHoles > 0.0) {
-        if (auto reason = LeaveOutHoles(request); !reason.empty()) {
-            return Out::Failure(std::move(reason));
-        }
-    }
-    std::vector<MeshPart> parts;
-    auto mesh = MeshParts(request, given.study.kind == StudyKind::Fatigue, parts);
-    const auto lookup = [&request, &parts](std::string_view key) {
-        const auto it = request.faceIndices.find(std::string(key));
-        if (it == request.faceIndices.end() || it->second < 0) {
-            return -1;
-        }
-        const auto body = BodyAndFace(request.study, key).bodyId;
-        const auto part = std::find_if(parts.begin(), parts.end(), [&body](const MeshPart& p) { return p.bodyId == body; });
-        return part == parts.end() ? -1 : it->second + static_cast<int>(part->faces.begin);
-    };
-    if (!mesh) {
-        return Out::Failure(mesh.error);
-    }
-    if (cancelled()) {
-        return Out::Failure({});
-    }
-    if (request.study.kind == StudyKind::Warping) {
-        stage(RunStage::Solving);
-        auto warped = RunWarping(request, std::move(mesh.value));
-        if (!warped) {
-            return warped;
-        }
-        warped.value.study = given.study;
-        AddWarpingWarnings(warped.value);
-        warped.value.seconds = std::chrono::duration<double>(std::chrono::steady_clock::now() - started).count();
-        return warped;
-    }
-    auto deck = BuildDeck(request.study, mesh.value, lookup, parts);
-    if (!deck) {
-        return Out::Failure(deck.error);
+    if (auto early = MakeDeck()) {
+        return std::move(*early);
     }
 
-    stage(RunStage::Solving);
-    if (request.study.kind == StudyKind::Impact) {
-        auto found = FollowImpact({request.study, deck.value, parts, request.onTime, request.cancel, request.enough}, mesh.value);
+    Stage(RunStage::Solving);
+    if (request_.study.kind == StudyKind::Impact) {
+        auto found = FollowImpact({request_.study, deck_.value, parts_, request_.onTime, request_.cancel, request_.enough}, mesh_.value);
         if (!found) {
             return Out::Failure(found.error);
         }
         StudyResult result;
-        result.study = given.study;
-        result.mesh = std::move(mesh.value);
+        result.study = given_.study;
+        result.mesh = std::move(mesh_.value);
         result.steps = std::move(found.value.steps);
         result.impact = std::move(found.value.impact);
-        result.parts = std::move(parts);
-        result.massKg = deck.value.massKg;
-        result.warnings = std::move(deck.value.warnings);
+        result.parts = std::move(parts_);
+        result.massKg = deck_.value.massKg;
+        result.warnings = std::move(deck_.value.warnings);
         result.warnings.insert(result.warnings.end(), found.value.warnings.begin(), found.value.warnings.end());
         AddWarnings(result);
-        result.seconds = std::chrono::duration<double>(std::chrono::steady_clock::now() - started).count();
+        result.seconds = std::chrono::duration<double>(std::chrono::steady_clock::now() - started_).count();
         return Out::Success(std::move(result));
     }
-    const WorkFolder folder;
-    if (folder.Path().empty()) {
-        return Out::Failure("There is no folder for temporary files");
+    if (const std::string problem = RunSolver(); !problem.empty() || Cancelled()) {
+        return Out::Failure(problem); // Empty after a stop
+    }
+
+    return ReadResults();
+}
+
+void StudyRun::Stage(RunStage s) {
+    if (request_.onStage) {
+        request_.onStage(s);
+    }
+}
+
+bool StudyRun::Cancelled() {
+    return request_.cancel && request_.cancel->load();
+}
+
+std::optional<kernel::Result<StudyResult>> StudyRun::MakeDeck() {
+    Stage(RunStage::Meshing);
+    if (request_.study.leftOutHoles > 0.0) {
+        if (auto reason = LeaveOutHoles(request_); !reason.empty()) {
+            return Out::Failure(std::move(reason));
+        }
+    }
+    mesh_ = MeshParts(request_, given_.study.kind == StudyKind::Fatigue, parts_);
+    if (!mesh_) {
+        return Out::Failure(mesh_.error);
+    }
+    if (Cancelled()) {
+        return Out::Failure({});
+    }
+    if (request_.study.kind == StudyKind::Warping) {
+        Stage(RunStage::Solving);
+        auto warped = RunWarping(request_, std::move(mesh_.value));
+        if (!warped) {
+            return warped;
+        }
+        warped.value.study = given_.study;
+        AddWarpingWarnings(warped.value);
+        warped.value.seconds = std::chrono::duration<double>(std::chrono::steady_clock::now() - started_).count();
+        return warped;
+    }
+    deck_ = BuildDeck(request_.study, mesh_.value, [this](std::string_view key) { return Lookup(key); }, parts_);
+    if (!deck_) {
+        return Out::Failure(deck_.error);
+    }
+    return std::nullopt;
+}
+
+int StudyRun::Lookup(std::string_view key) {
+    const auto it = request_.faceIndices.find(std::string(key));
+    if (it == request_.faceIndices.end() || it->second < 0) {
+        return -1;
+    }
+    const auto body = BodyAndFace(request_.study, key).bodyId;
+    const auto part = std::find_if(parts_.begin(), parts_.end(), [&body](const MeshPart& p) { return p.bodyId == body; });
+    return part == parts_.end() ? -1 : it->second + static_cast<int>(part->faces.begin);
+}
+
+std::string StudyRun::RunSolver() {
+    if (folder_.Path().empty()) {
+        return "There is no folder for temporary files";
     }
     {
-        std::ofstream file(folder.Path() / (std::string(kJob) + ".inp"), std::ios::binary);
-        file << deck.value.text;
+        std::ofstream file(folder_.Path() / (std::string(kJob) + ".inp"), std::ios::binary);
+        file << deck_.value.text;
         file.close();
         if (!file) {
-            return Out::Failure("The input for CalculiX could not be written. The disk may be full");
+            return "The input for CalculiX could not be written. The disk may be full";
         }
-        deck.value.text.clear();
-        deck.value.text.shrink_to_fit();
+        deck_.value.text.clear();
+        deck_.value.text.shrink_to_fit();
     }
     solvers::CalculixJob job;
     job.jobName = kJob;
-    job.workDir = folder.Path();
-    job.ccxExecutable = request.solver;
-    job.cancelToken = request.cancel;
-    if (request.study.kind == StudyKind::Vibration || request.study.kind == StudyKind::Buckling) {
+    job.workDir = folder_.Path();
+    job.ccxExecutable = request_.solver;
+    job.cancelToken = request_.cancel;
+    if (request_.study.kind == StudyKind::Vibration || request_.study.kind == StudyKind::Buckling) {
         job.threads = 1; // CalculiX 2.21 now and then finds wrong shapes with more.
     }
     const auto run = solvers::SolverRunner::RunCalculix(job);
     if (run.cancelled) {
-        return Out::Failure({});
+        return {};
     }
     if (run.logText.find("best solution and residuals") != std::string::npos) {
-        return Out::Failure("The calculation did not settle on an answer. A part may tip over or slide away under the load. Larger elements, friction between the parts, or parts that are glued "
-                            "instead of touching often help");
+        return "The calculation did not settle on an answer. A part may tip over or slide away under the load. Larger elements, friction between the parts, or parts that are glued "
+               "instead of touching often help";
     }
     if (const auto reason = ReasonIn(run.logText); !run.ok || !reason.empty()) {
-        return Out::Failure("CalculiX could not solve the study. " + (reason.empty() ? run.error : reason));
+        return "CalculiX could not solve the study. " + (reason.empty() ? run.error : reason);
     }
+    return {};
+}
 
-    stage(RunStage::Reading);
-    auto steps = ReadFrd(folder.Path() / (std::string(kJob) + ".frd"), (deck.value.printed ? deck.value.printed->mesh : mesh.value).nodes.size());
+kernel::Result<StudyResult> StudyRun::ReadResults() {
+    Stage(RunStage::Reading);
+    auto steps = ReadFrd(folder_.Path() / (std::string(kJob) + ".frd"), (deck_.value.printed ? deck_.value.printed->mesh : mesh_.value).nodes.size());
     if (!steps) {
         return Out::Failure(steps.error);
     }
-    if (request.study.kind == StudyKind::Stress) {
+    if (request_.study.kind == StudyKind::Stress) {
         // Only the states with all of the load count, and without it.
-        const std::size_t wanted = ShowsUnloaded(request.study) ? 2 : 1;
+        const std::size_t wanted = ShowsUnloaded(request_.study) ? 2 : 1;
         if (steps.value.size() < wanted) {
             return Out::Failure("CalculiX stopped before all of the load was on the part");
         }
         steps.value.erase(steps.value.begin(), steps.value.end() - static_cast<std::ptrdiff_t>(wanted));
     }
-    if (request.study.kind == StudyKind::Buckling) {
+    if (request_.study.kind == StudyKind::Buckling) {
         steps.value.erase(steps.value.begin()); // The state before buckling comes first.
         if (steps.value.empty()) {
             return Out::Failure("CalculiX found no way in which the part buckles");
         }
     }
     StudyResult result;
-    result.study = given.study;
-    result.mesh = std::move(mesh.value);
+    result.study = given_.study;
+    result.mesh = std::move(mesh_.value);
     result.steps = std::move(steps.value);
-    result.parts = parts; // `lookup` still needs them.
-    result.warnings = std::move(deck.value.warnings);
-    if (deck.value.printed) {
-        FindPrintedStress(result, *deck.value.printed);
-        result.mesh = std::move(deck.value.printed->mesh);
+    result.parts = parts_; // `lookup` still needs them.
+    result.warnings = std::move(deck_.value.warnings);
+    if (deck_.value.printed) {
+        FindPrintedStress(result, *deck_.value.printed);
+        result.mesh = std::move(deck_.value.printed->mesh);
     }
-    if (request.study.kind == StudyKind::Stress || request.study.kind == StudyKind::HeatStress) {
-        const auto glue = AddForces(result, deck.value);
-        result.welds = CheckWelds(result, request.welds, glue);
-        result.appliedForce = deck.value.totalForce;
-        AddContactAnswers(result, deck.value);
-        AddBoltForces(result, deck.value);
+    if (request_.study.kind == StudyKind::Stress || request_.study.kind == StudyKind::HeatStress) {
+        const auto glue = AddForces(result, deck_.value);
+        result.welds = CheckWelds(result, request_.welds, glue);
+        result.appliedForce = deck_.value.totalForce;
+        AddContactAnswers(result, deck_.value);
+        AddBoltForces(result, deck_.value);
     }
-    if (given.study.kind == StudyKind::Fatigue) {
+    if (given_.study.kind == StudyKind::Fatigue) {
         auto fatigue = FindFatigue(result);
         if (!fatigue) {
             return Out::Failure(fatigue.error);
         }
         result.fatigue = std::move(fatigue.value);
-        AddWeldLives(result, request.welds);
+        AddWeldLives(result, request_.welds);
     }
-    result.massKg = deck.value.massKg;
-    result.spots = TemperaturesOfSpots(result, request.study, lookup);
+    result.massKg = deck_.value.massKg;
+    result.spots = TemperaturesOfSpots(result, request_.study, [this](std::string_view key) { return Lookup(key); });
     AddWarnings(result);
-    if (request.study.printing.on && !deck.value.printed) {
+    if (request_.study.printing.on && !deck_.value.printed) {
         result.warnings.push_back("Studies with heat take the printed part as solid plastic");
     }
-    result.seconds = std::chrono::duration<double>(std::chrono::steady_clock::now() - started).count();
+    result.seconds = std::chrono::duration<double>(std::chrono::steady_clock::now() - started_).count();
     return Out::Success(std::move(result));
+}
+
+kernel::Result<StudyResult> Solve(const RunRequest& given) {
+    return StudyRun(given).Run();
 }
 
 } // namespace

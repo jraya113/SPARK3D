@@ -23,7 +23,7 @@ namespace spark3d::services::mcp {
 namespace {
 
 constexpr const char* kInstructions =
-    "SPARK3D is a parametric CAD program, and these tools work on the part that is open in it. Lengths are in mm and "
+    "Spark Designer is a parametric CAD program, and these tools work on the part that is open in it. Lengths are in mm and "
     "angles in degrees, but sin, cos and tan in formulas take radians, as in sin(deg2rad(30)). Call list_features and list_bodies first. A part is a list of features: a Sketch, an "
     "ExtrudeSketch of it, a Hole in a face, a Fillet of edges and so on. list_feature_types names the kinds, and with types it says what those take. "
     "Use parameters of the part (set_parameters) and formulas for sizes that belong together, so that the person can "
@@ -159,7 +159,7 @@ std::string McpServer::HandleToolCall(
             if (!documentThread_) {
                 ask();
             } else if (changes && !documentThread_(ask)) {
-                reason = "SPARK3D has stopped the connection";
+                reason = "Spark Designer has stopped the connection";
             }
             answer = reason.empty() ? extra->run(argsJson) : ToolAnswer{false, reason, {}};
         });
@@ -177,7 +177,7 @@ std::string McpServer::HandleToolCall(
         if (!documentThread_) {
             action();
         } else if (!documentThread_(action)) {
-            answer = {false, "SPARK3D has stopped the connection", {}};
+            answer = {false, "Spark Designer has stopped the connection", {}};
         }
     }
     if (callLog_) {

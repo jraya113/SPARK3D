@@ -134,7 +134,7 @@ class PackageTest(unittest.TestCase):
         # 7-Zip goes by the content, so any archive will do.
         path = self.folder / "app-setup.exe"
         with zipfile.ZipFile(path, "w", zipfile.ZIP_DEFLATED) as archive:
-            archive.writestr("SPARK3D.exe", "fine")
+            archive.writestr("SparkDesigner.exe", "fine")
             archive.writestr("lib/a.dll", LINUX_HOME + "/x.cpp" + " " * 99)
         self.assertEqual(list(check.check_package(path)),
                          [("app-setup.exe/lib/a.dll", "holds the path of someone's home folder")])

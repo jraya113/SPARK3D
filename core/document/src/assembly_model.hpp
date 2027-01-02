@@ -44,6 +44,7 @@ public:
                                                                 assembly::DrivenValue what, bool stopAtContact);
 
 private:
+    friend class ConstraintReading; // Makes the constraints of an assembly from its features
     struct Part {
         std::string featureId; // Empty for what was modeled in the document
         std::string bodyId;

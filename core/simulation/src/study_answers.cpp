@@ -59,7 +59,7 @@ void AnswerStrength(const StudyResult& result, StudyAnswer& answer) {
     const auto stress = RangeOf(WithoutWelds(result, Quantity::VonMises, 0.0)).high;
     const auto safety = RangeOf(WithoutWelds(result, Quantity::Safety, kMaxSafety)).low;
     if (safety.node < 0 || (HasUnknownStrength(result) && safety.value >= kMaxSafety)) {
-        answer.sentences.push_back("The highest stress is " + NumberText(stress.value) + " MPa. The strength of the material is not known, so SPARK3D cannot say whether it holds.");
+        answer.sentences.push_back("The highest stress is " + NumberText(stress.value) + " MPa. The strength of the material is not known, so Spark Designer cannot say whether it holds.");
         return;
     }
     const std::string weakest = NameAt(result, safety.node);

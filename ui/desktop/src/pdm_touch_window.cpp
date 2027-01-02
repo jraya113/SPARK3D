@@ -75,43 +75,18 @@ void FitLists(QDialog& dialog) {
     }
 }
 
-PdmTouchWindow::PdmTouchWindow(PdmPage& page, QWidget* over, bool hasDocument) : QWidget(over, Qt::Window), page_(page) {
-    setObjectName(QStringLiteral("pdmTouchWindow"));
-    setWindowTitle(tr("Spark Vault"));
-    column_ = new QVBoxLayout(this);
-    column_->setContentsMargins(0, 0, 0, 0);
-    column_->setSpacing(0);
-    auto* bar = new QHBoxLayout;
-    bar->setContentsMargins(8, 6, 8, 6);
-    bar->setSpacing(4);
-    const auto make = [&](const char* name, const QString& text, const char* icon) {
-        auto* button = MakeLargeButton(this, text, QString::fromLatin1(icon));
-        SetThemedIcon(button, QString::fromLatin1(icon), kIcon);
-        button->setObjectName(QString::fromLatin1(name));
-        button->setMinimumSize(kFinger, kFinger);
-        bar->addWidget(button);
-        return button;
-    };
-    const auto command = [&](const char* name, const QString& text, const char* icon, PdmCommand run) {
-        auto* button = make(name, text, icon);
-        connect(button, &QToolButton::clicked, this, [this, run]() {
-            Say({}, false);
-            page_.Do(run);
-        });
-        buttons_.emplace_back(button, run);
-    };
-    using C = PdmCommand;
-    command("pdmTouchConnect", tr("Connect"), "pdm-connect", C::Connect);
-    command("pdmTouchOpen", tr("Open"), "pdm-open", C::Open);
-    command("pdmTouchCheckOut", tr("Check Out"), "pdm-check-out", C::CheckOut);
-    command("pdmTouchCheckIn", tr("Check In"), "pdm-check-in", C::CheckIn);
-    command("pdmTouchUndo", tr("Undo Check-Out"), "pdm-undo-check-out", C::UndoCheckOut);
-    command("pdmTouchLatest", tr("Get Latest"), "pdm-get-latest", C::GetLatest);
-    if (hasDocument) {
-        command("pdmTouchAdd", tr("Add This"), "pdm-add-document", C::AddDocument);
-    }
+QToolButton* PdmTouchWindow::Make(const char* name, const QString& text, const char* icon, QHBoxLayout* bar) {
+    auto* button = MakeLargeButton(this, text, QString::fromLatin1(icon));
+    SetThemedIcon(button, QString::fromLatin1(icon), kIcon);
+    button->setObjectName(QString::fromLatin1(name));
+    button->setMinimumSize(kFinger, kFinger);
+    bar->addWidget(button);
+    return button;
+}
 
-    auto* more = make("pdmTouchMore", tr("More"), "pdm-server-info");
+void PdmTouchWindow::AddMenu(bool hasDocument, QHBoxLayout* bar) {
+    using C = PdmCommand;
+    auto* more = Make("pdmTouchMore", tr("More"), "pdm-server-info", bar);
     more->setPopupMode(QToolButton::InstantPopup);
     auto* menu = new QMenu(more);
     menu->setStyleSheet(QStringLiteral("QMenu::item { padding: 10px 28px 10px 12px; }"));
@@ -178,10 +153,41 @@ PdmTouchWindow::PdmTouchWindow(PdmPage& page, QWidget* over, bool hasDocument) :
     item("pdmRefreshButton", tr("Refresh"), C::Refresh);
     more->setMenu(menu);
     more_ = menu;
+}
+
+PdmTouchWindow::PdmTouchWindow(PdmPage& page, QWidget* over, bool hasDocument) : QWidget(over, Qt::Window), page_(page) {
+    setObjectName(QStringLiteral("pdmTouchWindow"));
+    setWindowTitle(tr("Spark Vault"));
+    column_ = new QVBoxLayout(this);
+    column_->setContentsMargins(0, 0, 0, 0);
+    column_->setSpacing(0);
+    auto* bar = new QHBoxLayout;
+    bar->setContentsMargins(8, 6, 8, 6);
+    bar->setSpacing(4);
+    const auto command = [&](const char* name, const QString& text, const char* icon, PdmCommand run) {
+        auto* button = Make(name, text, icon, bar);
+        connect(button, &QToolButton::clicked, this, [this, run]() {
+            Say({}, false);
+            page_.Do(run);
+        });
+        buttons_.emplace_back(button, run);
+    };
+    using C = PdmCommand;
+    command("pdmTouchConnect", tr("Connect"), "pdm-connect", C::Connect);
+    command("pdmTouchOpen", tr("Open"), "pdm-open", C::Open);
+    command("pdmTouchCheckOut", tr("Check Out"), "pdm-check-out", C::CheckOut);
+    command("pdmTouchCheckIn", tr("Check In"), "pdm-check-in", C::CheckIn);
+    command("pdmTouchUndo", tr("Undo Check-Out"), "pdm-undo-check-out", C::UndoCheckOut);
+    command("pdmTouchLatest", tr("Get Latest"), "pdm-get-latest", C::GetLatest);
+    if (hasDocument) {
+        command("pdmTouchAdd", tr("Add This"), "pdm-add-document", C::AddDocument);
+    }
+
+    AddMenu(hasDocument, bar);
 
     bar->addStretch(1);
     if (hasDocument) {
-        auto* close = make("pdmTouchClose", tr("Back to Model"), "home-view");
+        auto* close = Make("pdmTouchClose", tr("Back to Model"), "home-view", bar);
         connect(close, &QToolButton::clicked, this, &QWidget::hide);
     }
     column_->addLayout(bar);

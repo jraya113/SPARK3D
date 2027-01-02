@@ -23,7 +23,7 @@ struct SheetRevisionRecord {
 };
 
 struct ProjectMetadata {
-    std::string projectName = "SPARK3D BIM Project";
+    std::string projectName = "Spark Designer BIM Project";
     std::string clientName;
     std::string address;
     std::string drawnBy;

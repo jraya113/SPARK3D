@@ -3,7 +3,7 @@
     "id": "cabinets",
     "name": "Cabinet & Kitchen Builder",
     "version": "1.0",
-    "author": "SPARK3D",
+    "author": "Spark Designer",
     "description": "Makes cabinets and whole rows of kitchen units from a few sizes. In an assembly, each panel becomes a part, ready for the bill of materials, the cut list and drawings.",
     "commands": [
         {

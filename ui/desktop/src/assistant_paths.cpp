@@ -109,7 +109,7 @@ QString FileLimits::WhyNot(const QString& file, const QJsonObject& input, const 
     const bool isAllowed = IsIn(place, folder, !IsWide(folder)) ||
                            std::any_of(rules.folders.begin(), rules.folders.end(), [&](const QString& each) { return IsIn(place, each, true); });
     if (!isAllowed) {
-        return Tr("The person does not allow writing in %1. Use a name without a folder to put the file beside the document, or ask them to add the folder in the AI Assistant window of SPARK3D")
+        return Tr("The person does not allow writing in %1. Use a name without a folder to put the file beside the document, or ask them to add the folder in the AI Assistant window of Spark Designer")
             .arg(QDir::toNativeSeparators(info.absolutePath()));
     }
     if (info.isSymLink()) {
@@ -123,7 +123,7 @@ QString FileLimits::WhyNot(const QString& file, const QJsonObject& input, const 
             return Tr("%1 is there already. Choose another name, or ask the person whether to replace it").arg(shown);
         }
         if (!IsMade(file) && !rules.mayReplace) {
-            return Tr("%1 is there already, and the person does not allow replacing files that you did not make. Choose another name, or ask them to allow it in the AI Assistant window of SPARK3D")
+            return Tr("%1 is there already, and the person does not allow replacing files that you did not make. Choose another name, or ask them to allow it in the AI Assistant window of Spark Designer")
                 .arg(shown);
         }
     }

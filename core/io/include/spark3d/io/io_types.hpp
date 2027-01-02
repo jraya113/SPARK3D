@@ -41,7 +41,9 @@ struct AssemblyNode {
 struct AssemblyDocument {
     std::string name = "SPARK3D_Assembly";
     std::vector<AssemblyNode> roots;
-    std::vector<StepAnnotation> annotations; // Only in STEP files of AP242
+    std::vector<StepAnnotation> annotations; // Only in STEP files of AP242, as the next two
+    std::vector<StepView> views{};
+    StepProduct product{}; // Of a file with one part
 };
 
 enum class StepSchema {

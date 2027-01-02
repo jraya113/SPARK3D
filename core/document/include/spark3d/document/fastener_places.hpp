@@ -19,6 +19,9 @@ struct FastenerPick {
 /// hole is narrowest. Nothing for anything else.
 [[nodiscard]] std::optional<double> HoleDiameter(const ICommandSession& session, const FastenerPick& pick);
 
+/// The place in `picks` of one that means the same round hole as `pick`, by its wall or any of its round edges.
+[[nodiscard]] std::optional<std::size_t> PickOfSameHole(const ICommandSession& session, const std::vector<FastenerPick>& picks, const FastenerPick& pick);
+
 /// The bolt whose usual hole is nearest to this one. Null when none is close.
 [[nodiscard]] const generators::BoltSize* BoltForHole(double diameter);
 

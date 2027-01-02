@@ -15,6 +15,7 @@ struct OtherWords {
 
 /// What people call a command who know it from another program or from the workshop.
 constexpr OtherWords kOtherWords[] = {
+    {"Sketch on Face", "start 2d new create draw plane"},
     {"Extrude", "pad pull push protrude boss pocket cut"},
     {"Revolve", "lathe turn spin rotate"},
     {"Sweep", "pipe tube path"},
@@ -132,7 +133,7 @@ constexpr OtherWords kOtherWords[] = {
     {"End Plates", "splice bolted beam steel connection"},
     {"Fin Plate", "shear tab bolted beam steel connection"},
     {"Open Building in Other Program", "spark build spark3d designer"},
-    {"Open Building in Instructor", "assembler work instructions steps"},
+    {"Open Building for Work Instructions", "spark assembler instructor steps"},
     {"New Building", "bim building house architecture revit floor plan"},
     {"Open Building", "bim building ifc revit dwg dxf plan import"},
     {"Save Building As", "bim building ifc pdf sheets gltf export"},

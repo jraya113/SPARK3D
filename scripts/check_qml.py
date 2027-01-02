@@ -26,7 +26,7 @@ INSIDE = re.compile(r'"qrc:/spark3d/ui/(\w+)/qml"')
 
 # Objects that the program hands over, and what every item has, for the types in REGISTERED. Another name that qmllint
 # can't find has to be an id in the same file.
-HANDED_OVER = {"tabletBridge", "phone", "vault", "formArrows", "parent", "width", "height"}
+HANDED_OVER = {"tabletBridge", "phone", "vault", "formArrows", "programName", "buildingsFirst", "parent", "width", "height"}
 # Types that the program registers when it starts, which qmllint can't know
 REGISTERED = re.compile(r"Spark3D\.(?:Viewport|Phone|Tablet)|^(?:SparkQuickVtkViewport|SparkPageView|SheetView) was|"
                         r"^Type anchors|^unknown grouped property scope anchors")

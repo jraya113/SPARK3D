@@ -66,10 +66,6 @@ std::string BodyMissing(const FeatureNode& f) {
     return f.targetBodyId.empty() ? "Select a sheet metal part first" : "Body not found: '" + f.targetBodyId + "'";
 }
 
-std::string FaceMissing(const std::string& id) {
-    return id.empty() ? "Select a face" : "Face not found: '" + id + "'";
-}
-
 kernel::Result<SheetMetalRule> RuleFor(const FeatureNode& f, const FeatureContext& context, const Shape& body) {
     using Out = kernel::Result<SheetMetalRule>;
     if (const auto known = FindSheetMetalRule(context.earlierFeatures, f.targetBodyId)) {

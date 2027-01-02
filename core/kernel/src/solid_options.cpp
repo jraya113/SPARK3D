@@ -397,99 +397,62 @@ Result<Shape> WallAlongLine(
     });
 }
 
-Result<Shape> SweepFacesWith(const Shape& faces, const Shape& path, const SweepSpec& spec) {
-    return Guarded("The profile could not be swept", [&]() -> Out {
-        const auto plane = PlaneOf(UnwrapShape(faces));
-        if (!plane || path.IsNull()) {
+namespace {
+
+/// Sweeps faces along a path with a law or a guide
+class GuidedSweep {
+public:
+    GuidedSweep(const Shape& faces, const Shape& path, const SweepSpec& spec) : faces_(faces), path_(path), spec_(spec) {}
+
+    Result<Shape> Run();
+
+private:
+    std::string ReadProfile();
+    std::string SetLaw();
+
+    const Shape& faces_;
+    const Shape& path_;
+    const SweepSpec& spec_;
+    std::optional<gp_Pln> plane_;
+    TopoDS_Wire spine_;
+    WireEnds ends_;
+    bool isClosed_ = false;
+    TopoDS_Shape profile_;
+    bool twists_ = false;
+    bool tapers_ = false;
+    Guide guide_;
+};
+
+Result<Shape> GuidedSweep::Run() {
+    {
+        plane_ = PlaneOf(UnwrapShape(faces_));
+        if (!plane_ || path_.IsNull()) {
             return Out::Failure("A sweep needs a flat profile and a path");
         }
-        TopoDS_Wire spine = TopoDS::Wire(UnwrapShape(path));
-        const WireEnds ends = EndsOf(spine);
-        const bool isClosed = ends.start.Distance(ends.end) < kNear;
-        // Twist and taper start at the profile, whichever way the path was drawn.
-        const TopoDS_Shape profile = CopyOf(UnwrapShape(faces));
-        const auto apart = [&](const gp_Pnt& end) {
-            return BRepExtrema_DistShapeShape(BRepBuilderAPI_MakeVertex(end).Vertex(), profile).Value();
-        };
-        const bool turned = !isClosed && apart(ends.end) + kNear < apart(ends.start);
-        if (turned) {
-            spine = TopoDS::Wire(spine.Reversed());
+        spine_ = TopoDS::Wire(UnwrapShape(path_));
+        ends_ = EndsOf(spine_);
+        isClosed_ = ends_.start.Distance(ends_.end) < kNear;
+        if (const std::string problem = ReadProfile(); !problem.empty()) {
+            return Out::Failure(problem);
         }
-        const gp_Vec tangent = turned ? ends.endDirection : ends.startDirection;
-        if (std::abs(tangent.Dot(gp_Vec(plane->Axis().Direction()))) < 0.02 * tangent.Magnitude()) {
-            return Out::Failure("The path runs along the plane of the profile. Draw it on another plane");
-        }
-        const bool twists = std::abs(spec.twistDegrees) > 1.0e-9;
-        const bool tapers = std::abs(spec.taperDegrees) > 1.0e-9;
-        if (!spec.rail.IsNull() && (twists || tapers)) {
-            return Out::Failure("A sweep with a guide rail cannot have a twist or a taper as well");
-        }
-        if (isClosed && (twists || tapers)) {
-            return Out::Failure("A twist or a taper needs a path with two ends");
-        }
-        if (tapers && HasCorner(spine)) {
-            return Out::Failure("A taper needs a path without sharp corners");
-        }
-        if (std::abs(spec.taperDegrees) >= 89.0) {
-            return Out::Failure("The taper must be less than 89 degrees");
-        }
-        Guide guide;
-        if (const auto& rows = spec.law.points; !rows.empty()) {
-            if (twists || tapers || !spec.rail.IsNull()) {
-                return Out::Failure("A table of size and twist cannot be used with a guide rail, a twist or a taper");
-            }
-            if (auto problem = CheckLaw(rows); !problem.empty()) {
-                return Out::Failure(std::move(problem));
-            }
-            if (isClosed || HasCorner(spine)) {
-                return Out::Failure("A table of size and twist needs a path with two ends and no sharp corners");
-            }
-            spine = OneEdge(spine);
-            if (spine.IsNull()) {
-                return Out::Failure("The path is too uneven for a table of size and twist");
-            }
-            guide.failure = "The profile cannot change this much along this path";
-            if (std::any_of(rows.begin(), rows.end(), [&](const LawPoint& p) { return p.twistDegrees != rows.front().twistDegrees; })) {
-                guide.line = WindAround(spine, [&](double part) { return LawAt(spec.law, part).twistDegrees; });
-            }
-            if (std::any_of(rows.begin(), rows.end(), [](const LawPoint& p) { return p.scale != 1.0; })) {
-                guide.scale = ScaleOf(spine, spec.law);
-            }
-        } else if (twists) {
-            if (HasCorner(spine)) {
-                return Out::Failure("A twist needs a path without sharp corners");
-            }
-            guide.line = WindAround(spine, [&](double part) { return spec.twistDegrees * part; });
-            guide.failure = "The profile cannot twist this much along this path";
-        } else if (!spec.rail.IsNull()) {
-            guide.line = TopoDS::Wire(UnwrapShape(spec.rail));
-            guide.failure = "The profile cannot follow this guide rail. It must run beside the whole path";
-            if (spec.scaleToRail) {
-                if (isClosed || HasCorner(spine)) {
-                    return Out::Failure("Scaling to a guide rail needs a path with two ends and no sharp corners");
-                }
-                spine = OneEdge(spine);
-                guide.scale = spine.IsNull() ? Handle(Law_Function)() : ScaleBeside(spine, guide.line);
-                if (guide.scale.IsNull()) {
-                    return Out::Failure(guide.failure);
-                }
-            }
+        if (const std::string problem = SetLaw(); !problem.empty()) {
+            return Out::Failure(problem);
         }
         const double shrink =
-            tapers ? GCPnts_AbscissaPoint::Length(BRepAdaptor_CompCurve(spine)) * std::tan(spec.taperDegrees * kRadians) : 0.0;
+            tapers_ ? GCPnts_AbscissaPoint::Length(BRepAdaptor_CompCurve(spine_)) * std::tan(spec_.taperDegrees * kRadians) : 0.0;
 
         std::vector<Shape> solids;
-        const ShapeMap all = SubShapes(profile, TopAbs_FACE);
+        const ShapeMap all = SubShapes(profile_, TopAbs_FACE);
         for (int i = 1; i <= all.Extent(); ++i) {
             const TopoDS_Face face = TopoDS::Face(all.FindKey(i));
             const TopoDS_Wire outer = BRepTools::OuterWire(face);
-            auto solid = SweepLoop(outer, spine, guide, shrink);
+            auto solid = SweepLoop(outer, spine_, guide_, shrink);
             const ShapeMap wires = SubShapes(face, TopAbs_WIRE);
             for (int w = 1; solid && w <= wires.Extent(); ++w) {
                 if (wires.FindKey(w).IsSame(outer)) {
                     continue;
                 }
-                const auto hole = SweepLoop(TopoDS::Wire(wires.FindKey(w)), spine, guide, -shrink); // Holes get larger.
+                const auto hole = SweepLoop(TopoDS::Wire(wires.FindKey(w)), spine_, guide_, -shrink); // Holes get larger.
                 solid = hole ? KernelAdapter::Boolean(solid.value, hole.value, BooleanOp::Cut) : hole;
             }
             if (!solid) {
@@ -498,7 +461,89 @@ Result<Shape> SweepFacesWith(const Shape& faces, const Shape& path, const SweepS
             solids.push_back(solid.value);
         }
         return UniteSolids(solids);
-    });
+    }
+}
+
+std::string GuidedSweep::ReadProfile() {
+    // Twist and taper start at the profile, whichever way the path was drawn.
+    profile_ = CopyOf(UnwrapShape(faces_));
+    const auto apart = [&](const gp_Pnt& end) {
+        return BRepExtrema_DistShapeShape(BRepBuilderAPI_MakeVertex(end).Vertex(), profile_).Value();
+    };
+    const bool turned = !isClosed_ && apart(ends_.end) + kNear < apart(ends_.start);
+    if (turned) {
+        spine_ = TopoDS::Wire(spine_.Reversed());
+    }
+    const gp_Vec tangent = turned ? ends_.endDirection : ends_.startDirection;
+    if (std::abs(tangent.Dot(gp_Vec(plane_->Axis().Direction()))) < 0.02 * tangent.Magnitude()) {
+        return "The path runs along the plane of the profile. Draw it on another plane";
+    }
+    twists_ = std::abs(spec_.twistDegrees) > 1.0e-9;
+    tapers_ = std::abs(spec_.taperDegrees) > 1.0e-9;
+    if (!spec_.rail.IsNull() && (twists_ || tapers_)) {
+        return "A sweep with a guide rail cannot have a twist or a taper as well";
+    }
+    if (isClosed_ && (twists_ || tapers_)) {
+        return "A twist or a taper needs a path with two ends";
+    }
+    if (tapers_ && HasCorner(spine_)) {
+        return "A taper needs a path without sharp corners";
+    }
+    if (std::abs(spec_.taperDegrees) >= 89.0) {
+        return "The taper must be less than 89 degrees";
+    }
+    return {};
+}
+
+std::string GuidedSweep::SetLaw() {
+    if (const auto& rows = spec_.law.points; !rows.empty()) {
+        if (twists_ || tapers_ || !spec_.rail.IsNull()) {
+            return "A table of size and twist cannot be used with a guide rail, a twist or a taper";
+        }
+        if (auto problem = CheckLaw(rows); !problem.empty()) {
+            return problem;
+        }
+        if (isClosed_ || HasCorner(spine_)) {
+            return "A table of size and twist needs a path with two ends and no sharp corners";
+        }
+        spine_ = OneEdge(spine_);
+        if (spine_.IsNull()) {
+            return "The path is too uneven for a table of size and twist";
+        }
+        guide_.failure = "The profile cannot change this much along this path";
+        if (std::any_of(rows.begin(), rows.end(), [&](const LawPoint& p) { return p.twistDegrees != rows.front().twistDegrees; })) {
+            guide_.line = WindAround(spine_, [&](double part) { return LawAt(spec_.law, part).twistDegrees; });
+        }
+        if (std::any_of(rows.begin(), rows.end(), [](const LawPoint& p) { return p.scale != 1.0; })) {
+            guide_.scale = ScaleOf(spine_, spec_.law);
+        }
+    } else if (twists_) {
+        if (HasCorner(spine_)) {
+            return "A twist needs a path without sharp corners";
+        }
+        guide_.line = WindAround(spine_, [&](double part) { return spec_.twistDegrees * part; });
+        guide_.failure = "The profile cannot twist this much along this path";
+    } else if (!spec_.rail.IsNull()) {
+        guide_.line = TopoDS::Wire(UnwrapShape(spec_.rail));
+        guide_.failure = "The profile cannot follow this guide rail. It must run beside the whole path";
+        if (spec_.scaleToRail) {
+            if (isClosed_ || HasCorner(spine_)) {
+                return "Scaling to a guide rail needs a path with two ends and no sharp corners";
+            }
+            spine_ = OneEdge(spine_);
+            guide_.scale = spine_.IsNull() ? Handle(Law_Function)() : ScaleBeside(spine_, guide_.line);
+            if (guide_.scale.IsNull()) {
+                return guide_.failure;
+            }
+        }
+    }
+    return {};
+}
+
+} // namespace
+
+Result<Shape> SweepFacesWith(const Shape& faces, const Shape& path, const SweepSpec& spec) {
+    return Guarded("The profile could not be swept", [&]() { return GuidedSweep(faces, path, spec).Run(); });
 }
 
 } // namespace spark3d::kernel

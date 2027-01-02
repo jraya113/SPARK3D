@@ -115,7 +115,7 @@ QString RunKicadLibraryPanel(QWidget* parent, const std::filesystem::path& cli) 
     panel.SetCheck([&entered, &result, &cli, &isTried]() {
         const auto choice = entered();
         if (!electronics::HasLibraryLists(cli)) {
-            return Tr("This needs KiCad 10, which comes with SPARK3D. Your KiCad is older, or has not been started yet.");
+            return Tr("This needs KiCad 10, which comes with Spark Designer. Your KiCad is older, or has not been started yet.");
         }
         if (!choice.folder.isEmpty() && (QDir::isRelativePath(choice.folder) || !QFileInfo(choice.folder).isDir())) {
             return Tr("This folder does not exist.");

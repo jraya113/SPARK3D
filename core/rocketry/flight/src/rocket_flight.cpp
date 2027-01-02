@@ -179,63 +179,146 @@ bool RocketFlight::HaveAllOpened() const {
     return !openings.empty() && std::ranges::all_of(openings, [](const auto& opening) { return opening.has_value(); });
 }
 
-kernel::Result<RocketFlight> FlyRocket(const RocketDesign& design, const MotorPlan& motors, const RocketLaunch& launch) {
+namespace {
+
+/// Follows a rocket from the rail to the ground
+class FlightOfRocket {
+public:
+    FlightOfRocket(const RocketDesign& design, const MotorPlan& motors, const RocketLaunch& launch)
+        : design_(design), motors_(motors), launch_(launch) {}
+
+    kernel::Result<RocketFlight> Run();
+
+private:
     using Out = kernel::Result<RocketFlight>;
-    if (launch.railTilt < 0.0 || launch.railTilt >= 80.0 || launch.site.railLength <= 0.0 || launch.windSpeed < 0.0 ||
-        !(launch.dragFactor >= 0.0) || !std::ranges::all_of(launch.parachutes, CanBeUsed)) {
+
+    Air AirAt(double height);
+    std::optional<kernel::Result<RocketFlight>> LeaveRail();
+    std::string MakeVehicle();
+    bool Control(flight::FlightEngine& engineNow, const FlightSample& now);
+    kernel::Result<RocketFlight> RecordFlight();
+
+    const RocketDesign& design_;
+    const MotorPlan& motors_;
+    const RocketLaunch& launch_;
+    std::optional<StagedRocket> rocket_;
+    RocketFlight flight_;
+    double firstBurnout_ = 0.0;
+    double stepTime_ = 0.0;
+    double lean_ = 0.0;
+    RailExit rail_;
+    double distance_ = 0.0;
+    double speed_ = 0.0;
+    kernel::Result<flight::FlightEngine> engine_;
+    Vec3 up_;
+    Vec3 wind_;
+    double standing_ = 0.0;
+    int last_ = 0;
+    bool isDescending_ = false;
+    std::optional<Recovery> recovery_;
+    kernel::Result<flight::Flight> flown_;
+    flight::FlightRecord* record_ = nullptr;
+    FlightSample first_;
+};
+
+kernel::Result<RocketFlight> FlightOfRocket::Run() {
+    if (launch_.railTilt < 0.0 || launch_.railTilt >= 80.0 || launch_.site.railLength <= 0.0 || launch_.windSpeed < 0.0 ||
+        !(launch_.dragFactor >= 0.0) || !std::ranges::all_of(launch_.parachutes, CanBeUsed)) {
         return Out::Failure("The launch settings can't be used");
     }
-    const StagedRocket rocket(design, motors);
-    const auto airAt = [&](double height) {
-        return StandardAir(launch.site.siteHeight + height, launch.site.temperature, launch.site.pressure);
-    };
+    rocket_.emplace(design_, motors_);
 
-    RocketFlight flight;
-    flight.burnoutTime = rocket.Times(0).burnout;
-    flight.drops.resize(static_cast<std::size_t>(rocket.StageCount()));
-    flight.sideDrops.resize(static_cast<std::size_t>(rocket.SideCount()));
-    const double firstBurnout = rocket.FirstBurnout();
-    const double stepTime = StepFor(rocket, EstimateVerticalFlight(design, motors, launch.site));
+    flight_.burnoutTime = rocket_->Times(0).burnout;
+    flight_.drops.resize(static_cast<std::size_t>(rocket_->StageCount()));
+    flight_.sideDrops.resize(static_cast<std::size_t>(rocket_->SideCount()));
+    firstBurnout_ = rocket_->FirstBurnout();
+    stepTime_ = StepFor((*rocket_), EstimateVerticalFlight(design_, motors_, launch_.site));
 
-    // On the rail, the rocket can only slide.
-    const double lean = std::cos(launch.railTilt * kDegrees);
-    RailExit rail;
-    double distance = 0.0;
-    double speed = 0.0;
-    double time = 0.0;
-    for (long step = 0; distance < launch.site.railLength; ++step) {
-        if (time > firstBurnout && speed <= 0.0) {
-            return Out::Success(std::move(flight)); // Too weak
-        }
-        if (step % std::lround(kSampleTime / stepTime) == 0) {
-            rail.travel.emplace_back(time, distance);
-            rail.speeds.push_back(speed);
-        }
-        const double middle = time + 0.5 * stepTime;
-        const RocketAerodynamics& aerodynamics = rocket.Aerodynamics(middle);
-        const double drag = 0.5 * airAt(distance * lean).density * speed * speed * aerodynamics.ReferenceArea()
-                            * launch.dragFactor * aerodynamics.Drag(speed, airAt(distance * lean)).Total();
-        const double pull = (rocket.Thrust(middle) - drag) / rocket.Mass(middle)
-                            - Gravity(launch.site.siteHeight) * lean;
-        const double next = std::max(0.0, speed + pull * stepTime); // The pad holds it up.
-        const double way = 0.5 * (speed + next) * stepTime;
-        // The last step ends where the rail does.
-        const double share = distance + way > launch.site.railLength ? (launch.site.railLength - distance) / way : 1.0;
-        distance = share < 1.0 ? launch.site.railLength : distance + way;
-        speed += share * (next - speed);
-        time += share * stepTime;
+    if (auto early = LeaveRail()) {
+        return std::move(*early);
     }
-    flight.liftsOff = true;
-    rail.time = time;
-    rail.speed = speed;
-    flight.railExitTime = time;
-    flight.railExitSpeed = speed;
 
+    if (const std::string problem = MakeVehicle(); !problem.empty()) {
+        return Out::Failure(problem);
+    }
+
+    const Vec3 leaning = Compass(launch_.railDirection);
+    const double across = std::sin(launch_.railTilt * kDegrees);
+    up_ = Vec3{across * leaning.x, across * leaning.y, lean_}; // Along the rail
+    const Vec3 towards = Compass(launch_.windFrom + 180.0);
+    wind_ = Vec3{launch_.windSpeed * towards.x, launch_.windSpeed * towards.y, 0.0};
+
+    // The rocket stands with its tail on the ground.
+    standing_ = (design_.Tail() - rocket_->CenterOfGravity(0.0)) * lean_;
+    flight::FlightStart start;
+    start.heightM = standing_ + distance_ * lean_;
+    start.headingDeg = launch_.railDirection;
+    start.pitchDeg = 90.0 - launch_.railTilt;
+    start.velocity = {speed_ * up_.x, speed_ * up_.y, speed_ * up_.z};
+    start.wind = wind_;
+    start.groundHeightM = launch_.site.siteHeight;
+
+    last_ = rocket_->StageCount() - 1;
+    flight_.openings.resize(launch_.parachutes.size());
+    recovery_.emplace(launch_, flight_.burnoutTime);
+    flown_ = flight::Fly(engine_.value, start, launch_.longestTime, kSampleTime,
+                         [this](flight::FlightEngine& engineNow, const FlightSample& now) { return Control(engineNow, now); });
+    if (!flown_) {
+        return Out::Failure(flown_.error);
+    }
+    record_ = &flown_.value.record;
+    if (record_->empty()) {
+        return Out::Failure("The flight has no result");
+    }
+
+    // The time on the rail goes in front of what JSBSim calculated.
+    first_ = record_->front();
+    return RecordFlight();
+}
+
+Air FlightOfRocket::AirAt(double height) {
+    return StandardAir(launch_.site.siteHeight + height, launch_.site.temperature, launch_.site.pressure);
+}
+
+std::optional<kernel::Result<RocketFlight>> FlightOfRocket::LeaveRail() {
+    // On the rail, the rocket can only slide.
+    lean_ = std::cos(launch_.railTilt * kDegrees);
+    double time = 0.0;
+    for (long step = 0; distance_ < launch_.site.railLength; ++step) {
+        if (time > firstBurnout_ && speed_ <= 0.0) {
+            return Out::Success(std::move(flight_)); // Too weak
+        }
+        if (step % std::lround(kSampleTime / stepTime_) == 0) {
+            rail_.travel.emplace_back(time, distance_);
+            rail_.speeds.push_back(speed_);
+        }
+        const double middle = time + 0.5 * stepTime_;
+        const RocketAerodynamics& aerodynamics = rocket_->Aerodynamics(middle);
+        const double drag = 0.5 * AirAt(distance_ * lean_).density * speed_ * speed_ * aerodynamics.ReferenceArea() *
+                            launch_.dragFactor * aerodynamics.Drag(speed_, AirAt(distance_ * lean_)).Total();
+        const double pull = (rocket_->Thrust(middle) - drag) / rocket_->Mass(middle) - Gravity(launch_.site.siteHeight) * lean_;
+        const double next = std::max(0.0, speed_ + pull * stepTime_); // The pad holds it up.
+        const double way = 0.5 * (speed_ + next) * stepTime_;
+        // The last step ends where the rail does.
+        const double share = distance_ + way > launch_.site.railLength ? (launch_.site.railLength - distance_) / way : 1.0;
+        distance_ = share < 1.0 ? launch_.site.railLength : distance_ + way;
+        speed_ += share * (next - speed_);
+        time += share * stepTime_;
+    }
+    flight_.liftsOff = true;
+    rail_.time = time;
+    rail_.speed = speed_;
+    flight_.railExitTime = time;
+    flight_.railExitSpeed = speed_;
+    return std::nullopt;
+}
+
+std::string FlightOfRocket::MakeVehicle() {
     flight::Vehicle vehicle;
     vehicle.name = "rocket";
-    const RocketAerodynamics& whole = rocket.Aerodynamics(0.0);
-    const MassProperties& top = rocket.Empty(0);
-    const MassProperties topMotors = rocket.MotorInertia(0);
+    const RocketAerodynamics& whole = rocket_->Aerodynamics(0.0);
+    const MassProperties& top = rocket_->Empty(0);
+    const MassProperties topMotors = rocket_->MotorInertia(0);
     vehicle.wingAreaM2 = whole.ReferenceArea();
     vehicle.wingSpanM = vehicle.chordM = whole.ReferenceDiameter();
     vehicle.massKg = top.mass;
@@ -243,155 +326,134 @@ kernel::Result<RocketFlight> FlyRocket(const RocketDesign& design, const MotorPl
     vehicle.aerodynamicCenter = vehicle.centerOfGravity;
     vehicle.inertia = {top.rollInertia + topMotors.rollInertia, top.pitchInertia + topMotors.pitchInertia,
                        top.pitchInertia + topMotors.pitchInertia, 0.0};
-    vehicle.pointMasses = MovingMasses(rocket, rail.time);
-    auto engine = flight::FlightEngine::Load(vehicle, stepTime);
-    if (!engine) {
-        return Out::Failure(engine.error);
+    vehicle.pointMasses = MovingMasses((*rocket_), rail_.time);
+    engine_ = flight::FlightEngine::Load(vehicle, stepTime_);
+    if (!engine_) {
+        return engine_.error;
     }
+    return {};
+}
 
-    const Vec3 leaning = Compass(launch.railDirection);
-    const double across = std::sin(launch.railTilt * kDegrees);
-    const Vec3 up{across * leaning.x, across * leaning.y, lean}; // Along the rail
-    const Vec3 towards = Compass(launch.windFrom + 180.0);
-    const Vec3 wind{launch.windSpeed * towards.x, launch.windSpeed * towards.y, 0.0};
-
-    // The rocket stands with its tail on the ground.
-    const double standing = (design.Tail() - rocket.CenterOfGravity(0.0)) * lean;
-    flight::FlightStart start;
-    start.heightM = standing + distance * lean;
-    start.headingDeg = launch.railDirection;
-    start.pitchDeg = 90.0 - launch.railTilt;
-    start.velocity = {speed * up.x, speed * up.y, speed * up.z};
-    start.wind = wind;
-    start.groundHeightM = launch.site.siteHeight;
-
-    int last = rocket.StageCount() - 1;
-    bool isDescending = false;
-    flight.openings.resize(launch.parachutes.size());
-    Recovery recovery(launch, flight.burnoutTime);
-    const auto control = [&](flight::FlightEngine& engineNow, const FlightSample& now) {
-        const double at = rail.time + now.time;
-        if (now.heightAboveGround <= 0.0) {
-            return false;
-        }
-        const Vec3 relative{now.velocity.x - wind.x, now.velocity.y - wind.y, now.velocity.z - wind.z};
-        const Quaternion back{now.attitude.w, -now.attitude.x, -now.attitude.y, -now.attitude.z};
-        Vec3 v = flight::Rotate(back, relative);
-        // The force acts for the whole step that follows, so it is the one of a moment later. A
-        // force that lags behind the turning would make a fast rocket swing more and more.
-        const Vec3 turning = now.turnRate;
-        v.y -= stepTime * (turning.z * v.x - turning.x * v.z);
-        v.z -= stepTime * (turning.x * v.y - turning.y * v.x);
-        const double airspeed = Length(v);
-        const Air air = airAt(now.heightAboveGround - standing);
-        const double mach = airspeed / air.soundSpeed;
-        const double height = now.heightAboveGround - standing;
-        for (; last > rocket.LastStage(at); --last) {
-            flight.drops[static_cast<std::size_t>(last)] = {at, height};
-        }
-        for (int i = 0; i < rocket.SideCount(); ++i) {
-            auto& drop = flight.sideDrops[static_cast<std::size_t>(i)];
-            if (!drop && !rocket.HasSide(i, at)) {
-                drop = {at, height};
-            }
-        }
-        const RocketAerodynamics& aerodynamics = rocket.Aerodynamics(at);
-        const double area = aerodynamics.ReferenceArea();
-        const double balance = rocket.CenterOfGravity(at);
-        const double sideways = std::hypot(v.y, v.z);
-        const double tilt = std::atan2(sideways, v.x);
-
-        const double ground = Length(now.velocity);
-        if (!isDescending) {
-            if (ground > flight.maxSpeed) {
-                flight.maxSpeed = ground;
-                flight.maxMach = mach;
-            }
-            if (airspeed > kFlyingSpeed) {
-                flight.maxAngleOfAttack = std::max(flight.maxAngleOfAttack, tilt / kDegrees);
-            }
-            if (height > flight.apogee) {
-                flight.apogeeTime = at;
-                flight.apogee = height;
-            }
-            // Whatever happens before, the parachute waits in the top stage until its motor is lit.
-            isDescending = now.velocity.z <= 0.0 && at >= rocket.Times(0).ignition;
-        }
-        recovery.Update({at, height, airspeed}, isDescending, flight.openings);
-
-        const auto masses = MovingMasses(rocket, at);
-        for (std::size_t i = 0; i < masses.size(); ++i) {
-            engineNow.SetPointMass(i, masses[i]);
-        }
-        const double middle = at + 0.5 * stepTime;
-        Vec3 force{rocket.Thrust(middle), 0.0, 0.0};
-        Vec3 moment{};
-        double acts = balance;
-        if (recovery.DragArea() > 0.0) {
-            const Inertias inertias = InertiasOf(rocket, at);
-            const double drag = 0.5 * air.density * recovery.DragArea() * airspeed;
-            force = {force.x - drag * v.x, -drag * v.y, -drag * v.z};
-            moment = {-inertias.roll / kSwingTime * now.turnRate.x, -inertias.pitch / kSwingTime * now.turnRate.y,
-                      -inertias.pitch / kSwingTime * now.turnRate.z};
-        } else if (airspeed > 0.01) {
-            const double push = 0.5 * air.density * airspeed * airspeed * area;
-            force.x -= push * launch.dragFactor * aerodynamics.Drag(airspeed, air).Total() * std::cos(tilt);
-            const NormalForce normal = aerodynamics.Normal(mach, tilt);
-            if (sideways > 1e-9) {
-                const double side = push * normal.slope * std::min(tilt, std::numbers::pi - tilt) / sideways;
-                force.y = -side * v.y;
-                force.z = -side * v.z;
-            }
-            acts = normal.centerOfPressure;
-            // Turning moves the fins through the air sideways, which slows the turning.
-            const double damping = push / airspeed * aerodynamics.TurnDamping(mach, balance);
-            moment.y = -damping * now.turnRate.y;
-            moment.z = -damping * now.turnRate.z;
-        }
-        engineNow.SetOutsideForce(force, {-acts, 0.0, 0.0}, moment);
-        return true;
-    };
-    auto flown = flight::Fly(engine.value, start, launch.longestTime, kSampleTime, control);
-    if (!flown) {
-        return Out::Failure(flown.error);
+bool FlightOfRocket::Control(flight::FlightEngine& engineNow, const FlightSample& now) {
+    const double at = rail_.time + now.time;
+    if (now.heightAboveGround <= 0.0) {
+        return false;
     }
-    auto& record = flown.value.record;
-    if (record.empty()) {
-        return Out::Failure("The flight has no result");
+    const Vec3 relative{now.velocity.x - wind_.x, now.velocity.y - wind_.y, now.velocity.z - wind_.z};
+    const Quaternion back{now.attitude.w, -now.attitude.x, -now.attitude.y, -now.attitude.z};
+    Vec3 v = flight::Rotate(back, relative);
+    // The force acts for the whole step that follows, so it is the one of a moment later. A
+    // force that lags behind the turning would make a fast rocket swing more and more.
+    const Vec3 turning = now.turnRate;
+    v.y -= stepTime_ * (turning.z * v.x - turning.x * v.z);
+    v.z -= stepTime_ * (turning.x * v.y - turning.y * v.x);
+    const double airspeed = Length(v);
+    const Air air = AirAt(now.heightAboveGround - standing_);
+    const double mach = airspeed / air.soundSpeed;
+    const double height = now.heightAboveGround - standing_;
+    for (; last_ > rocket_->LastStage(at); --last_) {
+        flight_.drops[static_cast<std::size_t>(last_)] = {at, height};
     }
+    for (int i = 0; i < rocket_->SideCount(); ++i) {
+        auto& drop = flight_.sideDrops[static_cast<std::size_t>(i)];
+        if (!drop && !rocket_->HasSide(i, at)) {
+            drop = {at, height};
+        }
+    }
+    const RocketAerodynamics& aerodynamics = rocket_->Aerodynamics(at);
+    const double area = aerodynamics.ReferenceArea();
+    const double balance = rocket_->CenterOfGravity(at);
+    const double sideways = std::hypot(v.y, v.z);
+    const double tilt = std::atan2(sideways, v.x);
 
-    // The time on the rail goes in front of what JSBSim calculated.
-    const FlightSample first = record.front();
-    for (std::size_t i = 0; i < rail.travel.size(); ++i) {
+    const double ground = Length(now.velocity);
+    if (!isDescending_) {
+        if (ground > flight_.maxSpeed) {
+            flight_.maxSpeed = ground;
+            flight_.maxMach = mach;
+        }
+        if (airspeed > kFlyingSpeed) {
+            flight_.maxAngleOfAttack = std::max(flight_.maxAngleOfAttack, tilt / kDegrees);
+        }
+        if (height > flight_.apogee) {
+            flight_.apogeeTime = at;
+            flight_.apogee = height;
+        }
+        // Whatever happens before, the parachute waits in the top stage until its motor is lit.
+        isDescending_ = now.velocity.z <= 0.0 && at >= rocket_->Times(0).ignition;
+    }
+    recovery_->Update({at, height, airspeed}, isDescending_, flight_.openings);
+
+    const auto masses = MovingMasses((*rocket_), at);
+    for (std::size_t i = 0; i < masses.size(); ++i) {
+        engineNow.SetPointMass(i, masses[i]);
+    }
+    const double middle = at + 0.5 * stepTime_;
+    Vec3 force{rocket_->Thrust(middle), 0.0, 0.0};
+    Vec3 moment{};
+    double acts = balance;
+    if (recovery_->DragArea() > 0.0) {
+        const Inertias inertias = InertiasOf((*rocket_), at);
+        const double drag = 0.5 * air.density * recovery_->DragArea() * airspeed;
+        force = {force.x - drag * v.x, -drag * v.y, -drag * v.z};
+        moment = {-inertias.roll / kSwingTime * now.turnRate.x, -inertias.pitch / kSwingTime * now.turnRate.y,
+                  -inertias.pitch / kSwingTime * now.turnRate.z};
+    } else if (airspeed > 0.01) {
+        const double push = 0.5 * air.density * airspeed * airspeed * area;
+        force.x -= push * launch_.dragFactor * aerodynamics.Drag(airspeed, air).Total() * std::cos(tilt);
+        const NormalForce normal = aerodynamics.Normal(mach, tilt);
+        if (sideways > 1e-9) {
+            const double side = push * normal.slope * std::min(tilt, std::numbers::pi - tilt) / sideways;
+            force.y = -side * v.y;
+            force.z = -side * v.z;
+        }
+        acts = normal.centerOfPressure;
+        // Turning moves the fins through the air sideways, which slows the turning.
+        const double damping = push / airspeed * aerodynamics.TurnDamping(mach, balance);
+        moment.y = -damping * now.turnRate.y;
+        moment.z = -damping * now.turnRate.z;
+    }
+    engineNow.SetOutsideForce(force, {-acts, 0.0, 0.0}, moment);
+    return true;
+}
+
+kernel::Result<RocketFlight> FlightOfRocket::RecordFlight() {
+    for (std::size_t i = 0; i < rail_.travel.size(); ++i) {
         FlightSample sample;
-        const auto [at, way] = rail.travel[i];
+        const auto [at, way] = rail_.travel[i];
         sample.time = at;
-        sample.position = {way * up.x, way * up.y, standing + way * up.z};
-        sample.attitude = first.attitude;
-        sample.velocity = {rail.speeds[i] * up.x, rail.speeds[i] * up.y, rail.speeds[i] * up.z};
+        sample.position = {way * up_.x, way * up_.y, standing_ + way * up_.z};
+        sample.attitude = first_.attitude;
+        sample.velocity = {rail_.speeds[i] * up_.x, rail_.speeds[i] * up_.y, rail_.speeds[i] * up_.z};
         sample.heightAboveGround = sample.position.z;
-        sample.airspeed = Length({sample.velocity.x - wind.x, sample.velocity.y - wind.y, sample.velocity.z});
-        sample.massKg = rocket.Mass(at);
-        flight.record.push_back(sample);
+        sample.airspeed = Length({sample.velocity.x - wind_.x, sample.velocity.y - wind_.y, sample.velocity.z});
+        sample.massKg = rocket_->Mass(at);
+        flight_.record.push_back(sample);
     }
-    const Vec3 shift{distance * up.x, distance * up.y, 0.0};
-    for (auto& sample : record) {
-        sample.time += rail.time;
+    const Vec3 shift{distance_ * up_.x, distance_ * up_.y, 0.0};
+    for (auto& sample : (*record_)) {
+        sample.time += rail_.time;
         sample.position.x += shift.x;
         sample.position.y += shift.y;
-        flight.record.push_back(sample);
+        flight_.record.push_back(sample);
     }
-    const FlightSample& landed = flight.record.back();
-    flight.problem = flown.value.problem;
+    const FlightSample& landed = flight_.record.back();
+    flight_.problem = flown_.value.problem;
     if (landed.heightAboveGround <= 0.0) {
-        flight.landingTime = landed.time;
-        flight.landingSpeed = Length(landed.velocity);
-        flight.landingNorth = landed.position.x;
-        flight.landingEast = -landed.position.y;
-    } else if (flight.problem.empty()) {
-        flight.problem = "The rocket was still in the air when the calculation ended.";
+        flight_.landingTime = landed.time;
+        flight_.landingSpeed = Length(landed.velocity);
+        flight_.landingNorth = landed.position.x;
+        flight_.landingEast = -landed.position.y;
+    } else if (flight_.problem.empty()) {
+        flight_.problem = "The rocket was still in the air when the calculation ended.";
     }
-    return Out::Success(std::move(flight));
+    return Out::Success(std::move(flight_));
+}
+
+} // namespace
+
+kernel::Result<RocketFlight> FlyRocket(const RocketDesign& design, const MotorPlan& motors, const RocketLaunch& launch) {
+    return FlightOfRocket(design, motors, launch).Run();
 }
 
 } // namespace spark3d::rocketry

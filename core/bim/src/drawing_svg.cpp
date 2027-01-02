@@ -115,7 +115,7 @@ void WriteTitleBlock(
         << EscapeXml(sheetName) << "</text>\n";
     out << std::fixed << std::setprecision(1)
         << "<text x=\"" << (x + 12) << "\" y=\"" << (y + 66) << "\" font-family=\"sans-serif\" font-size=\"11\" fill=\"#64748b\">Scale: "
-        << scalePxPerMeter << " px/m | SPARK3D</text>\n";
+        << scalePxPerMeter << " px/m | Spark Designer</text>\n";
     out << "</g>\n";
 }
 

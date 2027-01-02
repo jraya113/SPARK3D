@@ -49,7 +49,7 @@ void ListenToBackButton() {
     QJniEnvironment env;
     // JNI takes the address of a function in this form only.
     if (!env.registerNativeMethods("org/spark3d/app/SparkActivity", {{"goBack", "()V", reinterpret_cast<void*>(GoBack)}})) {
-        qWarning("SPARK3D does not get the back button of Android");
+        qWarning("Spark Designer does not get the back button of Android");
     }
 }
 

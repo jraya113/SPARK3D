@@ -1,18 +1,18 @@
-KiCad in SPARK3D
+KiCad in Spark Designer
 ================
 
-SPARK3D comes with the finished programs of KiCad 10.0.9 and its libraries, as the KiCad project publishes them. They
+Spark Designer comes with the finished programs of KiCad 10.0.9 and its libraries, as the KiCad project publishes them. They
 are in the folder toolchains/kicad and run as programs of their own. The files are unchanged. The version for Windows
-leaves out Microsoft's runtime libraries, because the setup of SPARK3D gets them from Microsoft. Without its own copy,
+leaves out Microsoft's runtime libraries, because the setup of Spark Designer gets them from Microsoft. Without its own copy,
 the Python package numpy does not work there, so add-ons of KiCad that need numpy do not run.
 
-KiCad is made by the KiCad Developers and its contributors: https://www.kicad.org. SPARK3D is not part of the KiCad
-project. Report faults of SPARK3D to SPARK3D, also when they show up while you work with KiCad.
+KiCad is made by the KiCad Developers and its contributors: https://www.kicad.org. Spark Designer is not part of the KiCad
+project. Report faults of Spark Designer to Spark Designer, also when they show up while you work with KiCad.
 
 Licenses
 --------
 
-- KiCad: GNU General Public License, version 3 or later. Its text is in the file LICENSE of SPARK3D. The parts of
+- KiCad: GNU General Public License, version 3 or later. Its text is in the file LICENSE of Spark Designer. The parts of
   KiCad with other licenses are listed in parts-of-kicad.txt.
 - The libraries of symbols, footprints, 3D models and templates, by the KiCad Libraries contributors
   (https://www.kicad.org/libraries/license): Creative Commons Attribution-ShareAlike 4.0, whose text is in
@@ -45,7 +45,7 @@ Source code
 -----------
 
 The source code of KiCad 10.0.9, and the scripts that its finished programs are built with, are in the file
-SPARK3D-<version>-kicad-source.tar beside every download of SPARK3D. The KiCad project offers them too:
+Spark Designer-<version>-kicad-source.tar beside every download of Spark Designer. The KiCad project offers them too:
 
 - KiCad: https://github.com/KiCad/kicad-source-mirror/tree/10.0.9
 - Libraries: https://gitlab.com/kicad/libraries, tag 10.0.9

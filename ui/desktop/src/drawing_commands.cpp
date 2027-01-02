@@ -81,6 +81,89 @@ bool DesktopWorkspace::WaitUntilDrawn() {
 
 // --- Showing the sheet ---
 
+void DesktopWorkspace::MakeDrawingPage() {
+    drawingPage_ = new QWidget(viewportHost_);
+    auto* column = new QVBoxLayout(drawingPage_);
+    column->setContentsMargins(0, 0, 0, 0);
+    column->setSpacing(0);
+    drawingCanvas_ = new DrawingCanvas(drawing_, drawingPage_);
+    column->addWidget(drawingCanvas_, 1);
+    sheetTabs_ = new QTabBar(drawingPage_);
+    sheetTabs_->setObjectName(QStringLiteral("sheetTabs"));
+    sheetTabs_->setShape(QTabBar::RoundedSouth);
+    sheetTabs_->setExpanding(false);
+    sheetTabs_->setDrawBase(false);
+    sheetTabs_->setFocusPolicy(Qt::NoFocus);
+    sheetTabs_->setContextMenuPolicy(Qt::CustomContextMenu);
+    column->addWidget(sheetTabs_);
+    viewportLayout_->addWidget(drawingPage_);
+
+    connect(sheetTabs_, &QTabBar::currentChanged, this, [this](int index) {
+        if (auto* panel = ParameterDialog::Current()) {
+            panel->reject(); // It works on the sheet that was shown before.
+        }
+        drawingCanvas_->ShowSheet(index);
+        RefreshDrawingBrowser();
+    });
+    connect(sheetTabs_, &QTabBar::tabBarDoubleClicked, this,
+            [this](int) { ParameterDialog::RunCommand(this, [this]() { commands_->sheets.OnEditSheet(); }); });
+    connect(sheetTabs_, &QWidget::customContextMenuRequested, this, [this](const QPoint& at) {
+        if (const int index = sheetTabs_->tabAt(at); index >= 0) {
+            sheetTabs_->setCurrentIndex(index);
+            QMenu menu;
+            menu.addAction(tr("Edit Sheet..."), this, [this]() { ParameterDialog::RunCommand(this, [this]() { commands_->sheets.OnEditSheet(); }); });
+            menu.addAction(tr("Delete Sheet"), this, [this]() { ParameterDialog::RunCommand(this, [this]() { commands_->sheets.OnDeleteSheet(); }); })
+                ->setEnabled(drawing_.Get().sheets.size() > 1);
+            menu.exec(sheetTabs_->mapToGlobal(at));
+        }
+    });
+    connect(drawingCanvas_, &DrawingCanvas::Changed, this, [this]() {
+        ClearError();
+        UpdateSheetTabs();
+        UpdateDocumentTitle();
+    });
+    connect(drawingCanvas_, &DrawingCanvas::ToolChanged, this, &DesktopWorkspace::MarkInDrawingBrowser);
+    connect(drawingCanvas_, &DrawingCanvas::ToolChanged, this, &DesktopWorkspace::UpdateDrawingButtons);
+    connect(drawingCanvas_, &DrawingCanvas::Message, this, &DesktopWorkspace::StatusMessage);
+    connect(drawingCanvas_, &DrawingCanvas::EditRequested, &commands_->items, &DrawingItemCommands::OnEditDrawingItem);
+    connect(drawingCanvas_, &DrawingCanvas::NotePlaced, this, [this](const drawing::Note& note) {
+        ParameterDialog::RunCommand(this, [this, note, isAgain = std::make_shared<bool>(false)]() {
+            if (std::exchange(*isAgain, true)) { // The next text gets a place of its own.
+                drawingCanvas_->SetTool(note.view != 0 ? DrawingCanvas::Tool::Leader : DrawingCanvas::Tool::Text);
+            } else {
+                commands_->items.EditDrawingNote(note);
+            }
+        });
+    });
+    connect(drawingCanvas_, &DrawingCanvas::SymbolPlaced, this, [this](const drawing::Symbol& symbol) {
+        ParameterDialog::RunCommand(this, [this, symbol]() { commands_->items.EditDrawingSymbol(symbol); });
+    });
+    connect(drawingCanvas_, &DrawingCanvas::SymbolFramed, this, [this](const kernel::Vec2& corner, const kernel::Vec2& other) {
+        ParameterDialog::RunCommand(this, [this, corner, other]() {
+            commands_->symbols.MakeOwnSymbol(
+                drawing::ShapeFrom(drawingCanvas_->CurrentSheet(), corner, other, drawing_.Get().styles));
+        });
+    });
+    connect(drawingCanvas_, &DrawingCanvas::BreakOutDrawn, this, [this](int view, const drawing::BreakOut& breakOut) {
+        ParameterDialog::RunCommand(this, [this, view, breakOut]() {
+            if (const auto* opened = drawing::FindView(drawingCanvas_->CurrentSheet(), view)) {
+                commands_->views.EditBreakOut(view, opened->breakOuts.size(), breakOut);
+            }
+        });
+    });
+    connect(drawingCanvas_, &DrawingCanvas::MenuRequested, &commands_->views, &DrawingViewCommands::ShowDrawingMenu);
+    connect(drawingCanvas_, &DrawingCanvas::ToolMenuRequested, &commands_->views, &DrawingViewCommands::ShowDrawingToolMenu);
+    connect(drawingCanvas_, &DrawingCanvas::OverlayWanted, this, [this](int view) {
+        ParameterDialog::RunCommand(this, [this, view]() { commands_->views.OnOverlayView(view); });
+    });
+    connect(drawingCanvas_, &DrawingCanvas::Changed, this, &DesktopWorkspace::SheetStateChanged);
+    connect(drawingCanvas_, &DrawingCanvas::ToolChanged, this, &DesktopWorkspace::SheetStateChanged);
+    connect(drawingCanvas_, &DrawingCanvas::Redrawn, this, &DesktopWorkspace::SheetRedrawn);
+    if (byTouch_) {
+        PlaceDrawingCanvas();
+    }
+}
+
 void DesktopWorkspace::ShowDrawing(bool show) {
     if (show == drawingShown_) {
         return;
@@ -89,83 +172,7 @@ void DesktopWorkspace::ShowDrawing(bool show) {
         panel->reject();
     }
     if (show && !drawingPage_) {
-        drawingPage_ = new QWidget(viewportHost_);
-        auto* column = new QVBoxLayout(drawingPage_);
-        column->setContentsMargins(0, 0, 0, 0);
-        column->setSpacing(0);
-        drawingCanvas_ = new DrawingCanvas(drawing_, drawingPage_);
-        column->addWidget(drawingCanvas_, 1);
-        sheetTabs_ = new QTabBar(drawingPage_);
-        sheetTabs_->setObjectName(QStringLiteral("sheetTabs"));
-        sheetTabs_->setShape(QTabBar::RoundedSouth);
-        sheetTabs_->setExpanding(false);
-        sheetTabs_->setDrawBase(false);
-        sheetTabs_->setFocusPolicy(Qt::NoFocus);
-        sheetTabs_->setContextMenuPolicy(Qt::CustomContextMenu);
-        column->addWidget(sheetTabs_);
-        viewportLayout_->addWidget(drawingPage_);
-
-        connect(sheetTabs_, &QTabBar::currentChanged, this, [this](int index) {
-            if (auto* panel = ParameterDialog::Current()) {
-                panel->reject(); // It works on the sheet that was shown before.
-            }
-            drawingCanvas_->ShowSheet(index);
-            RefreshDrawingBrowser();
-        });
-        connect(sheetTabs_, &QTabBar::tabBarDoubleClicked, this,
-                [this](int) { ParameterDialog::RunCommand(this, [this]() { commands_->sheets.OnEditSheet(); }); });
-        connect(sheetTabs_, &QWidget::customContextMenuRequested, this, [this](const QPoint& at) {
-            if (const int index = sheetTabs_->tabAt(at); index >= 0) {
-                sheetTabs_->setCurrentIndex(index);
-                QMenu menu;
-                menu.addAction(tr("Edit Sheet..."), this, [this]() { ParameterDialog::RunCommand(this, [this]() { commands_->sheets.OnEditSheet(); }); });
-                menu.addAction(tr("Delete Sheet"), this, [this]() { ParameterDialog::RunCommand(this, [this]() { commands_->sheets.OnDeleteSheet(); }); })
-                    ->setEnabled(drawing_.Get().sheets.size() > 1);
-                menu.exec(sheetTabs_->mapToGlobal(at));
-            }
-        });
-        connect(drawingCanvas_, &DrawingCanvas::Changed, this, [this]() {
-            ClearError();
-            UpdateSheetTabs();
-            UpdateDocumentTitle();
-        });
-        connect(drawingCanvas_, &DrawingCanvas::ToolChanged, this, &DesktopWorkspace::MarkInDrawingBrowser);
-        connect(drawingCanvas_, &DrawingCanvas::ToolChanged, this, &DesktopWorkspace::UpdateDrawingButtons);
-        connect(drawingCanvas_, &DrawingCanvas::Message, this, &DesktopWorkspace::StatusMessage);
-        connect(drawingCanvas_, &DrawingCanvas::EditRequested, &commands_->items, &DrawingItemCommands::OnEditDrawingItem);
-        connect(drawingCanvas_, &DrawingCanvas::NotePlaced, this, [this](const drawing::Note& note) {
-            ParameterDialog::RunCommand(this, [this, note, isAgain = std::make_shared<bool>(false)]() {
-                if (std::exchange(*isAgain, true)) { // The next text gets a place of its own.
-                    drawingCanvas_->SetTool(note.view != 0 ? DrawingCanvas::Tool::Leader : DrawingCanvas::Tool::Text);
-                } else {
-                    commands_->items.EditDrawingNote(note);
-                }
-            });
-        });
-        connect(drawingCanvas_, &DrawingCanvas::SymbolPlaced, this, [this](const drawing::Symbol& symbol) {
-            ParameterDialog::RunCommand(this, [this, symbol]() { commands_->items.EditDrawingSymbol(symbol); });
-        });
-        connect(drawingCanvas_, &DrawingCanvas::SymbolFramed, this, [this](const kernel::Vec2& corner, const kernel::Vec2& other) {
-            ParameterDialog::RunCommand(this, [this, corner, other]() { commands_->symbols.MakeOwnSymbol(drawing::ShapeFrom(drawingCanvas_->CurrentSheet(), corner, other, drawing_.Get().styles)); });
-        });
-        connect(drawingCanvas_, &DrawingCanvas::BreakOutDrawn, this, [this](int view, const drawing::BreakOut& breakOut) {
-            ParameterDialog::RunCommand(this, [this, view, breakOut]() {
-                if (const auto* opened = drawing::FindView(drawingCanvas_->CurrentSheet(), view)) {
-                    commands_->views.EditBreakOut(view, opened->breakOuts.size(), breakOut);
-                }
-            });
-        });
-        connect(drawingCanvas_, &DrawingCanvas::MenuRequested, &commands_->views, &DrawingViewCommands::ShowDrawingMenu);
-        connect(drawingCanvas_, &DrawingCanvas::ToolMenuRequested, &commands_->views, &DrawingViewCommands::ShowDrawingToolMenu);
-        connect(drawingCanvas_, &DrawingCanvas::OverlayWanted, this, [this](int view) {
-            ParameterDialog::RunCommand(this, [this, view]() { commands_->views.OnOverlayView(view); });
-        });
-        connect(drawingCanvas_, &DrawingCanvas::Changed, this, &DesktopWorkspace::SheetStateChanged);
-        connect(drawingCanvas_, &DrawingCanvas::ToolChanged, this, &DesktopWorkspace::SheetStateChanged);
-        connect(drawingCanvas_, &DrawingCanvas::Redrawn, this, &DesktopWorkspace::SheetRedrawn);
-        if (byTouch_) {
-            PlaceDrawingCanvas();
-        }
+        MakeDrawingPage();
     }
     drawingShown_ = show;
     ShowDrawingTabs();

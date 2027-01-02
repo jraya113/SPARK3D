@@ -182,37 +182,12 @@ Result<std::string> AdvancedGeometryBuilder::AddAngledWall(
     return Result<std::string>::Success(globalId);
 }
 
-Result<CurtainWallResult> AdvancedGeometryBuilder::AddCurtainWallGrid(
-    IfcDocument& doc,
-    const std::string& groupPrefix,
-    const std::string& levelGlobalId,
-    const Vec3& startXY,
-    const Vec3& endXY,
-    double heightM,
-    int baysX,
-    int baysZ,
-    double mullionWidthM,
-    double mullionDepthM) {
-    const auto lvl = doc.FindLevel(levelGlobalId);
-    if (!lvl) {
-        return Result<CurtainWallResult>::Failure("Level not found: " + levelGlobalId);
-    }
-    const int nx = std::max(1, baysX);
-    const int nz = std::max(1, baysZ);
-    const double dx = endXY.x - startXY.x;
-    const double dy = endXY.y - startXY.y;
-    const double span = std::hypot(dx, dy);
-    if (span < 0.2 || heightM < 0.5) {
-        return Result<CurtainWallResult>::Failure("Curtain wall span and height must be positive.");
-    }
+namespace {
 
-    CurtainWallResult res;
-    res.groupId = groupPrefix;
-    const bool alongX = std::abs(dx) >= std::abs(dy);
-    const double z0 = lvl->elevationMeters;
-    const double mw = std::max(0.03, mullionWidthM);
-    const double md = std::max(0.05, mullionDepthM);
-
+/// The bars of a curtain wall
+void AddMullions(int nx, const Vec3& startXY, double dx, double dy, const std::string& groupPrefix,
+                 const std::string& levelGlobalId, bool alongX, double mw, double md, double z0, double heightM, IfcDocument& doc,
+                 CurtainWallResult& res, int nz, const Vec3& endXY) {
     // Vertical mullions
     for (int i = 0; i <= nx; ++i) {
         const double t = static_cast<double>(i) / static_cast<double>(nx);
@@ -252,7 +227,12 @@ Result<CurtainWallResult> AdvancedGeometryBuilder::AddCurtainWallGrid(
         res.createdElementIds.push_back(tr.globalId);
         ++res.transomCount;
     }
+}
 
+/// The glass between the bars
+void AddPanels(int nx, int nz, double z0, double heightM, double mw, const std::string& groupPrefix,
+               const std::string& levelGlobalId, const Vec3& startXY, double dx, double dy, bool alongX, IfcDocument& doc,
+               CurtainWallResult& res) {
     // Glazing panels
     for (int i = 0; i < nx; ++i) {
         const double t0 = static_cast<double>(i) / static_cast<double>(nx);
@@ -281,6 +261,44 @@ Result<CurtainWallResult> AdvancedGeometryBuilder::AddCurtainWallGrid(
             ++res.glazingPanelCount;
         }
     }
+}
+
+} // namespace
+
+Result<CurtainWallResult> AdvancedGeometryBuilder::AddCurtainWallGrid(
+    IfcDocument& doc,
+    const std::string& groupPrefix,
+    const std::string& levelGlobalId,
+    const Vec3& startXY,
+    const Vec3& endXY,
+    double heightM,
+    int baysX,
+    int baysZ,
+    double mullionWidthM,
+    double mullionDepthM) {
+    const auto lvl = doc.FindLevel(levelGlobalId);
+    if (!lvl) {
+        return Result<CurtainWallResult>::Failure("Level not found: " + levelGlobalId);
+    }
+    const int nx = std::max(1, baysX);
+    const int nz = std::max(1, baysZ);
+    const double dx = endXY.x - startXY.x;
+    const double dy = endXY.y - startXY.y;
+    const double span = std::hypot(dx, dy);
+    if (span < 0.2 || heightM < 0.5) {
+        return Result<CurtainWallResult>::Failure("Curtain wall span and height must be positive.");
+    }
+
+    CurtainWallResult res;
+    res.groupId = groupPrefix;
+    const bool alongX = std::abs(dx) >= std::abs(dy);
+    const double z0 = lvl->elevationMeters;
+    const double mw = std::max(0.03, mullionWidthM);
+    const double md = std::max(0.05, mullionDepthM);
+
+    AddMullions(nx, startXY, dx, dy, groupPrefix, levelGlobalId, alongX, mw, md, z0, heightM, doc, res, nz, endXY);
+
+    AddPanels(nx, nz, z0, heightM, mw, groupPrefix, levelGlobalId, startXY, dx, dy, alongX, doc, res);
 
     return Result<CurtainWallResult>::Success(std::move(res));
 }

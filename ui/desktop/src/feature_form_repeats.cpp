@@ -10,6 +10,7 @@
 #include <cmath>
 #include <cstddef>
 #include <functional>
+#include <iterator>
 #include <memory>
 #include <string>
 #include <utility>
@@ -245,6 +246,154 @@ void FeatureForm::SkipInputs(const ValueBox* count) {
         }
         return copies;
     });
+}
+
+void FeatureForm::RowsInputs() {
+RepeatInputs();
+    DirectionInputs(0, 3);
+    DirectionInputs(1, IsNew() ? 2 : 1);
+    SkipInputs([this]() {
+        const auto count = [this](const char* name) {
+            const auto* box = panel_.findChild<ValueBox*>(QString::fromLatin1(name));
+            return static_cast<int>(std::lround(box->value()));
+        };
+        const int columns = count("countX");
+        const int rows = count("countY");
+        std::vector<std::pair<int, QString>> copies;
+        for (int row = 0; row < rows; ++row) {
+            for (int column = row == 0 ? 1 : 0; column < columns; ++column) {
+                copies.push_back({document::PatternCopy(column, row),
+                                  rows == 1 ? Tr("Copy %1").arg(column)
+                                            : Tr("Place %1 in row %2").arg(column + 1).arg(row + 1)});
+            }
+        }
+        return copies;
+    });
+}
+
+void FeatureForm::CircleInputs() {
+    RepeatInputs();
+    AxisInputs("axis", Tr("Around:"), true);
+    const auto* count = Count(param::kCount, "count", Tr("Count:"), 6);
+    Angle(param::kAngleDeg, "angle", Tr("Angle:"), 360.0);
+    AsIcons(Choice(param::kTotal, "total", Tr("Angle is:"), {Tr("From one copy to the next"), Tr("Over all copies")}, 1),
+            {"spacing-each", "spacing-total"});
+    Check(param::kBothSides, "bothSides", Tr("To both sides of the original"));
+    SkipInputs(count);
+}
+
+void FeatureForm::PointsInputs() {
+    RepeatInputs();
+    auto* sketch = Profile(Shape::Points);
+    sketch->setToolTip(Tr("The first point stands for the original, and each other one gets a copy"));
+    SkipInputs([this, sketch]() {
+        const auto chosen = workspace_.session_.GetFeature(sketch->currentData().toString().toStdString());
+        const std::size_t points = chosen && chosen->sketch ? document::LoosePointsOf(*chosen->sketch).size() : 0;
+        std::vector<std::pair<int, QString>> copies;
+        for (int i = 1; i < static_cast<int>(points); ++i) {
+            copies.push_back({document::PatternCopy(i), Tr("Copy %1").arg(i)});
+        }
+        return copies;
+    });
+}
+
+void FeatureForm::ListPatternsInParts(QComboBox* pattern) {
+    const auto features = workspace_.session_.ListFeatures();
+    for (const auto& f : features) {
+        if (f.type != document::FeatureType::Component || !f.component || !document::IsActive(f)) {
+            continue;
+        }
+        for (const auto& each : f.component->patterns) {
+            pattern->addItem(Tr("%1 of %2").arg(QString::fromStdString(each.name), QString::fromStdString(f.name)),
+                             QStringList{QString::fromStdString(f.outputBodyId), QString::fromStdString(each.id), QString::number(each.places.size())});
+            if (f.outputBodyId == start_.toolBodyId && each.id == start_.sourceId) {
+                pattern->setCurrentIndex(pattern->count() - 1);
+            }
+        }
+    }
+}
+
+void FeatureForm::PickFollowedPart(QComboBox* pattern) {
+    // A click on the other part takes its pattern. The list is there for parts with more than one.
+    auto* holder = Pick("patternPart", Tr("Pattern in:"), Tr("Click the part whose pattern it follows"), {Kind::Body});
+    const auto partNow = [pattern]() { return pattern->currentData().toStringList().value(0).toStdString(); };
+    Fill(holder, Kind::Body, {}, {partNow()}); // So the parts stay the ones to click, until someone clicks this field.
+    OnChange([this, pattern, holder, partNow]() {
+        if (holder->items.empty() || holder->BodyId() == partNow()) {
+            return;
+        }
+        for (int i = 0; i < pattern->count(); ++i) {
+            if (pattern->itemData(i).toStringList().value(0).toStdString() == holder->BodyId()) {
+                pattern->setCurrentIndex(i);
+                return;
+            }
+        }
+        workspace_.Refuse(Tr("%1 has no pattern inside.").arg(workspace_.NameOfPart(holder->BodyId())));
+        holder->items.clear();
+        Fill(holder, Kind::Body, {}, {partNow()});
+    });
+    QObject::connect(pattern, &QComboBox::activated, &panel_, [this, holder, partNow]() {
+        holder->items.clear();
+        Fill(holder, Kind::Body, {}, {partNow()});
+    });
+}
+
+bool FeatureForm::FollowInputs() {
+    PickField wanted;
+    wanted.request = Tr("Select the part to repeat");
+    wanted.kinds = {Kind::Body};
+    if (IsNew()) {
+        wanted.request = Tr("Select the parts to repeat");
+        wanted.many = wanted.manyBodies = true;
+        std::ranges::copy_if(offeredItems_, std::back_inserter(wanted.items), [](const auto& item) { return item.kind == Kind::Body; });
+        if (wanted.items.empty() && offered_.kind != Kind::None && !offered_.bodyId.empty()) {
+            wanted.items = {{Kind::Body, offered_.bodyId, {}, -1, offered_.bodyId}}; // The part of the selected face or edge
+        }
+        offered_ = {};
+    }
+    auto* parts = panel_.AddPickField(QStringLiteral("targetBody"), Tr("Parts:"), std::move(wanted));
+    if (!IsNew()) {
+        Fill(parts, Kind::Body, {}, {start_.targetBodyId});
+    }
+    auto* pattern = panel_.AddChoice(QStringLiteral("pattern"), Tr("Follows:"), {});
+    ListPatternsInParts(pattern);
+    if (pattern->count() == 0) {
+        workspace_.Refuse(Tr("No placed part has a pattern inside. Open a part and add one, such as a circular pattern or a mirror of a hole."));
+        return false;
+    }
+    PickFollowedPart(pattern);
+    OnRead([this, parts, pattern](FeatureNode& f) {
+        const auto chosen = pattern->currentData().toStringList();
+        f.toolBodyId = chosen.value(0).toStdString();
+        f.sourceId = chosen.value(1).toStdString();
+        auto repeated = parts->Ids(Kind::Body);
+        if (repeated.size() > 1) {
+            std::erase(repeated, f.toolBodyId); // Selected along with the others
+        }
+        f.targetBodyId = repeated.empty() ? std::string() : repeated.front();
+        alsoFor_.assign(repeated.begin() + (repeated.empty() ? 0 : 1), repeated.end());
+    });
+    auto* at = Count(param::kCopyNumber, "copyNumber", Tr("The part is at place:"), 1);
+    at->setToolTip(Tr("Place 1 is the first one of the pattern. Change it when the part sits at another one"));
+    SkipInputs([this, pattern]() {
+        std::vector<std::pair<int, QString>> copies;
+        for (int i = 1; i <= pattern->currentData().toStringList().value(2).toInt(); ++i) {
+            copies.push_back({document::PatternCopy(i), Tr("Copy %1").arg(i)});
+        }
+        return copies;
+    });
+    return true;
+}
+
+void FeatureForm::PathInputs() {
+    RepeatInputs();
+    auto* path = SketchChoice("sketch", Tr("Sketch:"), Shape::Open, start_.referenceFeatureId, true);
+    path->setToolTip(Tr("The start of the path stands for the original"));
+    OnRead([path](FeatureNode& f) { f.referenceFeatureId = path->currentData().toString().toStdString(); });
+    const auto* count = Count(param::kCount, "count", Tr("Count:"), 6);
+    Length(param::kSpacing, "spacing", Tr("Spacing (0 spreads them):"), 0.0, 0.0);
+    Check(param::kParallel, "parallel", Tr("Keep the direction of the original"));
+    SkipInputs(count);
 }
 
 } // namespace spark3d::ui::desktop

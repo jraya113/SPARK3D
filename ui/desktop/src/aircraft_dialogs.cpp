@@ -64,7 +64,7 @@ QString Describe(const ReadyDesign& d) {
         html += Paragraph(DesignsDialog::tr("Source: %1").arg(Link(QUrl(Text(d.source)), Text(d.source))));
     }
     if (!d.changes.empty()) {
-        html += Paragraph(DesignsDialog::tr("Changes by SPARK3D: %1").arg(Text(d.changes).toHtmlEscaped()));
+        html += Paragraph(DesignsDialog::tr("Changes by Spark Designer: %1").arg(Text(d.changes).toHtmlEscaped()));
     }
     return html;
 }

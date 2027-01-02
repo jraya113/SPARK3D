@@ -62,7 +62,7 @@ if(NOT SPARK3D_MOBILE)
     endif()
     set(_extension "${CMAKE_CURRENT_BINARY_DIR}/extension")
     configure_file(program/manifest.json.in "${_extension}/manifest.json" @ONLY)
-    set(SPARK3D_CLAUDE_EXTENSION "${SPARK3D_BINARY_DIR}/ui/shell/SPARK3D.mcpb")
+    set(SPARK3D_CLAUDE_EXTENSION "${SPARK3D_BINARY_DIR}/ui/shell/Spark-Designer.mcpb")
     set_property(GLOBAL PROPERTY SPARK3D_CLAUDE_EXTENSION "${SPARK3D_CLAUDE_EXTENSION}")
     add_custom_command(OUTPUT "${SPARK3D_CLAUDE_EXTENSION}"
         COMMAND ${CMAKE_COMMAND} -E make_directory "${_extension}/server" "${SPARK3D_BINARY_DIR}/ui/shell"

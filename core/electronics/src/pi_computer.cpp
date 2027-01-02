@@ -78,7 +78,7 @@ std::string CheckPiProgram(std::string_view text) {
     constexpr std::size_t kMostBytes = std::size_t{1} << 20;
     const bool isText = !text.starts_with(':') && std::ranges::none_of(text, [](char c) { return c >= 0 && c < ' ' && c != '\n' && c != '\r' && c != '\t' && c != '\f'; });
     if (!isText || text.find_first_not_of(" \r\n\t") == std::string_view::npos) {
-        return "This is not a Python program. A Raspberry Pi in SPARK3D runs .py files";
+        return "This is not a Python program. A Raspberry Pi in Spark Designer runs .py files";
     }
     return text.size() > kMostBytes ? "The program is too long" : std::string();
 }

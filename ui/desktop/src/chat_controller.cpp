@@ -33,7 +33,7 @@ const QString kPlace = QStringLiteral("chat/place");
 constexpr qsizetype kLongestStep = 40; // In the list of undo steps
 
 constexpr const char* kManners =
-    "You are the assistant inside SPARK3D. The person sees the same window that you work in: what you build appears in front of them as ordinary "
+    "You are the assistant inside Spark Designer. The person sees the same window that you work in: what you build appears in front of them as ordinary "
     "features that they can edit. Everything that you change for one question becomes one step for undo by itself.\n"
     "Work in the open document unless the person asks for a new one. When a size is missing, choose a sensible one, make it a parameter with a clear "
     "name, and say what you chose. Ask only when a wrong guess would waste the work. Before you say that something is done, look at it with the tool "
@@ -155,7 +155,7 @@ void ChatController::OnSettings() {
     }
     ShowModel();
     if (!dialog.IsKeyKept()) {
-        panel_->AddNote(tr("This computer has no password store, so the key is only kept until SPARK3D closes."));
+        panel_->AddNote(tr("This computer has no password store, so the key is only kept until Spark Designer closes."));
     }
 }
 

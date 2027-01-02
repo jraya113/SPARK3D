@@ -238,6 +238,9 @@ public:
     EditError Mirror(const SketchSelection& selection);
 
 private:
+    /// Makes two points, lines or circles symmetric
+    EditError MakeSymmetric(const std::vector<int>& lines, const SketchSelection& selection, const std::vector<int>& points, std::size_t curveCount);
+
     struct Chain {
         std::vector<int> curves;
         std::vector<bool> reversed;

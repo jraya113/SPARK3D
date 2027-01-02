@@ -375,118 +375,150 @@ struct Node {
     std::vector<std::size_t> lines;
 };
 
-SlideMold WithRunner(SlideMold mold, const Shape& part, const Vec3& pullGiven, const RunnerSpec& spec) {
-    if (!(spec.diameter > 0.0) || !(spec.gateDiameter > 0.0) || !(spec.gateLength > 0.0) || !(spec.nozzle > 0.0)) {
+/// Cuts the runner of a mold into its halves
+class RunnerMaking {
+public:
+    RunnerMaking(SlideMold mold, const Shape& part, const Vec3& pullGiven, const RunnerSpec& spec)
+        : mold_(std::move(mold)), part_(part), pullGiven_(pullGiven), spec_(spec) {}
+
+    SlideMold Run();
+
+private:
+    void ReadNodes();
+    void MakeChannels();
+    SlideMold CutChannels();
+
+    SlideMold mold_;
+    const Shape& part_;
+    const Vec3& pullGiven_;
+    const RunnerSpec& spec_;
+    Vec3 pull_;
+    std::vector<Node> nodes_;
+    std::vector<std::array<std::size_t, 2>> ends_;
+    std::vector<bool> atPart_;
+    std::optional<std::size_t> sprue_;
+    double top_ = 0.0;
+    std::vector<Shape> channels_;
+    std::vector<Shape> tips_;
+    double radius_ = 0.0;
+};
+
+SlideMold RunnerMaking::Run() {
+    if (!(spec_.diameter > 0.0) || !(spec_.gateDiameter > 0.0) || !(spec_.gateLength > 0.0) || !(spec_.nozzle > 0.0)) {
         Fail("The sizes of the runner must be larger than zero");
     }
-    if (spec.gateDiameter > spec.diameter) {
+    if (spec_.gateDiameter > spec_.diameter) {
         Fail("The gate cannot be wider than the runner");
     }
-    if (spec.lines.empty()) {
+    if (spec_.lines.empty()) {
         Fail("Select a sketch with the lines of the runner");
     }
-    const Vec3 pull = Unit(pullGiven);
-    std::vector<Node> nodes;
-    std::vector<std::array<std::size_t, 2>> ends;
-    for (std::size_t i = 0; i < spec.lines.size(); ++i) {
-        const auto& [from, to] = spec.lines[i];
+    pull_ = Unit(pullGiven_);
+    ReadNodes();
+
+    MakeChannels();
+    return CutChannels();
+}
+
+void RunnerMaking::ReadNodes() {
+    for (std::size_t i = 0; i < spec_.lines.size(); ++i) {
+        const auto& [from, to] = spec_.lines[i];
         if (Norm(Add(to, from, -1.0)) < kSame) {
             Fail("A line of the runner has no length");
         }
         std::array<std::size_t, 2> pair{};
         for (std::size_t k = 0; k < 2; ++k) {
             const Vec3& at = k == 0 ? from : to;
-            auto node = std::find_if(nodes.begin(), nodes.end(),
+            auto node = std::find_if(nodes_.begin(), nodes_.end(),
                                      [&](const Node& n) { return Norm(Add(n.at, at, -1.0)) < kSame; });
-            if (node == nodes.end()) {
-                node = nodes.insert(nodes.end(), Node{at, {}});
+            if (node == nodes_.end()) {
+                node = nodes_.insert(nodes_.end(), Node{at, {}});
             }
             node->lines.push_back(i);
-            pair[k] = static_cast<std::size_t>(node - nodes.begin());
+            pair[k] = static_cast<std::size_t>(node - nodes_.begin());
         }
-        ends.push_back(pair);
+        ends_.push_back(pair);
     }
 
-    std::vector<bool> atPart(nodes.size(), false);
-    std::optional<std::size_t> sprue;
+    atPart_ = std::vector<bool>(nodes_.size(), false);
     int gates = 0;
-    for (std::size_t n = 0; n < nodes.size(); ++n) {
-        if (nodes[n].lines.size() != 1) {
+    for (std::size_t n = 0; n < nodes_.size(); ++n) {
+        if (nodes_[n].lines.size() != 1) {
             continue;
         }
-        atPart[n] = DistanceTo(part, nodes[n].at) < 0.01;
-        if (atPart[n]) {
+        atPart_[n] = DistanceTo(part_, nodes_[n].at) < 0.01;
+        if (atPart_[n]) {
             ++gates;
-        } else if (sprue) {
+        } else if (sprue_) {
             Fail("Only one end of the runner may be away from the part. The sprue goes there");
         } else {
-            sprue = n;
+            sprue_ = n;
         }
     }
     if (gates == 0) {
         Fail("The runner has to end on the part");
     }
-    if (!sprue) {
+    if (!sprue_) {
         Fail("One end of the runner has to be away from the part, for the sprue");
     }
 
-    const auto bounds = Need(KernelAdapter::ComputeBoundingBox(mold.halves.cavity), kNoRunner);
-    double top = -std::numeric_limits<double>::max();
+    const auto bounds = Need(KernelAdapter::ComputeBoundingBox(mold_.halves.cavity), kNoRunner);
+    top_ = -std::numeric_limits<double>::max();
     for (const double x : {bounds.min.x, bounds.max.x}) {
         for (const double y : {bounds.min.y, bounds.max.y}) {
             for (const double z : {bounds.min.z, bounds.max.z}) {
-                top = std::max(top, Dot({x, y, z}, pull));
+                top_ = std::max(top_, Dot({x, y, z}, pull_));
             }
         }
     }
+}
 
-    std::vector<Shape> channels;
-    std::vector<Shape> tips;
-    const double radius = 0.5 * spec.diameter;
-    for (std::size_t n = 0; n < nodes.size(); ++n) {
-        if (!atPart[n]) {
-            channels.push_back(Need(KernelAdapter::MakeSphere(radius, nodes[n].at), kNoRunner));
+void RunnerMaking::MakeChannels() {
+    radius_ = 0.5 * spec_.diameter;
+    for (std::size_t n = 0; n < nodes_.size(); ++n) {
+        if (!atPart_[n]) {
+            channels_.push_back(Need(KernelAdapter::MakeSphere(radius_, nodes_[n].at), kNoRunner));
         }
     }
-    for (const auto& pair : ends) {
-        const bool first = atPart[pair[0]];
-        const bool second = atPart[pair[1]];
+    for (const auto& pair : ends_) {
+        const bool first = atPart_[pair[0]];
+        const bool second = atPart_[pair[1]];
         if (first && second) {
             Fail("One end of the runner has to be away from the part, for the sprue");
         }
-        const Vec3 from = nodes[first ? pair[1] : pair[0]].at;
-        const Vec3 to = nodes[first ? pair[0] : pair[1]].at;
+        const Vec3 from = nodes_[first ? pair[1] : pair[0]].at;
+        const Vec3 to = nodes_[first ? pair[0] : pair[1]].at;
         const Vec3 along = Unit(Add(to, from, -1.0));
         double length = Norm(Add(to, from, -1.0));
         const bool gate = first || second;
         if (gate) { // Up to where the line first meets the part
             IntCurvesFace_ShapeIntersector hit;
-            hit.Load(OcctShape(part), 1.0e-6);
+            hit.Load(OcctShape(part_), 1.0e-6);
             hit.Perform(gp_Lin(PointOf(from), DirOf(along)), 0.0, length + 0.01);
             for (int i = 1; hit.IsDone() && i <= hit.NbPnt(); ++i) {
                 length = std::min(length, hit.WParameter(i));
             }
-            if (length < spec.gateLength + 0.5 * spec.diameter) {
+            if (length < spec_.gateLength + 0.5 * spec_.diameter) {
                 Fail("The runner is too short for its gate");
             }
         }
         for (int step = 1; step < 8; ++step) {
             const Vec3 at = Add(from, along, length * step / 8.0);
-            if (DistanceTo(mold.halves.cavity, at) > 0.01 || DistanceTo(mold.halves.core, at) > 0.01) {
+            if (DistanceTo(mold_.halves.cavity, at) > 0.01 || DistanceTo(mold_.halves.core, at) > 0.01) {
                 Fail("The runner has to lie where the two halves of the mold meet, inside the block. Draw its "
                      "sketch at the height of the parting line");
             }
         }
-        const double wide = gate ? length - spec.gateLength : length;
-        channels.push_back(Need(KernelAdapter::MakeCylinder(radius, wide, {from, along}), kNoRunner));
+        const double wide = gate ? length - spec_.gateLength : length;
+        channels_.push_back(Need(KernelAdapter::MakeCylinder(radius_, wide, {from, along}), kNoRunner));
         if (gate) {
             // Goes a little into the part, which may be round, and keeps only what is in front of it.
-            const Vec3 start = Add(from, along, wide - 0.25 * radius);
-            const auto tip = Need(KernelAdapter::MakeCylinder(0.5 * spec.gateDiameter,
-                                                              spec.gateLength + 0.25 * radius + spec.gateDiameter,
+            const Vec3 start = Add(from, along, wide - 0.25 * radius_);
+            const auto tip = Need(KernelAdapter::MakeCylinder(0.5 * spec_.gateDiameter,
+                                                              spec_.gateLength + 0.25 * radius_ + spec_.gateDiameter,
                                                               {start, along}),
                                   kNoRunner);
-            const auto outside = Need(KernelAdapter::Boolean(tip, part, BooleanOp::Cut), kNoRunner);
+            const auto outside = Need(KernelAdapter::Boolean(tip, part_, BooleanOp::Cut), kNoRunner);
             std::optional<Shape> nearest;
             for (TopExp_Explorer it(OcctShape(outside), TopAbs_SOLID); it.More(); it.Next()) {
                 const Shape piece = FromOcctShape(it.Current());
@@ -497,44 +529,51 @@ SlideMold WithRunner(SlideMold mold, const Shape& part, const Vec3& pullGiven, c
             if (!nearest) {
                 Fail(kNoRunner);
             }
-            tips.push_back(*nearest);
+            tips_.push_back(*nearest);
         }
     }
-    const Vec3 foot = nodes[*sprue].at;
-    const double height = top - Dot(foot, pull);
-    const double nozzle = 0.5 * spec.nozzle;
+}
+
+SlideMold RunnerMaking::CutChannels() {
+    const Vec3 foot = nodes_[*sprue_].at;
+    const double height = top_ - Dot(foot, pull_);
+    const double nozzle = 0.5 * spec_.nozzle;
     if (height > kSame) {
         const double taper = std::tan(1.5 * std::numbers::pi / 180.0);
-        channels.push_back(
-            Need(KernelAdapter::MakeCone(nozzle + taper * height, nozzle - taper, height + 1.0, {foot, pull}), kNoRunner));
+        channels_.push_back(
+            Need(KernelAdapter::MakeCone(nozzle + taper * height, nozzle - taper, height + 1.0, {foot, pull_}), kNoRunner));
     }
-    const Shape channel = Need(UniteSolids(channels), kNoRunner);
-    if (Shared(channel, part) > 0.0) {
+    const Shape channel = Need(UniteSolids(channels_), kNoRunner);
+    if (Shared(channel, part_) > 0.0) {
         Fail("The runner or its sprue runs into the part. Keep it farther away, or make it thinner");
     }
-    const double around = 1.2 * std::max(radius, nozzle + std::tan(1.5 * std::numbers::pi / 180.0) * height);
-    const Vec3 across = Unit(std::abs(pull.z) < 0.9 ? Vec3{-pull.y, pull.x, 0.0} : Vec3{pull.z, 0.0, -pull.x});
-    const Vec3 other{pull.y * across.z - pull.z * across.y, pull.z * across.x - pull.x * across.z,
-                     pull.x * across.y - pull.y * across.x};
+    const double around = 1.2 * std::max(radius_, nozzle + std::tan(1.5 * std::numbers::pi / 180.0) * height);
+    const Vec3 across = Unit(std::abs(pull_.z) < 0.9 ? Vec3{-pull_.y, pull_.x, 0.0} : Vec3{pull_.z, 0.0, -pull_.x});
+    const Vec3 other{pull_.y * across.z - pull_.z * across.y, pull_.z * across.x - pull_.x * across.z,
+                     pull_.x * across.y - pull_.y * across.x};
     for (int i = 0; i < 8; ++i) {
         const double angle = 0.25 * std::numbers::pi * i;
         const Vec3 rim = Add(Add(foot, across, around * std::cos(angle)), other, around * std::sin(angle));
-        if (DistanceTo(mold.halves.cavity, rim) > 0.01) {
+        if (DistanceTo(mold_.halves.cavity, rim) > 0.01) {
             Fail("The sprue comes out at the side of the block. Keep that end of the runner farther inside, or make "
                  "the block larger");
         }
     }
-    std::vector<Shape> all = tips;
+    std::vector<Shape> all = tips_;
     all.push_back(channel);
     const Shape tool = Need(UniteSolids(all), kNoRunner);
-    for (const auto& slide : mold.slides) {
+    for (const auto& slide : mold_.slides) {
         if (Shared(slide.shape, tool) > 0.0) {
             Fail("The runner crosses a slide");
         }
     }
-    mold.halves.cavity = CutOne(mold.halves.cavity, tool, kNoRunner);
-    mold.halves.core = CutOne(mold.halves.core, tool, kNoRunner);
-    return mold;
+    mold_.halves.cavity = CutOne(mold_.halves.cavity, tool, kNoRunner);
+    mold_.halves.core = CutOne(mold_.halves.core, tool, kNoRunner);
+    return mold_;
+}
+
+SlideMold WithRunner(SlideMold mold, const Shape& part, const Vec3& pullGiven, const RunnerSpec& spec) {
+    return RunnerMaking(std::move(mold), part, pullGiven, spec).Run();
 }
 
 template <typename Make>

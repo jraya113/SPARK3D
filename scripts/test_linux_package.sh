@@ -1,8 +1,8 @@
 #!/usr/bin/env bash
 # Installs a package in a clean Linux, starts the app and removes it again:
-#   docker run --rm -v "$PWD:/work:ro" ubuntu:24.04 /work/scripts/test_linux_package.sh /work/SPARK3D.deb
-#   docker run --rm -v "$PWD:/work:ro" fedora:44 /work/scripts/test_linux_package.sh /work/SPARK3D.rpm
-#   docker run --rm -v "$PWD:/work:ro" archlinux /work/scripts/test_linux_package.sh /work/SPARK3D.pkg.tar.zst
+#   docker run --rm -v "$PWD:/work:ro" ubuntu:24.04 /work/scripts/test_linux_package.sh /work/Spark-Designer.deb
+#   docker run --rm -v "$PWD:/work:ro" fedora:44 /work/scripts/test_linux_package.sh /work/Spark-Designer.rpm
+#   docker run --rm -v "$PWD:/work:ro" archlinux /work/scripts/test_linux_package.sh /work/Spark-Designer.pkg.tar.zst
 # An .AppImage is only started, on any of these systems. A second package of a newer version is installed
 # over the first one. Run it only in a container: it installs packages for the whole system.
 set -euo pipefail
@@ -126,7 +126,7 @@ if [ -n "$update" ]; then
     add_file "$update"
     echo "[OK] updated"
 fi
-app=spark3d
+app=spark-designer
 [ ! -e /opt/spark-vault ] || app=spark-vault
 command -v find > /dev/null || add findutils
 missing=$(find "/opt/$app" -type f \( -name '*.so*' -o -perm -100 \) -exec ldd {} \; 2>&1 | grep "not found" | sort -u || true)
@@ -156,21 +156,21 @@ else
     for ending in SPARKP spark3dshow; do has_type "show.$ending" x-spark3d-presentation; done
     for type in "" -assembly -presentation -drawing; do
         gio mime "application/x-spark3d$type" > /tmp/program.txt
-        grep -q '^Default application.*spark3d.desktop$' /tmp/program.txt || fail "no program for x-spark3d$type"
+        grep -q '^Default application.*spark-designer.desktop$' /tmp/program.txt || fail "no program for x-spark3d$type"
     done
-    echo "[OK] a double-click on a .SPARK file starts SPARK3D"
+    echo "[OK] a double-click on a .SPARK file starts Spark Designer"
 
-    [ -n "$(find /opt/spark3d -path '*/QtQuick/Controls/Basic/qmldir')" ] || fail "the package has no QML modules"
-    self_test spark3d --self-test /opt/spark3d/designs/openframe-5f/Top.step
+    [ -n "$(find /opt/spark-designer -path '*/QtQuick/Controls/Basic/qmldir')" ] || fail "the package has no QML modules"
+    self_test spark-designer --self-test /opt/spark-designer/designs/openframe-5f/Top.step
     echo "[OK] the installed app starts and opens a file"
 
-    /opt/spark3d/bin/spark3d-bim example /tmp/office.ifc
-    /opt/spark3d/bin/spark3d-bim info /tmp/office.ifc | grep "^Parts: [1-9]" > /dev/null
+    /opt/spark-designer/bin/spark3d-bim example /tmp/office.ifc
+    /opt/spark-designer/bin/spark3d-bim info /tmp/office.ifc | grep "^Parts: [1-9]" > /dev/null
     echo "[OK] the program for buildings starts from the package"
 
-    python3 "$here/check_solver.py" /opt/spark3d
+    python3 "$here/check_solver.py" /opt/spark-designer
     echo "[OK] CalculiX came along and works"
-    kicad_test /opt/spark3d
+    kicad_test /opt/spark-designer
 fi
 
 remove "$app"

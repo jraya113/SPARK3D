@@ -18,14 +18,27 @@ namespace spark3d::ui::desktop {
 
 using document::FeatureNode;
 
+namespace {
+
+document::FastenerPick PickOf(const viewport::SelectionInfo& item) {
+    return {item.bodyId, document::WithoutPoint(item.subId)};
+}
+
+} // namespace
+
 PickField* FeatureForm::BoltHoles(const std::function<bool()>& inHoles) {
     PickField field;
     field.request = Tr("Select the holes, by their edges under the heads or by their walls");
     field.kinds = {Kind::Edge, Kind::Face};
     field.many = field.manyBodies = field.mixed = true;
+    field.sameAs = [this](const auto& items, const auto& item) {
+        std::vector<document::FastenerPick> picks;
+        std::ranges::transform(items, std::back_inserter(picks), PickOf);
+        return document::PickOfSameHole(workspace_.session_, picks, PickOf(item));
+    };
     if (IsNew()) {
         std::ranges::copy_if(offeredItems_, std::back_inserter(field.items), [this](const auto& item) {
-            return document::HoleDiameter(workspace_.session_, {item.bodyId, document::WithoutPoint(item.subId)}).has_value();
+            return document::HoleDiameter(workspace_.session_, PickOf(item)).has_value();
         });
         offered_ = field.items.empty() ? offered_ : viewport::SelectionInfo{};
     }
@@ -50,7 +63,7 @@ void FeatureForm::ReadBoltHoles(const PickField* holes, const PickField* face, s
         f.targetFaceId = face->FirstId();
         std::vector<document::FastenerPick> picks;
         for (const auto& item : holes->items) {
-            picks.push_back({item.bodyId, document::WithoutPoint(item.subId)});
+            picks.push_back(PickOf(item));
         }
         auto made = document::BoltedJointsIn(workspace_.session_, f, picks);
         if (!made) {
@@ -83,7 +96,7 @@ void FeatureForm::FitBoltToHoles(QComboBox* size, const PickField* holes, std::f
         for (const auto& item : holes->items) {
             const auto [at, isNewHole] = known->try_emplace(item.bodyId + "/" + item.subId, 0.0);
             if (isNewHole) {
-                at->second = document::HoleDiameter(workspace_.session_, {item.bodyId, document::WithoutPoint(item.subId)}).value_or(0.0);
+                at->second = document::HoleDiameter(workspace_.session_, PickOf(item)).value_or(0.0);
             }
             narrowest = at->second > 0.0 && (narrowest <= 0.0 || at->second < narrowest) ? at->second : narrowest;
         }

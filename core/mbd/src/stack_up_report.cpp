@@ -67,7 +67,7 @@ kernel::Result<StackUpSet> ParseStackUps(std::string_view text) {
     try {
         const json j = json::parse(text);
         if (package::WholeNumber(j.at("version")) > 1) {
-            return kernel::Result<StackUpSet>::Failure("They were made with a newer version of SPARK3D");
+            return kernel::Result<StackUpSet>::Failure("They were made with a newer version of Spark Designer");
         }
         set.nextId = package::WholeNumber(j.at("nextId"));
         for (const auto& i : j.at("items")) {

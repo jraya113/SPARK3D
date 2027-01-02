@@ -65,7 +65,7 @@ SparkShellWindow::SparkShellWindow(QWidget* parent)
             tablet_->Bridge(), &tablet::TabletBridge::UpdateRender);
 
     const auto showTitle = [this](const QString& title) {
-        setWindowTitle(tr("%1 — SPARK3D").arg(title));
+        setWindowTitle(tr("%1 — Spark Designer").arg(title));
         tablet_->Bridge()->UpdateTitle(title);
     };
     connect(desktop_, &desktop::DesktopWorkspace::DocumentTitleChanged, this, showTitle);

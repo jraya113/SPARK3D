@@ -53,7 +53,7 @@ QString PackageTable() {
                     Tr("The packages that this version was built with. They include everything that the software above needs, "
                        "and some tools that only the build uses.");
     if (CurrentProgram() == Program::SparkVault) {
-        table += QLatin1Char(' ') + Tr("Some of them are only in SPARK3D, which is built together with Spark Vault.");
+        table += QLatin1Char(' ') + Tr("Some of them are only in Spark Designer, which is built together with Spark Vault.");
     }
     table += QStringLiteral("\n\n| ") + Tr("Package") + QStringLiteral(" | ") + Tr("Version") + QStringLiteral(" | ") + Tr("License") +
              QStringLiteral(" | ") + Tr("Website") + QStringLiteral(" |\n| --- | --- | --- | --- |\n");
@@ -158,7 +158,7 @@ QString AboutOwnProgram() {
     }
     // The GPL asks for this notice: copyright, no warranty, the right to pass it on, and the license.
     return Tr("**Version:** %1\n\n**Created:** %2\n\n"
-              "Copyright © %3 the SPARK3D authors. %4 is free software. You may pass it on and change it "
+              "Copyright © %3 the Spark Designer authors. %4 is free software. You may pass it on and change it "
               "under the terms of the GNU General Public License, version 3. It comes with **no warranty**, "
               "to the extent that the law permits.\n\n"
               "[Read the license](license:SPARK3D) · [Get the source code](https://github.com/jraya113/SPARK3D)\n\n"
@@ -181,14 +181,14 @@ AboutWindow::AboutWindow() {
     setWindowIcon(icons::MakeIcon(QStringLiteral("about"), icons::IconTheme::DesktopLight));
     setAttribute(Qt::WA_QuitOnClose, false); // Closing the main window ends the program.
     setAttribute(Qt::WA_DeleteOnClose);
-    setPalette(WindowColors(icons::DesktopIconTheme() == icons::IconTheme::DesktopDark));
+    setPalette(WindowColors(icons::DesktopIconTheme()));
 
     auto* title = new QLabel(this);
     title->setObjectName(QStringLiteral("aboutLogo"));
     title->setAccessibleName(ProgramName());
     const qreal scale = devicePixelRatioF();
     const bool isVault = CurrentProgram() == Program::SparkVault;
-    QPixmap logo = isVault ? icons::VaultIcon().pixmap(QSize(72, 72), scale) : QPixmap::fromImage(icons::RenderLogo(qRound(72 * scale)));
+    QPixmap logo = isVault ? icons::VaultIcon().pixmap(QSize(72, 72), scale) : QPixmap::fromImage(icons::RenderLogo(qRound(104 * scale)));
     logo.setDevicePixelRatio(scale);
     title->setPixmap(logo);
     title->setContentsMargins(24, 20, 24, 8);

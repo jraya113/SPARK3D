@@ -77,8 +77,8 @@ QWidget* BuildingController::MakeProgramButtons() {
     auto other = workspace_.CommandItem("openInOtherButton", tr("Open in %1").arg(NameOf(OtherProgram())), "bim.open_other",
                                         tr("Saves this document and opens it in %1").arg(NameOf(OtherProgram())));
     other.icon = shell::CurrentSetup().buildingsFirst ? QStringLiteral("part") : QStringLiteral("building");
-    return MakeSmallButtons(&workspace_, {std::move(other), workspace_.CommandItem("openBuildingInInstructorButton", tr("Open in Instructor"), "bim.open_instructor",
-                                                                                   tr("Saves the building as a STEP file beside the document and opens it in Instructor, for work instructions"))});
+    return MakeSmallButtons(&workspace_, {std::move(other), workspace_.CommandItem("openBuildingInInstructorButton", tr("Open in %1").arg(NameOf(Program::Instructor)), "bim.open_instructor",
+                                                                                   tr("Saves the building as a STEP file beside the document and opens it in %1, for work instructions").arg(NameOf(Program::Instructor)))});
 }
 
 void BuildingController::OpenInOther() {
@@ -90,17 +90,18 @@ void BuildingController::OpenInOther() {
 
 void BuildingController::OpenInInstructor() {
     if (workspace_.documentPath_.isEmpty() && !workspace_.OnSave()) {
-        return; // The file for Instructor goes beside the document.
+        return; // The file for the other program goes beside the document.
     }
+    const QString title = tr("Open in %1").arg(NameOf(Program::Instructor));
     const QFileInfo document(FileWith(workspace_.documentPath_));
     const QString file = document.dir().filePath(document.completeBaseName() + QStringLiteral(".step"));
-    if (QFileInfo::exists(file) && QMessageBox::question(ParameterDialog::HostOr(&workspace_), tr("Open in Instructor"),
+    if (QFileInfo::exists(file) && QMessageBox::question(ParameterDialog::HostOr(&workspace_), title,
                                                          tr("Replace %1 with the building as it is now?").arg(QFileInfo(file).fileName())) != QMessageBox::Yes) {
         return;
     }
     const auto building = coordination_->Counted(*record_.Building());
     bim::Result<bool> saved;
-    if (!RunInBackground(&workspace_, tr("Open in Instructor"), tr("Writing %1…").arg(QFileInfo(file).fileName()), QStringLiteral("buildingProgress"),
+    if (!RunInBackground(&workspace_, title, tr("Writing %1…").arg(QFileInfo(file).fileName()), QStringLiteral("buildingProgress"),
                          [&](const std::atomic<bool>&) { saved = bim_engines::SaveBuilding(building, std::filesystem::path(file.toStdU16String())); })) {
         return;
     }

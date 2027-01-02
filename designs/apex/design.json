@@ -8,7 +8,7 @@
   "license": "CERN-OHL-S-2.0",
   "licenseFile": "../licenses/CERN-OHL-S-2.0.txt",
   "changes": "None. The file is frames/apex/exports/assembly/apex_frame.step.",
-  "notes": "The frame is the work of its author. The motor, propeller, battery and masses are typical values that SPARK3D adds for the flight, not measurements.",
+  "notes": "The frame is the work of its author. The motor, propeller, battery and masses are typical values that Spark Designer adds for the flight, not measurements.",
   "forward": "+y",
   "up": "+z",
   "parts": [{"name": "Frame", "file": "apex_frame.step"}],

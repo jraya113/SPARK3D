@@ -6,10 +6,12 @@
 #include "subdivision.hpp"
 
 #include <algorithm>
+#include <array>
 #include <cmath>
 #include <functional>
 #include <map>
 #include <numbers>
+#include <optional>
 #include <set>
 
 namespace spark3d::freeform {
@@ -349,147 +351,188 @@ SelectionFrame FrameOf(const Cage& cage, const CageSelection& selection) {
     return frame;
 }
 
-Out Edit(const Cage& cage, const CageEdit& edit) {
-    if (const auto problem = CheckCage(cage); !problem.empty()) {
+namespace {
+
+/// Runs one change of a cage
+class CageEditing {
+public:
+    CageEditing(const Cage& cage, const CageEdit& edit) : cage_(cage), edit_(edit) {}
+
+    Out Run();
+
+private:
+    std::string Check();
+    std::optional<Out> RunAction();
+
+    const Cage& cage_;
+    const CageEdit& edit_;
+    CageSelection across_;
+    std::set<int> faces_;
+    const Mirror* both_ = nullptr;
+    Out result_;
+};
+
+Out CageEditing::Run() {
+    if (const std::string problem = Check(); !problem.empty()) {
         return Out::Failure(problem);
     }
-    const auto edges = EdgesOf(cage);
-    for (const int f : edit.selection.faces) {
-        if (f < 0 || At(f) >= cage.faces.size()) {
-            return Out::Failure("The form has no such face");
-        }
-    }
-    for (const auto& edge : edit.selection.edges) {
-        if (!std::binary_search(edges.begin(), edges.end(), edge)) {
-            return Out::Failure("The form has no such edge");
-        }
-    }
-    const bool canBeWhole = edit.action == CageAction::Refine || edit.action == CageAction::Unfreeze || edit.action == CageAction::Symmetry;
-    if (!canBeWhole && edit.selection.IsEmpty()) {
-        return Out::Failure("Select faces or edges of the form");
-    }
-    for (const double value : {edit.offset.x, edit.offset.y, edit.offset.z, edit.alongNormal, edit.turnDegrees.x, edit.turnDegrees.y, edit.turnDegrees.z}) {
-        if (!std::isfinite(value)) {
-            return Out::Failure("Every value must be a number");
-        }
-    }
-    if (!(edit.scale > 1.0e-3 && edit.scale < 1.0e3)) {
-        return Out::Failure("The scale must be more than 0");
-    }
 
-    if (edit.action == CageAction::Symmetry) {
-        return SetSymmetry(cage, edit);
+    if (edit_.action == CageAction::Symmetry) {
+        return SetSymmetry(cage_, edit_);
     }
 
     std::optional<Mirror> mirror;
-    CageSelection across;
-    const auto& plane = cage.symmetry ? cage.symmetry : edit.mirror;
-    if (plane && !edit.selection.IsEmpty()) {
-        mirror.emplace(cage, *plane);
-        const auto found = mirror->Across(edit.selection);
+    const auto& plane = cage_.symmetry ? cage_.symmetry : edit_.mirror;
+    if (plane && !edit_.selection.IsEmpty()) {
+        mirror.emplace(cage_, *plane);
+        const auto found = mirror->Across(edit_.selection);
         if (!found) {
             return Out::Failure("The form has nothing that matches on the other side of the plane");
         }
-        across = *found;
+        across_ = *found;
     }
-    std::set<int> faces(edit.selection.faces.begin(), edit.selection.faces.end());
-    faces.insert(across.faces.begin(), across.faces.end());
+    faces_ = std::set<int>(edit_.selection.faces.begin(), edit_.selection.faces.end());
+    faces_.insert(across_.faces.begin(), across_.faces.end());
 
-    const Mirror* both = mirror ? &*mirror : nullptr;
+    both_ = mirror ? &*mirror : nullptr;
 
-    Out result = Out::Success(cage);
-    switch (edit.action) {
-    case CageAction::Move: result = Moved(cage, MovedPoints(cage, edit, both)); break;
-    case CageAction::Slide: result = Slide(cage, edit, both); break;
-    case CageAction::Flatten: result = Flatten(cage, edit, both); break;
-    case CageAction::Straighten: result = Straighten(cage, edit, both); break;
-    case CageAction::PullTo: result = PullTo(cage, edit, both); break;
-    case CageAction::Match: result = Match(cage, edit, both); break;
+    result_ = Out::Success(cage_);
+    if (auto early = RunAction()) {
+        return std::move(*early);
+    }
+    if (result_) {
+        if (const auto problem = CheckCage(result_.value); !problem.empty()) {
+            return Out::Failure(problem);
+        }
+        if (const auto problem = CarryOver(cage_, result_.value); !problem.empty()) {
+            return Out::Failure(problem);
+        }
+    }
+    return result_;
+}
+
+std::string CageEditing::Check() {
+    if (const auto problem = CheckCage(cage_); !problem.empty()) {
+        return problem;
+    }
+    const auto edges = EdgesOf(cage_);
+    for (const int f : edit_.selection.faces) {
+        if (f < 0 || At(f) >= cage_.faces.size()) {
+            return "The form has no such face";
+        }
+    }
+    for (const auto& edge : edit_.selection.edges) {
+        if (!std::binary_search(edges.begin(), edges.end(), edge)) {
+            return "The form has no such edge";
+        }
+    }
+    const bool canBeWhole = edit_.action == CageAction::Refine || edit_.action == CageAction::Unfreeze || edit_.action == CageAction::Symmetry;
+    if (!canBeWhole && edit_.selection.IsEmpty()) {
+        return "Select faces or edges of the form";
+    }
+    for (const double value : {edit_.offset.x, edit_.offset.y, edit_.offset.z, edit_.alongNormal, edit_.turnDegrees.x,
+                               edit_.turnDegrees.y, edit_.turnDegrees.z}) {
+        if (!std::isfinite(value)) {
+            return "Every value must be a number";
+        }
+    }
+    if (!(edit_.scale > 1.0e-3 && edit_.scale < 1.0e3)) {
+        return "The scale must be more than 0";
+    }
+    return {};
+}
+
+std::optional<Out> CageEditing::RunAction() {
+    switch (edit_.action) {
+    case CageAction::Move: result_ = Moved(cage_, MovedPoints(cage_, edit_, both_)); break;
+    case CageAction::Slide: result_ = Slide(cage_, edit_, both_); break;
+    case CageAction::Flatten: result_ = Flatten(cage_, edit_, both_); break;
+    case CageAction::Straighten: result_ = Straighten(cage_, edit_, both_); break;
+    case CageAction::PullTo: result_ = PullTo(cage_, edit_, both_); break;
+    case CageAction::Match: result_ = Match(cage_, edit_, both_); break;
     case CageAction::Extrude:
-        if (faces.empty() || !edit.selection.edges.empty()) {
+        if (faces_.empty() || !edit_.selection.edges.empty()) {
             return Out::Failure("Select faces of the form to pull out");
         }
-        result = Extrude(cage, faces, MovedPoints(cage, edit, both));
+        result_ = Extrude(cage_, faces_, MovedPoints(cage_, edit_, both_));
         break;
     case CageAction::InsertLoop:
-        result = InsertLoops(cage, edit, both);
+        result_ = InsertLoops(cage_, edit_, both_);
         break;
     case CageAction::Crease:
     case CageAction::Smooth: {
-        std::set<CageEdge> wanted(edit.selection.edges.begin(), edit.selection.edges.end());
-        wanted.insert(across.edges.begin(), across.edges.end());
-        const Net net(cage);
+        std::set<CageEdge> wanted(edit_.selection.edges.begin(), edit_.selection.edges.end());
+        wanted.insert(across_.edges.begin(), across_.edges.end());
+        const Net net(cage_);
         for (const auto& edge : net.Edges()) { // Of faces, the edges around them
-            if (std::count_if(edge.faces.begin(), edge.faces.end(), [&](int f) { return faces.contains(f); }) == 1) {
+            if (std::count_if(edge.faces.begin(), edge.faces.end(), [&](int f) { return faces_.contains(f); }) == 1) {
                 wanted.insert(edge.points);
             }
         }
-        std::set<CageEdge> creases(cage.creases.begin(), cage.creases.end());
+        std::set<CageEdge> creases(cage_.creases.begin(), cage_.creases.end());
         for (const auto& edge : wanted) {
-            if (edit.action == CageAction::Smooth) {
+            if (edit_.action == CageAction::Smooth) {
                 creases.erase(edge);
             } else if (net.EdgeBetween(edge[0], edge[1]).faces.size() == 2) { // A border is always sharp.
                 creases.insert(edge);
             }
         }
-        result.value.creases.assign(creases.begin(), creases.end());
-        if (result.value.creases == cage.creases) {
-            return Out::Failure(edit.action == CageAction::Smooth ? "These edges are smooth already" : "These edges are sharp already");
+        result_.value.creases.assign(creases.begin(), creases.end());
+        if (result_.value.creases == cage_.creases) {
+            return Out::Failure(edit_.action == CageAction::Smooth ? "These edges are smooth already" : "These edges are sharp already");
         }
         break;
     }
     case CageAction::Delete:
-        if (faces.empty()) {
+        if (faces_.empty()) {
             return Out::Failure("Select faces of the form to delete");
         }
-        for (auto f = faces.rbegin(); f != faces.rend(); ++f) {
-            result.value.faces.erase(result.value.faces.begin() + *f);
+        for (auto f = faces_.rbegin(); f != faces_.rend(); ++f) {
+            result_.value.faces.erase(result_.value.faces.begin() + *f);
         }
-        Tidy(result.value);
+        Tidy(result_.value);
         break;
     case CageAction::Refine:
-        if (!edit.selection.edges.empty()) {
+        if (!edit_.selection.edges.empty()) {
             return Out::Failure("Select only faces of the form to divide");
         }
-        if (faces.empty()) {
-            result.value = RefineAll(cage);
-            const auto problem = CheckCage(result.value);
-            return problem.empty() ? result : Out::Failure(problem);
+        if (faces_.empty()) {
+            result_.value = RefineAll(cage_);
+            const auto problem = CheckCage(result_.value);
+            return problem.empty() ? result_ : Out::Failure(problem);
         }
-        result.value = RefineFaces(cage, faces);
+        result_.value = RefineFaces(cage_, faces_);
         break;
     case CageAction::Freeze:
-        result.value.frozen = Frozen(cage, edit.selection, across);
-        return result;
+        result_.value.frozen = Frozen(cage_, edit_.selection, across_);
+        return result_;
     case CageAction::Unfreeze:
-        if (cage.frozen.empty()) {
+        if (cage_.frozen.empty()) {
             return Out::Failure("No part of the form is frozen");
         }
-        result.value.frozen = edit.selection.IsEmpty() ? std::vector<int>{} : Unfrozen(cage, edit.selection, across);
-        return result;
+        result_.value.frozen = edit_.selection.IsEmpty() ? std::vector<int>{} : Unfrozen(cage_, edit_.selection, across_);
+        return result_;
     case CageAction::Symmetry: break; // Is done already.
     case CageAction::Bridge:
-        result = Bridge(cage, edit, across);
+        result_ = Bridge(cage_, edit_, across_);
         break;
     case CageAction::Fill:
-        result = Fill(cage, edit, across);
+        result_ = Fill(cage_, edit_, across_);
         break;
     case CageAction::Weld:
-        result = Weld(cage, edit, across);
+        result_ = Weld(cage_, edit_, across_);
         break;
     case CageAction::Collapse:
-        result = Collapse(cage, edit, across);
+        result_ = Collapse(cage_, edit_, across_);
         break;
     }
-    if (result) {
-        if (const auto problem = CheckCage(result.value); !problem.empty()) {
-            return Out::Failure(problem);
-        }
-        if (const auto problem = CarryOver(cage, result.value); !problem.empty()) {
-            return Out::Failure(problem);
-        }
-    }
-    return result;
+    return std::nullopt;
+}
+
+} // namespace
+
+Out Edit(const Cage& cage, const CageEdit& edit) {
+    return CageEditing(cage, edit).Run();
 }
 
 } // namespace spark3d::freeform

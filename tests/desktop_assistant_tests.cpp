@@ -342,7 +342,7 @@ TEST_F(DesktopAssistantTest, TheBridgeReachesTheRunningProgram) {
     EXPECT_FALSE(ask("initialize", {{"protocolVersion", "2025-06-18"}})["instructions"].toString().isEmpty());
     const auto refused = ask("tools/call", {{"name", "add_feature"}, {"arguments", kBox}});
     EXPECT_FALSE(Worked(refused));
-    EXPECT_NE(Text(refused).find("open SPARK3D"), std::string::npos) << Text(refused);
+    EXPECT_NE(Text(refused).find("open Spark Designer"), std::string::npos) << Text(refused);
 }
 
 TEST_F(DesktopAssistantFilesTest, TheStatusBarShowsWhoIsWorking) {
@@ -569,6 +569,7 @@ TEST_F(DesktopAssistantFilesTest, AnAssistantBuildsAnAssembly) {
 
     const auto first = Answer("place_part", {{"part", "Plate"}});
     EXPECT_TRUE(first["grounded"].toBool());
+    EXPECT_EQ(first["name"], "Plate:1");
     const auto second = Answer("place_part", {{"part", Path("Plate.SPARK")}, {"name", "Lid"}, {"position", QJsonArray{0, 0, 50}}});
     EXPECT_FALSE(second["grounded"].toBool());
     EXPECT_EQ(second["name"], "Lid");
@@ -838,7 +839,7 @@ TEST_F(DesktopAssistantFilesTest, PluginsThatAreOnCanBeUsed) {
 
     plugins.SetOn("gridfinity", true);
     const QJsonObject bin{{"addon", "gridfinity"}, {"command", "bin"}, {"values", QJsonObject{{"width", 1}}}};
-    EXPECT_EQ(Refusal("run_addon", bin), "") << "one that comes with SPARK3D";
+    EXPECT_EQ(Refusal("run_addon", bin), "") << "one that comes with Spark Designer";
     EXPECT_FALSE(session.ListBodies().empty());
     ASSERT_TRUE(session.Undo().ok);
     EXPECT_TRUE(session.ListBodies().empty());

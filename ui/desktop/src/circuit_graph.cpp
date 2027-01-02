@@ -8,6 +8,7 @@
 #include <algorithm>
 #include <array>
 #include <cmath>
+#include <optional>
 #include <utility>
 
 namespace spark3d::ui::desktop {
@@ -67,115 +68,167 @@ QRectF CircuitGraph::PlotArea() const {
     return QRectF(rect()).adjusted(text.horizontalAdvance(QStringLiteral("-000.00 ")) + 6, text.height(), -text.height(), -2.2 * text.height());
 }
 
-void CircuitGraph::paintEvent(QPaintEvent*) {
-    QPainter painter(this);
-    painter.fillRect(rect(), palette().base());
-    const QRectF area = PlotArea();
-    painter.setPen(palette().color(QPalette::Text));
-    if (!seconds_ || seconds_->size() < 2 || lines_.empty()) {
-        if (axes_) {
-            painter.drawText(rect(), Qt::AlignCenter, axes_->empty);
+/// Draws one curve after the other
+class GraphPainting {
+public:
+    explicit GraphPainting(CircuitGraph& graph) : graph_(graph) {}
+
+    void Run();
+
+private:
+    double X(double seconds);
+    double Y(double volts);
+    static int Decimals(double step);
+    /// Lines and numbers of the axes
+    void PaintGrid();
+    /// The values at the pointer
+    void PaintPointer();
+
+    CircuitGraph& graph_;
+    QPainter painter_{&graph_};
+    QRectF area_;
+    double low_ = 0.0;
+    double high_ = 0.0;
+    double start_ = 0.0;
+    double end_ = 0.0;
+    QLocale locale_;
+    TimeUnit unit_;
+    QColor grid_;
+    int textHeight_ = 0;
+};
+
+void GraphPainting::Run() {
+    painter_.fillRect(graph_.rect(), graph_.palette().base());
+    area_ = graph_.PlotArea();
+    painter_.setPen(graph_.palette().color(QPalette::Text));
+    if (!graph_.seconds_ || graph_.seconds_->size() < 2 || graph_.lines_.empty()) {
+        if (graph_.axes_) {
+            painter_.drawText(graph_.rect(), Qt::AlignCenter, graph_.axes_->empty);
             return;
         }
-        painter.drawText(rect(), Qt::AlignCenter, seconds_ ? tr("Check a connection to see its voltage.") : tr("Click Simulate to see the voltages."));
+        painter_.drawText(graph_.rect(), Qt::AlignCenter,
+                          graph_.seconds_ ? CircuitGraph::tr("Check a connection to see its voltage.")
+                                          : CircuitGraph::tr("Click Simulate to see the voltages."));
         return;
     }
 
-    const bool fromZero = !axes_ || axes_->fromZero;
-    double low = fromZero ? 0.0 : lines_.front().volts->front();
-    double high = low;
-    for (const auto& line : lines_) {
+    const bool fromZero = !graph_.axes_ || graph_.axes_->fromZero;
+    low_ = fromZero ? 0.0 : graph_.lines_.front().volts->front();
+    high_ = low_;
+    for (const auto& line : graph_.lines_) {
         const auto [least, most] = std::ranges::minmax(*line.volts);
-        low = std::min(low, least);
-        high = std::max(high, most);
+        low_ = std::min(low_, least);
+        high_ = std::max(high_, most);
     }
-    if (high - low < 1e-9) {
-        high = low + 1.0;
+    if (high_ - low_ < 1e-9) {
+        high_ = low_ + 1.0;
     }
-    const double margin = 0.05 * (high - low);
-    high += margin;
-    low -= low < 0.0 || !fromZero ? margin : 0.0;
-    const double start = axes_ ? seconds_->front() : 0.0;
-    const double end = seconds_->back();
-    const auto x = [&](double seconds) { return area.left() + area.width() * (seconds - start) / (end - start); };
-    const auto y = [&](double volts) { return area.bottom() - area.height() * (volts - low) / (high - low); };
+    const double margin = 0.05 * (high_ - low_);
+    high_ += margin;
+    low_ -= low_ < 0.0 || !fromZero ? margin : 0.0;
+    start_ = graph_.axes_ ? graph_.seconds_->front() : 0.0;
+    end_ = graph_.seconds_->back();
 
-    const QLocale locale;
-    const auto unit = axes_ ? TimeUnit{1.0, axes_->acrossUnit} : UnitFor(end);
-    QColor grid = palette().color(QPalette::Text);
-    grid.setAlphaF(0.18F);
-    const int textHeight = fontMetrics().height();
-    const auto decimals = [](double step) { return std::max(0, static_cast<int>(-std::floor(std::log10(step) + 1e-9))); };
-    const double voltStep = RoundStep(high - low, 6);
-    for (double v = std::ceil(low / voltStep) * voltStep; v <= high; v += voltStep) {
-        painter.setPen(grid);
-        painter.drawLine(QPointF(area.left(), y(v)), QPointF(area.right(), y(v)));
-        painter.setPen(palette().color(QPalette::Text));
-        painter.drawText(QRectF(0, y(v) - textHeight, area.left() - 6, 2 * textHeight), Qt::AlignRight | Qt::AlignVCenter,
-                         locale.toString(std::abs(v) < voltStep / 1e3 ? 0.0 : v, 'f', decimals(voltStep)));
+    unit_ = graph_.axes_ ? TimeUnit{1.0, graph_.axes_->acrossUnit} : UnitFor(end_);
+    grid_ = graph_.palette().color(QPalette::Text);
+    grid_.setAlphaF(0.18F);
+    textHeight_ = graph_.fontMetrics().height();
+    PaintGrid();
+
+    painter_.setRenderHint(QPainter::Antialiasing);
+    painter_.save();
+    painter_.setClipRect(area_.adjusted(-1, -1, 1, 1));
+    for (const auto& line : graph_.lines_) {
+        QPolygonF points;
+        for (std::size_t i = 0; i < graph_.seconds_->size(); ++i) {
+            points << QPointF(X((*graph_.seconds_)[i]), Y((*line.volts)[i]));
+        }
+        painter_.setPen(QPen(line.color, 1.8));
+        painter_.drawPolyline(points);
     }
-    const double timeStep = RoundStep((end - start) * unit.factor, 6);
-    for (double t = std::ceil(start * unit.factor / timeStep - 1.0e-9) * timeStep; t <= end * unit.factor * 1.0001; t += timeStep) {
-        const double at = x(t / unit.factor);
-        painter.setPen(grid);
-        painter.drawLine(QPointF(at, area.top()), QPointF(at, area.bottom()));
-        painter.setPen(palette().color(QPalette::Text));
-        painter.drawText(QRectF(at - 60, area.bottom() + 2, 120, textHeight), Qt::AlignHCenter, locale.toString(t, 'f', decimals(timeStep)));
+    painter_.restore();
+    if (graph_.marker_ && *graph_.marker_ >= start_ && *graph_.marker_ <= end_) {
+        painter_.setPen(QPen(graph_.palette().color(QPalette::Highlight), 1.5));
+        painter_.drawLine(QPointF(X(*graph_.marker_), area_.top()), QPointF(X(*graph_.marker_), area_.bottom()));
     }
-    painter.drawText(QRectF(area.left(), area.bottom() + 2 + textHeight, area.width(), textHeight), Qt::AlignHCenter, axes_ ? axes_->across : tr("Time in %1").arg(unit.name));
-    painter.drawText(QRectF(4, 0, area.width(), textHeight), Qt::AlignLeft, axes_ ? axes_->up : tr("Volts"));
-    if (axes_ && lines_.size() > 1) {
-        double right = area.right();
-        for (auto line = lines_.rbegin(); line != lines_.rend(); ++line) {
-            const int width = fontMetrics().horizontalAdvance(line->name);
-            painter.setPen(line->color);
-            painter.drawText(QRectF(right - width, 0, width + 1, textHeight), Qt::AlignLeft, line->name);
+
+    PaintPointer();
+}
+
+double GraphPainting::X(double seconds) {
+    return area_.left() + area_.width() * (seconds - start_) / (end_ - start_);
+}
+
+double GraphPainting::Y(double volts) {
+    return area_.bottom() - area_.height() * (volts - low_) / (high_ - low_);
+}
+
+int GraphPainting::Decimals(double step) {
+    return std::max(0, static_cast<int>(-std::floor(std::log10(step) + 1e-9)));
+}
+
+void GraphPainting::PaintGrid() {
+    const double voltStep = RoundStep(high_ - low_, 6);
+    for (double v = std::ceil(low_ / voltStep) * voltStep; v <= high_; v += voltStep) {
+        painter_.setPen(grid_);
+        painter_.drawLine(QPointF(area_.left(), Y(v)), QPointF(area_.right(), Y(v)));
+        painter_.setPen(graph_.palette().color(QPalette::Text));
+        painter_.drawText(QRectF(0, Y(v) - textHeight_, area_.left() - 6, 2 * textHeight_), Qt::AlignRight | Qt::AlignVCenter,
+                          locale_.toString(std::abs(v) < voltStep / 1e3 ? 0.0 : v, 'f', Decimals(voltStep)));
+    }
+    const double timeStep = RoundStep((end_ - start_) * unit_.factor, 6);
+    for (double t = std::ceil(start_ * unit_.factor / timeStep - 1.0e-9) * timeStep; t <= end_ * unit_.factor * 1.0001; t += timeStep) {
+        const double at = X(t / unit_.factor);
+        painter_.setPen(grid_);
+        painter_.drawLine(QPointF(at, area_.top()), QPointF(at, area_.bottom()));
+        painter_.setPen(graph_.palette().color(QPalette::Text));
+        painter_.drawText(QRectF(at - 60, area_.bottom() + 2, 120, textHeight_), Qt::AlignHCenter, locale_.toString(t, 'f', Decimals(timeStep)));
+    }
+    painter_.drawText(QRectF(area_.left(), area_.bottom() + 2 + textHeight_, area_.width(), textHeight_), Qt::AlignHCenter,
+                      graph_.axes_ ? graph_.axes_->across : CircuitGraph::tr("Time in %1").arg(unit_.name));
+    painter_.drawText(QRectF(4, 0, area_.width(), textHeight_), Qt::AlignLeft, graph_.axes_ ? graph_.axes_->up : CircuitGraph::tr("Volts"));
+    if (graph_.axes_ && graph_.lines_.size() > 1) {
+        double right = area_.right();
+        for (auto line = graph_.lines_.rbegin(); line != graph_.lines_.rend(); ++line) {
+            const int width = graph_.fontMetrics().horizontalAdvance(line->name);
+            painter_.setPen(line->color);
+            painter_.drawText(QRectF(right - width, 0, width + 1, textHeight_), Qt::AlignLeft, line->name);
             right -= width + 16;
         }
     }
+}
 
-    painter.setRenderHint(QPainter::Antialiasing);
-    painter.save();
-    painter.setClipRect(area.adjusted(-1, -1, 1, 1));
-    for (const auto& line : lines_) {
-        QPolygonF points;
-        for (std::size_t i = 0; i < seconds_->size(); ++i) {
-            points << QPointF(x((*seconds_)[i]), y((*line.volts)[i]));
-        }
-        painter.setPen(QPen(line.color, 1.8));
-        painter.drawPolyline(points);
-    }
-    painter.restore();
-    if (marker_ && *marker_ >= start && *marker_ <= end) {
-        painter.setPen(QPen(palette().color(QPalette::Highlight), 1.5));
-        painter.drawLine(QPointF(x(*marker_), area.top()), QPointF(x(*marker_), area.bottom()));
-    }
-
-    if (!pointer_ || *pointer_ < area.left() || *pointer_ > area.right()) {
+void GraphPainting::PaintPointer() {
+    if (!graph_.pointer_ || *graph_.pointer_ < area_.left() || *graph_.pointer_ > area_.right()) {
         return;
     }
-    const double at = start + (*pointer_ - area.left()) / area.width() * (end - start);
-    const auto next = std::ranges::lower_bound(*seconds_, at);
-    const auto index = static_cast<std::size_t>(std::min(next - seconds_->begin(), static_cast<std::ptrdiff_t>(seconds_->size()) - 1));
-    painter.setPen(palette().color(QPalette::Text));
-    painter.drawLine(QPointF(*pointer_, area.top()), QPointF(*pointer_, area.bottom()));
-    QStringList texts{locale.toString(at * unit.factor, 'g', 4) + QLatin1Char(' ') + unit.name};
-    int width = fontMetrics().horizontalAdvance(texts.front());
-    for (const auto& line : lines_) {
-        texts << line.name + QStringLiteral(": ") + locale.toString((*line.volts)[index], 'f', axes_ ? axes_->decimals : 3) + QLatin1Char(' ') +
-                     (axes_ ? axes_->upUnit : QStringLiteral("V"));
-        width = std::max(width, fontMetrics().horizontalAdvance(texts.back()));
+    const double at = start_ + (*graph_.pointer_ - area_.left()) / area_.width() * (end_ - start_);
+    const auto next = std::ranges::lower_bound(*graph_.seconds_, at);
+    const auto index = static_cast<std::size_t>(std::min(next - graph_.seconds_->begin(), static_cast<std::ptrdiff_t>(graph_.seconds_->size()) - 1));
+    painter_.setPen(graph_.palette().color(QPalette::Text));
+    painter_.drawLine(QPointF(*graph_.pointer_, area_.top()), QPointF(*graph_.pointer_, area_.bottom()));
+    QStringList texts{locale_.toString(at * unit_.factor, 'g', 4) + QLatin1Char(' ') + unit_.name};
+    int width = graph_.fontMetrics().horizontalAdvance(texts.front());
+    for (const auto& line : graph_.lines_) {
+        texts << line.name + QStringLiteral(": ") +
+                     locale_.toString((*line.volts)[index], 'f', graph_.axes_ ? graph_.axes_->decimals : 3) + QLatin1Char(' ') +
+                     (graph_.axes_ ? graph_.axes_->upUnit : QStringLiteral("V"));
+        width = std::max(width, graph_.fontMetrics().horizontalAdvance(texts.back()));
     }
-    QRectF box(*pointer_ + 10, area.top() + 6, width + 16, textHeight * static_cast<double>(texts.size()) + 10);
-    if (box.right() > area.right()) {
-        box.moveRight(*pointer_ - 10);
+    QRectF box(*graph_.pointer_ + 10, area_.top() + 6, width + 16, textHeight_ * static_cast<double>(texts.size()) + 10);
+    if (box.right() > area_.right()) {
+        box.moveRight(*graph_.pointer_ - 10);
     }
-    painter.setBrush(palette().color(QPalette::ToolTipBase));
-    painter.drawRect(box);
+    painter_.setBrush(graph_.palette().color(QPalette::ToolTipBase));
+    painter_.drawRect(box);
     for (int i = 0; i < texts.size(); ++i) {
-        painter.setPen(i == 0 ? palette().color(QPalette::ToolTipText) : lines_[static_cast<std::size_t>(i - 1)].color);
-        painter.drawText(QPointF(box.left() + 8, box.top() + 5 + fontMetrics().ascent() + i * textHeight), texts[i]);
+        painter_.setPen(i == 0 ? graph_.palette().color(QPalette::ToolTipText) : graph_.lines_[static_cast<std::size_t>(i - 1)].color);
+        painter_.drawText(QPointF(box.left() + 8, box.top() + 5 + graph_.fontMetrics().ascent() + i * textHeight_), texts[i]);
     }
+}
+
+void CircuitGraph::paintEvent(QPaintEvent*) {
+    GraphPainting(*this).Run();
 }
 
 void CircuitGraph::mouseMoveEvent(QMouseEvent* event) {

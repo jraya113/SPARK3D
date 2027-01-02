@@ -107,7 +107,7 @@ Outcome Join(const FeatureNode& f, const FeatureContext& context) {
     spec.firstEdge = IndexOf(*body.edges, f.targetEdgeIds.front());
     spec.secondEdge = IndexOf(*other.edges, f.toolFaceId);
     if (spec.firstEdge < 0 || spec.secondEdge < 0) {
-        return Fail("Edge not found: '" + (spec.firstEdge < 0 ? f.targetEdgeIds.front() : f.toolFaceId) + "'");
+        return Fail(EdgeMissing(spec.firstEdge < 0 ? f.targetEdgeIds.front() : f.toolFaceId));
     }
     auto rule = RuleFor(f, context, *body.shape);
     if (!rule) {
@@ -245,7 +245,7 @@ Outcome Convert(const FeatureNode& f, const FeatureContext& context) {
     for (const auto& id : f.targetEdgeIds) {
         spec.bendEdges.push_back(IndexOf(*body.edges, id));
         if (spec.bendEdges.back() < 0) {
-            return Fail("Edge not found: '" + id + "'");
+            return Fail(EdgeMissing(id));
         }
     }
     spec.thicknessMm = Get(f, param::kThickness, 2.0);

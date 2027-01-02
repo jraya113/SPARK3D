@@ -5,7 +5,6 @@
 
 #include <algorithm>
 #include <cstddef>
-#include <fstream>
 #include <iomanip>
 #include <sstream>
 
@@ -54,232 +53,79 @@ void WriteProjectName(std::ostringstream& out, const std::string& project, int l
     out << "<rect x=\"" << left << "\" y=\"18\" width=\"" << width << "\" height=\"76\" fill=\"#0f172a\"/>\n";
     out << "<text x=\"" << (left + 16) << "\" y=\"52\" font-family=\"sans-serif\" font-size=\"" << FontFor(project, 20.0, width - 32.0)
         << "\" font-weight=\"bold\" fill=\"#ffffff\">" << EscapeXmlSheet(project) << "</text>\n";
-    out << "<text x=\"" << (left + 16) << "\" y=\"76\" font-family=\"sans-serif\" font-size=\"11\" fill=\"#cbd5e1\">Made with SPARK3D</text>\n";
+    out << "<text x=\"" << (left + 16) << "\" y=\"76\" font-family=\"sans-serif\" font-size=\"11\" fill=\"#cbd5e1\">Made with Spark Designer</text>\n";
 }
 
 } // namespace
 
-DrawingSheet SheetComposer::BuildDefaultA101Sheet(const IfcDocument& doc) {
-    DrawingSheet sheet;
-    sheet.sheetNumber = "A101";
-    sheet.sheetTitle = "Architectural Plan, Section & Elevation";
+namespace {
 
-    const std::string lvl1 = doc.Levels().empty() ? "LVL_1" : doc.Levels().front().globalId;
-    sheet.viewports.push_back({
-        "Level 1 Floor Plan",
-        SheetViewKind::FloorPlan,
-        lvl1,
-        'Y',
-        MiddleCut(doc, 'Y'),
-        ElevationDirection::South,
-        "Not to scale",
-        36.0, 36.0, 620.0, 480.0
-    });
-    sheet.viewports.push_back({
-        "South Elevation",
-        SheetViewKind::Elevation,
-        lvl1,
-        'Y',
-        MiddleCut(doc, 'Y'),
-        ElevationDirection::South,
-        "Not to scale",
-        676.0, 36.0, 620.0, 480.0
-    });
-    sheet.viewports.push_back({
-        "Building Section A-A",
-        SheetViewKind::Section,
-        lvl1,
-        'Y',
-        MiddleCut(doc, 'Y'),
-        ElevationDirection::South,
-        "Not to scale",
-        36.0, 560.0, 1260.0, 480.0
-    });
-    return sheet;
-}
+/// Draws a sheet with its views as SVG
+class SheetDrawing {
+public:
+    SheetDrawing(const IfcDocument& doc, const DrawingSheet& sheet) : doc_(doc), sheet_(sheet) {}
 
-DrawingSheet SheetComposer::BuildDefaultS101Sheet(const IfcDocument& doc) {
-    DrawingSheet sheet;
-    sheet.sheetNumber = "S101";
-    sheet.sheetTitle = "Structural Framing Plans & East Elevation";
+    Result<std::string> Run();
 
-    const std::string lvl1 = doc.Levels().empty() ? "LVL_1" : doc.Levels().front().globalId;
-    const std::string lvl2 = doc.Levels().size() > 1 ? doc.Levels()[1].globalId : lvl1;
-    sheet.viewports.push_back({
-        "Level 1 Foundation / Framing Plan",
-        SheetViewKind::FloorPlan,
-        lvl1,
-        'Y',
-        MiddleCut(doc, 'Y'),
-        ElevationDirection::East,
-        "Not to scale",
-        36.0, 36.0, 620.0, 480.0
-    });
-    sheet.viewports.push_back({
-        "Level 2 Framing Plan",
-        SheetViewKind::FloorPlan,
-        lvl2,
-        'Y',
-        MiddleCut(doc, 'Y'),
-        ElevationDirection::East,
-        "Not to scale",
-        676.0, 36.0, 620.0, 480.0
-    });
-    sheet.viewports.push_back({
-        "East Structural Elevation",
-        SheetViewKind::Elevation,
-        lvl1,
-        'X',
-        MiddleCut(doc, 'X'),
-        ElevationDirection::East,
-        "Not to scale",
-        36.0, 560.0, 1260.0, 480.0
-    });
-    return sheet;
-}
+private:
+    std::string DrawViewports();
+    void DrawRevisions();
+    void DrawLegend();
+    void DrawTitle();
 
-DrawingSheet SheetComposer::BuildDefaultM101Sheet(const IfcDocument& doc) {
-    DrawingSheet sheet;
-    sheet.sheetNumber = "M101";
-    sheet.sheetTitle = "MEP Coordination & Clash Section";
-    sheet.showClashes = true;
+    const IfcDocument& doc_;
+    const DrawingSheet& sheet_;
+    int H_ = 0;
+    int tbWidth_ = 260;
+    int tbX_ = 0;
+    std::ostringstream out_;
+    int vpIdx_ = 1;
+    int metaY_ = 0;
+};
 
-    const std::string lvl1 = doc.Levels().empty() ? "LVL_1" : doc.Levels().front().globalId;
-    sheet.viewports.push_back({
-        "Level 1 Mechanical / Clash Plan",
-        SheetViewKind::FloorPlan,
-        lvl1,
-        'Y',
-        MiddleCut(doc, 'Y'),
-        ElevationDirection::North,
-        "Not to scale",
-        36.0, 36.0, 620.0, 480.0
-    });
-    sheet.viewports.push_back({
-        "North Elevation",
-        SheetViewKind::Elevation,
-        lvl1,
-        'Y',
-        MiddleCut(doc, 'Y'),
-        ElevationDirection::North,
-        "Not to scale",
-        676.0, 36.0, 620.0, 480.0
-    });
-    sheet.viewports.push_back({
-        "Clash Coordination Section",
-        SheetViewKind::Section,
-        lvl1,
-        'X',
-        MiddleCut(doc, 'X'),
-        ElevationDirection::North,
-        "Not to scale",
-        36.0, 560.0, 1260.0, 480.0
-    });
-    return sheet;
-}
-
-DrawingSheet SheetComposer::BuildDefaultA201Sheet(const IfcDocument& doc) {
-    DrawingSheet sheet;
-    sheet.sheetNumber = "A201";
-    sheet.sheetTitle = "Exterior Elevations (N/S/E/W)";
-    const std::string lvl1 = doc.Levels().empty() ? "LVL_1" : doc.Levels().front().globalId;
-    sheet.viewports.push_back({"South Elevation", SheetViewKind::Elevation, lvl1, 'Y', MiddleCut(doc, 'Y'), ElevationDirection::South, "Not to scale", 36.0, 36.0, 620.0, 480.0});
-    sheet.viewports.push_back({"North Elevation", SheetViewKind::Elevation, lvl1, 'Y', MiddleCut(doc, 'Y'), ElevationDirection::North, "Not to scale", 676.0, 36.0, 620.0, 480.0});
-    sheet.viewports.push_back({"East Elevation",  SheetViewKind::Elevation, lvl1, 'X', MiddleCut(doc, 'X'), ElevationDirection::East,  "Not to scale", 36.0, 560.0, 620.0, 480.0});
-    sheet.viewports.push_back({"West Elevation",  SheetViewKind::Elevation, lvl1, 'X', MiddleCut(doc, 'X'), ElevationDirection::West,  "Not to scale", 676.0, 560.0, 620.0, 480.0});
-    return sheet;
-}
-
-DrawingSheet SheetComposer::BuildDefaultA301Sheet(const IfcDocument& doc) {
-    DrawingSheet sheet;
-    sheet.sheetNumber = "A301";
-    sheet.sheetTitle = "Reflected Ceiling Plan & Wall Section Details";
-    const std::string lvl1 = doc.Levels().empty() ? "LVL_1" : doc.Levels().front().globalId;
-    sheet.viewports.push_back({
-        "Level 1 Reflected Ceiling Plan (RCP)",
-        SheetViewKind::ReflectedCeilingPlan,
-        lvl1, 'Y', MiddleCut(doc, 'Y'), ElevationDirection::South, "Not to scale",
-        36.0, 36.0, 620.0, 480.0
-    });
-    sheet.viewports.push_back({
-        "Wall Section Detail — West Facade",
-        SheetViewKind::Section,
-        lvl1, 'X', MiddleCut(doc, 'X'), ElevationDirection::West, "Not to scale",
-        676.0, 36.0, 620.0, 480.0
-    });
-    sheet.viewports.push_back({
-        "Transverse Structural / Enclosure Section",
-        SheetViewKind::Section,
-        lvl1, 'Y', MiddleCut(doc, 'Y'), ElevationDirection::South, "Not to scale",
-        36.0, 560.0, 1260.0, 480.0
-    });
-    return sheet;
-}
-
-DrawingSheet SheetComposer::BuildDefaultS201Sheet(const IfcDocument& doc) {
-    DrawingSheet sheet;
-    sheet.sheetNumber = "S201";
-    sheet.sheetTitle = "Foundation Plan & Bearing Schedule";
-    const std::string lvl1 = doc.Levels().empty() ? "LVL_1" : doc.Levels().front().globalId;
-    sheet.viewports.push_back({"Foundation / Column Grid Plan", SheetViewKind::FloorPlan, lvl1, 'Y', MiddleCut(doc, 'Y'), ElevationDirection::South, "Not to scale", 36.0, 36.0, 1260.0, 480.0});
-    sheet.viewports.push_back({"Foundation Section A-A", SheetViewKind::Section, lvl1, 'Y', MiddleCut(doc, 'Y'), ElevationDirection::South, "Not to scale", 36.0, 560.0, 1260.0, 480.0});
-    return sheet;
-}
-
-DrawingSheet SheetComposer::BuildDefaultE101Sheet(const IfcDocument& doc) {
-    DrawingSheet sheet;
-    sheet.sheetNumber = "E101";
-    sheet.sheetTitle = "Lighting & Power Plan";
-    // The lamps are placed in rooms, so a level without any has nothing to show.
-    std::vector<IfcLevel> levels;
-    for (const auto& level : doc.Levels()) {
-        const bool hasRoom = std::any_of(doc.Elements().begin(), doc.Elements().end(), [&](const IfcElement& each) {
-            return each.type == IfcElementType::Space && each.levelGlobalId == level.globalId;
-        });
-        if (hasRoom && levels.size() < 2) {
-            levels.push_back(level);
-        }
-    }
-    if (levels.empty() && !doc.Levels().empty()) {
-        levels.push_back(doc.Levels().front());
-    }
-    if (levels.empty()) {
-        levels.push_back({"LVL_1", "Level 1", 0.0});
-    }
-    const double width = levels.size() == 1 ? 1260.0 : 620.0;
-    double left = 36.0;
-    for (const auto& level : levels) {
-        sheet.viewports.push_back({level.name + " Lighting", SheetViewKind::ReflectedCeilingPlan, level.globalId, 'Y', MiddleCut(doc, 'Y'), ElevationDirection::South, "Not to scale", left, 36.0, width, 960.0});
-        left += width + 20.0;
-    }
-    return sheet;
-}
-
-Result<std::string> SheetComposer::ComposeSheetSvg(
-    const IfcDocument& doc,
-    const DrawingSheet& sheet) {
-    if (sheet.viewports.empty()) {
+Result<std::string> SheetDrawing::Run() {
+    if (sheet_.viewports.empty()) {
         return Result<std::string>::Failure("Cannot compose sheet with zero viewports.");
     }
 
-    const int W = sheet.sheetWidthPx;
-    const int H = sheet.sheetHeightPx;
-    const int tbWidth = 260;
-    const int tbX = W - tbWidth - 18;
+    const int W = sheet_.sheetWidthPx;
+    H_ = sheet_.sheetHeightPx;
+    tbX_ = W - tbWidth_ - 18;
 
-    std::ostringstream out;
-    out << std::fixed << std::setprecision(1);
-    out << "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n";
-    out << "<svg xmlns=\"http://www.w3.org/2000/svg\" width=\"" << W
-        << "\" height=\"" << H << "\" viewBox=\"0 0 " << W << " " << H << "\">\n";
-    out << "<rect width=\"100%\" height=\"100%\" fill=\"#f8fafc\"/>\n";
+    out_ << std::fixed << std::setprecision(1);
+    out_ << "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n";
+    out_ << "<svg xmlns=\"http://www.w3.org/2000/svg\" width=\"" << W
+         << "\" height=\"" << H_ << "\" viewBox=\"0 0 " << W << " " << H_ << "\">\n";
+    out_ << "<rect width=\"100%\" height=\"100%\" fill=\"#f8fafc\"/>\n";
     // Outer sheet border
-    out << "<rect x=\"14\" y=\"14\" width=\"" << (W - 28) << "\" height=\"" << (H - 28)
-        << "\" fill=\"#ffffff\" stroke=\"#0f172a\" stroke-width=\"2.5\"/>\n";
+    out_ << "<rect x=\"14\" y=\"14\" width=\"" << (W - 28) << "\" height=\"" << (H_ - 28)
+         << "\" fill=\"#ffffff\" stroke=\"#0f172a\" stroke-width=\"2.5\"/>\n";
 
     // Render embedded viewports using nested <svg> elements
-    int vpIdx = 1;
-    for (const auto& vp : sheet.viewports) {
+    if (const std::string problem = DrawViewports(); !problem.empty()) {
+        return Result<std::string>::Failure(problem);
+    }
+
+    // Right-hand Revit-style vertical title block strip
+    out_ << "<rect x=\"" << tbX_ << "\" y=\"18\" width=\"" << tbWidth_ << "\" height=\"" << (H_ - 36)
+         << "\" fill=\"#f8fafc\" stroke=\"#0f172a\" stroke-width=\"2\"/>\n";
+
+    // Project / Branding header
+    WriteProjectName(out_, doc_.ProjectName(), tbX_, tbWidth_);
+
+    DrawRevisions();
+
+    // Bottom Sheet Metadata & Giant Sheet Number
+    metaY_ = H_ - 222;
+    DrawLegend();
+    DrawTitle();
+
+    out_ << "</svg>\n";
+    return Result<std::string>::Success(out_.str());
+}
+
+std::string SheetDrawing::DrawViewports() {
+    for (const auto& vp : sheet_.viewports) {
         Drawing2DOptions opt;
         // As wide as its place, and not much larger, or the names in it would be too small to read
         constexpr double kShrink = 1.5;
@@ -289,25 +135,25 @@ Result<std::string> SheetComposer::ComposeSheetSvg(
         opt.showHeader = false;
         opt.showTitleBlock = false;
         opt.showOuterBorder = false;
-        opt.showClashes = sheet.showClashes;
+        opt.showClashes = sheet_.showClashes;
 
         Result<std::string> viewSvg;
         switch (vp.kind) {
         case SheetViewKind::FloorPlan:
-            viewSvg = Drawing2DGenerator::GenerateFloorPlanSvg(doc, vp.levelGlobalId, opt);
+            viewSvg = Drawing2DGenerator::GenerateFloorPlanSvg(doc_, vp.levelGlobalId, opt);
             break;
         case SheetViewKind::Section:
-            viewSvg = Drawing2DGenerator::GenerateSectionSvg(doc, vp.cutAxis, vp.cutPositionMeters, opt);
+            viewSvg = Drawing2DGenerator::GenerateSectionSvg(doc_, vp.cutAxis, vp.cutPositionMeters, opt);
             break;
         case SheetViewKind::Elevation:
-            viewSvg = Drawing2DGenerator::GenerateElevationSvg(doc, vp.elevationDir, opt);
+            viewSvg = Drawing2DGenerator::GenerateElevationSvg(doc_, vp.elevationDir, opt);
             break;
         case SheetViewKind::ReflectedCeilingPlan:
-            viewSvg = Drawing2DGenerator::GenerateRcpSvg(doc, vp.levelGlobalId, opt);
+            viewSvg = Drawing2DGenerator::GenerateRcpSvg(doc_, vp.levelGlobalId, opt);
             break;
         }
         if (!viewSvg.ok) {
-            return Result<std::string>::Failure("Viewport '" + vp.viewTitle + "' failed: " + viewSvg.error);
+            return "Viewport '" + vp.viewTitle + "' failed: " + viewSvg.error;
         }
 
         // Viewport frame (use <g transform=...> for universal SVG Tiny / QtSvg compatibility)
@@ -316,131 +162,149 @@ Result<std::string> SheetComposer::ComposeSheetSvg(
         const double s = std::min(innerW / opt.canvasWidthPx, innerH / opt.canvasHeightPx);
         const double tx = vp.x + (vp.width - opt.canvasWidthPx * s) * 0.5;
         const double ty = vp.y + 4.0 + (innerH - opt.canvasHeightPx * s) * 0.5;
-        out << "<rect x=\"" << vp.x << "\" y=\"" << vp.y
-            << "\" width=\"" << vp.width << "\" height=\"" << vp.height
-            << "\" fill=\"#ffffff\" stroke=\"#cbd5e1\" stroke-width=\"1\"/>\n";
-        out << "<g transform=\"translate(" << tx << "," << ty << ") scale(" << std::setprecision(4) << s << std::setprecision(1) << ")\">\n";
-        out << ExtractInnerSvg(viewSvg.value);
-        out << "</g>\n";
+        out_ << "<rect x=\"" << vp.x << "\" y=\"" << vp.y
+             << "\" width=\"" << vp.width << "\" height=\"" << vp.height
+             << "\" fill=\"#ffffff\" stroke=\"#cbd5e1\" stroke-width=\"1\"/>\n";
+        out_ << "<g transform=\"translate(" << tx << "," << ty << ") scale(" << std::setprecision(4) << s << std::setprecision(1) << ")\">\n";
+        out_ << ExtractInnerSvg(viewSvg.value);
+        out_ << "</g>\n";
 
         // Revit-style circular viewport callout bubble
         const double cy = vp.y + vp.height - 16.0;
-        out << "<circle cx=\"" << (vp.x + 22.0) << "\" cy=\"" << cy
-            << "\" r=\"13\" fill=\"#0f172a\"/>\n";
-        out << "<text x=\"" << (vp.x + 22.0) << "\" y=\"" << (cy + 4.0)
-            << "\" text-anchor=\"middle\" font-family=\"sans-serif\" font-size=\"12\" font-weight=\"bold\" fill=\"#ffffff\">"
-            << vpIdx++ << "</text>\n";
-        out << "<text x=\"" << (vp.x + 44.0) << "\" y=\"" << (cy - 1.0)
-            << "\" font-family=\"sans-serif\" font-size=\"12\" font-weight=\"bold\" fill=\"#0f172a\">"
-            << EscapeXmlSheet(vp.viewTitle) << "</text>\n";
-        out << "<text x=\"" << (vp.x + 44.0) << "\" y=\"" << (cy + 12.0)
-            << "\" font-family=\"sans-serif\" font-size=\"10\" fill=\"#475569\">"
-            << EscapeXmlSheet(vp.scaleLabel) << "</text>\n";
-        out << "<line x1=\"" << (vp.x + 36.0) << "\" y1=\"" << (cy + 2.0)
-            << "\" x2=\"" << (vp.x + std::min(vp.width - 16.0, 280.0)) << "\" y2=\"" << (cy + 2.0)
-            << "\" stroke=\"#0f172a\" stroke-width=\"1.2\"/>\n";
+        out_ << "<circle cx=\"" << (vp.x + 22.0) << "\" cy=\"" << cy
+             << "\" r=\"13\" fill=\"#0f172a\"/>\n";
+        out_ << "<text x=\"" << (vp.x + 22.0) << "\" y=\"" << (cy + 4.0)
+             << "\" text-anchor=\"middle\" font-family=\"sans-serif\" font-size=\"12\" font-weight=\"bold\" fill=\"#ffffff\">"
+             << vpIdx_++ << "</text>\n";
+        out_ << "<text x=\"" << (vp.x + 44.0) << "\" y=\"" << (cy - 1.0)
+             << "\" font-family=\"sans-serif\" font-size=\"12\" font-weight=\"bold\" fill=\"#0f172a\">"
+             << EscapeXmlSheet(vp.viewTitle) << "</text>\n";
+        out_ << "<text x=\"" << (vp.x + 44.0) << "\" y=\"" << (cy + 12.0)
+             << "\" font-family=\"sans-serif\" font-size=\"10\" fill=\"#475569\">"
+             << EscapeXmlSheet(vp.scaleLabel) << "</text>\n";
+        out_ << "<line x1=\"" << (vp.x + 36.0) << "\" y1=\"" << (cy + 2.0)
+             << "\" x2=\"" << (vp.x + std::min(vp.width - 16.0, 280.0)) << "\" y2=\"" << (cy + 2.0)
+             << "\" stroke=\"#0f172a\" stroke-width=\"1.2\"/>\n";
     }
+    return {};
+}
 
-    // Right-hand Revit-style vertical title block strip
-    out << "<rect x=\"" << tbX << "\" y=\"18\" width=\"" << tbWidth << "\" height=\"" << (H - 36)
-        << "\" fill=\"#f8fafc\" stroke=\"#0f172a\" stroke-width=\"2\"/>\n";
-
-    // Project / Branding header
-    WriteProjectName(out, doc.ProjectName(), tbX, tbWidth);
-
+void SheetDrawing::DrawRevisions() {
     // North Arrow
-    const int naX = tbX + tbWidth / 2;
+    const int naX = tbX_ + tbWidth_ / 2;
     const int naY = 148;
-    out << "<circle cx=\"" << naX << "\" cy=\"" << naY << "\" r=\"26\" fill=\"none\" stroke=\"#0f172a\" stroke-width=\"1.5\"/>\n";
-    out << "<polygon points=\"" << naX << "," << (naY - 22) << " " << (naX - 9) << "," << (naY + 12)
-        << " " << naX << "," << (naY + 4) << " " << (naX + 9) << "," << (naY + 12)
-        << "\" fill=\"#0f172a\"/>\n";
-    out << "<text x=\"" << naX << "\" y=\"" << (naY + 40)
-        << "\" text-anchor=\"middle\" font-family=\"sans-serif\" font-size=\"11\" font-weight=\"bold\" fill=\"#0f172a\">NORTH</text>\n";
+    out_ << "<circle cx=\"" << naX << "\" cy=\"" << naY << "\" r=\"26\" fill=\"none\" stroke=\"#0f172a\" stroke-width=\"1.5\"/>\n";
+    out_ << "<polygon points=\"" << naX << "," << (naY - 22) << " " << (naX - 9) << "," << (naY + 12)
+         << " " << naX << "," << (naY + 4) << " " << (naX + 9) << "," << (naY + 12)
+         << "\" fill=\"#0f172a\"/>\n";
+    out_ << "<text x=\"" << naX << "\" y=\"" << (naY + 40)
+         << "\" text-anchor=\"middle\" font-family=\"sans-serif\" font-size=\"11\" font-weight=\"bold\" fill=\"#0f172a\">NORTH</text>\n";
 
     // Revision Schedule Table
     int revY = 230;
-    out << "<text x=\"" << (tbX + 12) << "\" y=\"" << revY
-        << "\" font-family=\"sans-serif\" font-size=\"11\" font-weight=\"bold\" fill=\"#0f172a\">REVISIONS</text>\n";
+    out_ << "<text x=\"" << (tbX_ + 12) << "\" y=\"" << revY
+         << "\" font-family=\"sans-serif\" font-size=\"11\" font-weight=\"bold\" fill=\"#0f172a\">REVISIONS</text>\n";
     revY += 8;
-    out << "<line x1=\"" << tbX << "\" y1=\"" << revY << "\" x2=\"" << (tbX + tbWidth) << "\" y2=\"" << revY
-        << "\" stroke=\"#0f172a\" stroke-width=\"1\"/>\n";
-    for (const auto& rev : sheet.revisions) {
+    out_ << "<line x1=\"" << tbX_ << "\" y1=\"" << revY << "\" x2=\"" << (tbX_ + tbWidth_) << "\" y2=\"" << revY
+         << "\" stroke=\"#0f172a\" stroke-width=\"1\"/>\n";
+    for (const auto& rev : sheet_.revisions) {
         revY += 20;
-        out << "<text x=\"" << (tbX + 12) << "\" y=\"" << revY
-            << "\" font-family=\"sans-serif\" font-size=\"10\" fill=\"#1e293b\">"
-            << EscapeXmlSheet(rev.revisionId) << " | " << EscapeXmlSheet(rev.date)
-            << " | " << EscapeXmlSheet(rev.description) << "</text>\n";
+        out_ << "<text x=\"" << (tbX_ + 12) << "\" y=\"" << revY
+             << "\" font-family=\"sans-serif\" font-size=\"10\" fill=\"#1e293b\">"
+             << EscapeXmlSheet(rev.revisionId) << " | " << EscapeXmlSheet(rev.date)
+             << " | " << EscapeXmlSheet(rev.description) << "</text>\n";
     }
+}
 
-    // Bottom Sheet Metadata & Giant Sheet Number
-    const int metaY = H - 222;
+void SheetDrawing::DrawLegend() {
     // Compact Keynote / Symbol Legend in Title Block
     int legY = 320;
-    out << "<text x=\"" << (tbX + 12) << "\" y=\"" << legY << "\" font-family=\"sans-serif\" font-size=\"11\" font-weight=\"bold\" fill=\"#0f172a\">SYMBOL LEGEND</text>\n";
+    out_ << "<text x=\"" << (tbX_ + 12) << "\" y=\"" << legY
+         << "\" font-family=\"sans-serif\" font-size=\"11\" font-weight=\"bold\" fill=\"#0f172a\">SYMBOL LEGEND</text>\n";
     legY += 8;
-    out << "<line x1=\"" << tbX << "\" y1=\"" << legY << "\" x2=\"" << (tbX + tbWidth) << "\" y2=\"" << legY << "\" stroke=\"#0f172a\" stroke-width=\"1\"/>\n";
+    out_ << "<line x1=\"" << tbX_ << "\" y1=\"" << legY << "\" x2=\"" << (tbX_ + tbWidth_) << "\" y2=\"" << legY
+         << "\" stroke=\"#0f172a\" stroke-width=\"1\"/>\n";
     legY += 20;
-    out << "<circle cx=\"" << (tbX + 24) << "\" cy=\"" << (legY - 3) << "\" r=\"8\" fill=\"#fef3c7\" stroke=\"#b45309\" stroke-width=\"1.2\"/>\n";
-    out << "<text x=\"" << (tbX + 24) << "\" y=\"" << legY << "\" text-anchor=\"middle\" font-family=\"sans-serif\" font-size=\"7\" font-weight=\"bold\" fill=\"#78350f\">D1</text>\n";
-    out << "<text x=\"" << (tbX + 42) << "\" y=\"" << legY << "\" font-family=\"sans-serif\" font-size=\"10\" fill=\"#334155\">Door Tag</text>\n";
+    out_ << "<circle cx=\"" << (tbX_ + 24) << "\" cy=\"" << (legY - 3) << "\" r=\"8\" fill=\"#fef3c7\" stroke=\"#b45309\" stroke-width=\"1.2\"/>\n";
+    out_
+        << "<text x=\"" << (tbX_ + 24) << "\" y=\"" << legY
+        << "\" text-anchor=\"middle\" font-family=\"sans-serif\" font-size=\"7\" font-weight=\"bold\" fill=\"#78350f\">D1</text>\n";
+    out_ << "<text x=\"" << (tbX_ + 42) << "\" y=\"" << legY << "\" font-family=\"sans-serif\" font-size=\"10\" fill=\"#334155\">Door Tag</text>\n";
     legY += 24;
-    out << "<polygon points=\"" << (tbX + 24) << "," << (legY - 11) << " " << (tbX + 32) << "," << (legY - 3) << " "
-        << (tbX + 24) << "," << (legY + 5) << " " << (tbX + 16) << "," << (legY - 3) << "\" fill=\"#e0f2fe\" stroke=\"#0369a1\" stroke-width=\"1.2\"/>\n";
-    out << "<text x=\"" << (tbX + 24) << "\" y=\"" << (legY - 0.5) << "\" text-anchor=\"middle\" font-family=\"sans-serif\" font-size=\"6.5\" font-weight=\"bold\" fill=\"#0c4a6e\">W1</text>\n";
-    out << "<text x=\"" << (tbX + 42) << "\" y=\"" << legY << "\" font-family=\"sans-serif\" font-size=\"10\" fill=\"#334155\">Window Tag</text>\n";
+    out_ << "<polygon points=\"" << (tbX_ + 24) << "," << (legY - 11) << " " << (tbX_ + 32) << "," << (legY - 3) << " "
+         << (tbX_ + 24) << "," << (legY + 5) << " " << (tbX_ + 16) << "," << (legY - 3)
+         << "\" fill=\"#e0f2fe\" stroke=\"#0369a1\" stroke-width=\"1.2\"/>\n";
+    out_
+        << "<text x=\"" << (tbX_ + 24) << "\" y=\"" << (legY - 0.5)
+        << "\" text-anchor=\"middle\" font-family=\"sans-serif\" font-size=\"6.5\" font-weight=\"bold\" fill=\"#0c4a6e\">W1</text>\n";
+    out_ << "<text x=\"" << (tbX_ + 42) << "\" y=\"" << legY << "\" font-family=\"sans-serif\" font-size=\"10\" fill=\"#334155\">Window Tag</text>\n";
     legY += 24;
-    if (sheet.showClashes) {
-        out << "<rect x=\"" << (tbX + 16) << "\" y=\"" << (legY - 10) << "\" width=\"16\" height=\"12\" fill=\"#fca5a5\" stroke=\"#b91c1c\" stroke-width=\"1.2\"/>\n";
-        out << "<text x=\"" << (tbX + 42) << "\" y=\"" << legY << "\" font-family=\"sans-serif\" font-size=\"10\" fill=\"#334155\">Active Clash</text>\n";
+    if (sheet_.showClashes) {
+        out_ << "<rect x=\"" << (tbX_ + 16) << "\" y=\"" << (legY - 10)
+             << "\" width=\"16\" height=\"12\" fill=\"#fca5a5\" stroke=\"#b91c1c\" stroke-width=\"1.2\"/>\n";
+        out_ << "<text x=\"" << (tbX_ + 42) << "\" y=\"" << legY
+             << "\" font-family=\"sans-serif\" font-size=\"10\" fill=\"#334155\">Active Clash</text>\n";
         legY += 24;
     }
-    out << "<line x1=\"" << (tbX + 14) << "\" y1=\"" << (legY - 4) << "\" x2=\"" << (tbX + 34) << "\" y2=\"" << (legY - 4) << "\" stroke=\"#0f172a\" stroke-width=\"1.5\" stroke-dasharray=\"6,2,2,2\"/>\n";
-    out << "<text x=\"" << (tbX + 42) << "\" y=\"" << legY << "\" font-family=\"sans-serif\" font-size=\"10\" fill=\"#334155\">Section Cut Line</text>\n";
-    if (!sheet.keynotes.empty()) {
+    out_ << "<line x1=\"" << (tbX_ + 14) << "\" y1=\"" << (legY - 4) << "\" x2=\"" << (tbX_ + 34) << "\" y2=\"" << (legY - 4)
+         << "\" stroke=\"#0f172a\" stroke-width=\"1.5\" stroke-dasharray=\"6,2,2,2\"/>\n";
+    out_ << "<text x=\"" << (tbX_ + 42) << "\" y=\"" << legY
+         << "\" font-family=\"sans-serif\" font-size=\"10\" fill=\"#334155\">Section Cut Line</text>\n";
+    if (!sheet_.keynotes.empty()) {
         int knY = legY + 34;
-        out << "<text x=\"" << (tbX + 12) << "\" y=\"" << knY << "\" font-family=\"sans-serif\" font-size=\"11\" font-weight=\"bold\" fill=\"#0f172a\">KEYNOTES</text>\n";
+        out_ << "<text x=\"" << (tbX_ + 12) << "\" y=\"" << knY
+             << "\" font-family=\"sans-serif\" font-size=\"11\" font-weight=\"bold\" fill=\"#0f172a\">KEYNOTES</text>\n";
         knY += 8;
-        out << "<line x1=\"" << tbX << "\" y1=\"" << knY << "\" x2=\"" << (tbX + tbWidth) << "\" y2=\"" << knY << "\" stroke=\"#0f172a\" stroke-width=\"1\"/>\n";
-        for (const auto& kn : sheet.keynotes) {
+        out_ << "<line x1=\"" << tbX_ << "\" y1=\"" << knY << "\" x2=\"" << (tbX_ + tbWidth_) << "\" y2=\"" << knY
+             << "\" stroke=\"#0f172a\" stroke-width=\"1\"/>\n";
+        for (const auto& kn : sheet_.keynotes) {
             knY += 18;
-            if (knY > metaY - 12) break;
-            out << "<text x=\"" << (tbX + 12) << "\" y=\"" << knY << "\" font-family=\"sans-serif\" font-size=\"9\" fill=\"#334155\">"
-                << EscapeXmlSheet(kn) << "</text>\n";
+            if (knY > metaY_ - 12) break;
+            out_ << "<text x=\"" << (tbX_ + 12) << "\" y=\"" << knY << "\" font-family=\"sans-serif\" font-size=\"9\" fill=\"#334155\">"
+                 << EscapeXmlSheet(kn) << "</text>\n";
         }
     }
-    out << "<line x1=\"" << tbX << "\" y1=\"" << metaY << "\" x2=\"" << (tbX + tbWidth) << "\" y2=\"" << metaY
-        << "\" stroke=\"#0f172a\" stroke-width=\"1.5\"/>\n";
-    out << "<text x=\"" << (tbX + 12) << "\" y=\"" << (metaY + 22)
-        << "\" font-family=\"sans-serif\" font-size=\"9.5\" fill=\"#64748b\">CLIENT: "
-        << EscapeXmlSheet(sheet.clientName) << "</text>\n";
-    out << "<text x=\"" << (tbX + 12) << "\" y=\"" << (metaY + 37)
-        << "\" font-family=\"sans-serif\" font-size=\"9.5\" fill=\"#64748b\">"
-        << EscapeXmlSheet(sheet.projectAddress) << "</text>\n";
-    out << "<text x=\"" << (tbX + 12) << "\" y=\"" << (metaY + 56)
-        << "\" font-family=\"sans-serif\" font-size=\"10\" fill=\"#64748b\">SHEET TITLE</text>\n";
-    out << "<text x=\"" << (tbX + 12) << "\" y=\"" << (metaY + 74)
-        << "\" font-family=\"sans-serif\" font-size=\"" << FontFor(sheet.sheetTitle, 11.0, tbWidth - 24.0) << "\" font-weight=\"bold\" fill=\"#0f172a\">"
-        << EscapeXmlSheet(sheet.sheetTitle) << "</text>\n";
-    out << "<text x=\"" << (tbX + 12) << "\" y=\"" << (metaY + 94)
-        << "\" font-family=\"sans-serif\" font-size=\"9.5\" fill=\"#475569\">Drawn: "
-        << EscapeXmlSheet(sheet.drawnBy) << "</text>\n";
-    out << "<text x=\"" << (tbX + 12) << "\" y=\"" << (metaY + 109)
-        << "\" font-family=\"sans-serif\" font-size=\"9.5\" fill=\"#475569\">Checked: "
-        << EscapeXmlSheet(sheet.checkedBy) << "</text>\n";
-    out << "<text x=\"" << (tbX + 12) << "\" y=\"" << (metaY + 122)
-        << "\" font-family=\"sans-serif\" font-size=\"9.5\" fill=\"#475569\">Date: "
-        << EscapeXmlSheet(sheet.issueDate) << "</text>\n";
+}
 
-    out << "<rect x=\"" << tbX << "\" y=\"" << (H - 86) << "\" width=\"" << tbWidth << "\" height=\"68\" fill=\"#e2e8f0\" stroke=\"#0f172a\" stroke-width=\"1.5\"/>\n";
-    out << "<text x=\"" << (tbX + 12) << "\" y=\"" << (H - 66)
-        << "\" font-family=\"sans-serif\" font-size=\"10\" fill=\"#475569\">SHEET NO.</text>\n";
-    out << "<text x=\"" << (tbX + tbWidth / 2) << "\" y=\"" << (H - 30)
-        << "\" text-anchor=\"middle\" font-family=\"sans-serif\" font-size=\"32\" font-weight=\"bold\" fill=\"#0f172a\">"
-        << EscapeXmlSheet(sheet.sheetNumber) << "</text>\n";
+void SheetDrawing::DrawTitle() {
+    out_ << "<line x1=\"" << tbX_ << "\" y1=\"" << metaY_ << "\" x2=\"" << (tbX_ + tbWidth_) << "\" y2=\"" << metaY_
+         << "\" stroke=\"#0f172a\" stroke-width=\"1.5\"/>\n";
+    out_ << "<text x=\"" << (tbX_ + 12) << "\" y=\"" << (metaY_ + 22)
+         << "\" font-family=\"sans-serif\" font-size=\"9.5\" fill=\"#64748b\">CLIENT: "
+         << EscapeXmlSheet(sheet_.clientName) << "</text>\n";
+    out_ << "<text x=\"" << (tbX_ + 12) << "\" y=\"" << (metaY_ + 37)
+         << "\" font-family=\"sans-serif\" font-size=\"9.5\" fill=\"#64748b\">"
+         << EscapeXmlSheet(sheet_.projectAddress) << "</text>\n";
+    out_ << "<text x=\"" << (tbX_ + 12) << "\" y=\"" << (metaY_ + 56)
+         << "\" font-family=\"sans-serif\" font-size=\"10\" fill=\"#64748b\">SHEET TITLE</text>\n";
+    out_ << "<text x=\"" << (tbX_ + 12) << "\" y=\"" << (metaY_ + 74) << "\" font-family=\"sans-serif\" font-size=\""
+         << FontFor(sheet_.sheetTitle, 11.0, tbWidth_ - 24.0) << "\" font-weight=\"bold\" fill=\"#0f172a\">"
+         << EscapeXmlSheet(sheet_.sheetTitle) << "</text>\n";
+    out_ << "<text x=\"" << (tbX_ + 12) << "\" y=\"" << (metaY_ + 94)
+         << "\" font-family=\"sans-serif\" font-size=\"9.5\" fill=\"#475569\">Drawn: "
+         << EscapeXmlSheet(sheet_.drawnBy) << "</text>\n";
+    out_ << "<text x=\"" << (tbX_ + 12) << "\" y=\"" << (metaY_ + 109)
+         << "\" font-family=\"sans-serif\" font-size=\"9.5\" fill=\"#475569\">Checked: "
+         << EscapeXmlSheet(sheet_.checkedBy) << "</text>\n";
+    out_ << "<text x=\"" << (tbX_ + 12) << "\" y=\"" << (metaY_ + 122)
+         << "\" font-family=\"sans-serif\" font-size=\"9.5\" fill=\"#475569\">Date: "
+         << EscapeXmlSheet(sheet_.issueDate) << "</text>\n";
 
-    out << "</svg>\n";
-    return Result<std::string>::Success(out.str());
+    out_ << "<rect x=\"" << tbX_ << "\" y=\"" << (H_ - 86) << "\" width=\"" << tbWidth_
+         << "\" height=\"68\" fill=\"#e2e8f0\" stroke=\"#0f172a\" stroke-width=\"1.5\"/>\n";
+    out_ << "<text x=\"" << (tbX_ + 12) << "\" y=\"" << (H_ - 66)
+         << "\" font-family=\"sans-serif\" font-size=\"10\" fill=\"#475569\">SHEET NO.</text>\n";
+    out_ << "<text x=\"" << (tbX_ + tbWidth_ / 2) << "\" y=\"" << (H_ - 30)
+         << "\" text-anchor=\"middle\" font-family=\"sans-serif\" font-size=\"32\" font-weight=\"bold\" fill=\"#0f172a\">"
+         << EscapeXmlSheet(sheet_.sheetNumber) << "</text>\n";
+}
+
+} // namespace
+
+Result<std::string> SheetComposer::ComposeSheetSvg(
+    const IfcDocument& doc,
+    const DrawingSheet& sheet) {
+    return SheetDrawing(doc, sheet).Run();
 }
 
 Result<bool> SheetComposer::WriteSheetSvg(
@@ -501,7 +365,7 @@ Result<std::string> SheetComposer::ComposeCoverSheetSvg(const IfcDocument& doc) 
     out << "<text x=\"1090\" y=\"408\" font-family=\"sans-serif\" font-size=\"14\" fill=\"#334155\">Family Types: " << doc.FamilyTypes().size() << "</text>\n";
     out << "<text x=\"1090\" y=\"440\" font-family=\"sans-serif\" font-size=\"14\" fill=\"#334155\">Elements: " << doc.Elements().size() << "</text>\n";
     out << "<text x=\"1090\" y=\"472\" font-family=\"sans-serif\" font-size=\"14\" fill=\"#334155\">Active Clashes: " << doc.DetectClashes(true, 0.0).size() << "</text>\n";
-    out << "<text x=\"1090\" y=\"520\" font-family=\"sans-serif\" font-size=\"13\" fill=\"#64748b\">Made with SPARK3D</text>\n";
+    out << "<text x=\"1090\" y=\"520\" font-family=\"sans-serif\" font-size=\"13\" fill=\"#64748b\">Made with Spark Designer</text>\n";
     out << "<text x=\"1090\" y=\"544\" font-family=\"sans-serif\" font-size=\"13\" fill=\"#64748b\">ISO-10303-21 IFC4 Native Model</text>\n";
 
     out << "<text x=\"1480\" y=\"1035\" text-anchor=\"end\" font-family=\"sans-serif\" font-size=\"48\" font-weight=\"bold\" fill=\"#0f172a\">G001</text>\n";
@@ -644,114 +508,183 @@ Result<std::string> SheetComposer::ComposeDoorWindowLegendSheetSvg(const IfcDocu
     return Result<std::string>::Success(out.str());
 }
 
-Result<std::string> SheetComposer::ComposeScheduleSheetSvg(const IfcDocument& doc) {
+namespace {
+
+/// Draws a sheet with lists of parts as SVG
+class ScheduleDrawing {
+public:
+    explicit ScheduleDrawing(const IfcDocument& doc) : doc_(doc) {}
+
+    Result<std::string> Run();
+
+private:
+    void DrawTypes();
+    void DrawElements();
+
+    const IfcDocument& doc_;
+    std::ostringstream out_;
+    int y_ = 96;
+};
+
+Result<std::string> ScheduleDrawing::Run() {
     const int W = 1600;
     const int H = 1100;
     const int tbW = 260;
     const int tbX = W - tbW - 18;
-    std::ostringstream out;
-    out << std::fixed << std::setprecision(1);
-    out << "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n";
-    out << "<svg xmlns=\"http://www.w3.org/2000/svg\" width=\"" << W << "\" height=\"" << H
-        << "\" viewBox=\"0 0 " << W << " " << H << "\">\n";
-    out << "<rect width=\"100%\" height=\"100%\" fill=\"#f8fafc\"/>\n";
-    out << "<rect x=\"14\" y=\"14\" width=\"" << (W - 28) << "\" height=\"" << (H - 28)
-        << "\" fill=\"#ffffff\" stroke=\"#0f172a\" stroke-width=\"2.5\"/>\n";
+    out_ << std::fixed << std::setprecision(1);
+    out_ << "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n";
+    out_ << "<svg xmlns=\"http://www.w3.org/2000/svg\" width=\"" << W << "\" height=\"" << H
+         << "\" viewBox=\"0 0 " << W << " " << H << "\">\n";
+    out_ << "<rect width=\"100%\" height=\"100%\" fill=\"#f8fafc\"/>\n";
+    out_ << "<rect x=\"14\" y=\"14\" width=\"" << (W - 28) << "\" height=\"" << (H - 28)
+         << "\" fill=\"#ffffff\" stroke=\"#0f172a\" stroke-width=\"2.5\"/>\n";
 
     // Header
-    out << "<text x=\"40\" y=\"58\" font-family=\"sans-serif\" font-size=\"22\" font-weight=\"bold\" fill=\"#0f172a\">"
-        << EscapeXmlSheet(doc.ProjectName()) << " — Project Schedules</text>\n";
+    out_ << "<text x=\"40\" y=\"58\" font-family=\"sans-serif\" font-size=\"22\" font-weight=\"bold\" fill=\"#0f172a\">"
+         << EscapeXmlSheet(doc_.ProjectName()) << " — Project Schedules</text>\n";
 
+    DrawTypes();
+    DrawElements();
+
+    // Right-hand title block
+    out_ << "<rect x=\"" << tbX << "\" y=\"18\" width=\"" << tbW << "\" height=\"" << (H - 36)
+         << "\" fill=\"#f8fafc\" stroke=\"#0f172a\" stroke-width=\"2\"/>\n";
+    WriteProjectName(out_, doc_.ProjectName(), tbX, tbW);
+    out_ << "<rect x=\"" << tbX << "\" y=\"" << (H - 86) << "\" width=\"" << tbW
+         << "\" height=\"68\" fill=\"#e2e8f0\" stroke=\"#0f172a\" stroke-width=\"1.5\"/>\n";
+    out_ << "<text x=\"" << (tbX + 12) << "\" y=\"" << (H - 66)
+         << "\" font-family=\"sans-serif\" font-size=\"10\" fill=\"#475569\">SHEET NO.</text>\n";
+    out_
+        << "<text x=\"" << (tbX + tbW / 2) << "\" y=\"" << (H - 30)
+        << "\" text-anchor=\"middle\" font-family=\"sans-serif\" font-size=\"32\" font-weight=\"bold\" fill=\"#0f172a\">P101</text>\n";
+    out_ << "</svg>\n";
+    return Result<std::string>::Success(out_.str());
+}
+
+void ScheduleDrawing::DrawTypes() {
     // QTO & Cost Schedule Table
-    int y = 96;
-    out << "<text x=\"40\" y=\"" << y << "\" font-family=\"sans-serif\" font-size=\"14\" font-weight=\"bold\" fill=\"#0f172a\">QUANTITY TAKE-OFF</text>\n";
-    y += 12;
-    out << "<rect x=\"40\" y=\"" << y << "\" width=\"1240\" height=\"26\" fill=\"#0f172a\"/>\n";
-    out << "<text x=\"50\" y=\"" << (y + 18) << "\" font-family=\"sans-serif\" font-size=\"11\" font-weight=\"bold\" fill=\"#ffffff\">ENTITY</text>\n";
-    out << "<text x=\"240\" y=\"" << (y + 18) << "\" font-family=\"sans-serif\" font-size=\"11\" font-weight=\"bold\" fill=\"#ffffff\">LEVEL</text>\n";
-    out << "<text x=\"470\" y=\"" << (y + 18) << "\" font-family=\"sans-serif\" font-size=\"11\" font-weight=\"bold\" fill=\"#ffffff\">MATERIAL</text>\n";
-    out << "<text x=\"780\" y=\"" << (y + 18) << "\" font-family=\"sans-serif\" font-size=\"11\" font-weight=\"bold\" fill=\"#ffffff\">COUNT</text>\n";
-    out << "<text x=\"880\" y=\"" << (y + 18) << "\" font-family=\"sans-serif\" font-size=\"11\" font-weight=\"bold\" fill=\"#ffffff\">VOLUME (m3)</text>\n";
-    y += 26;
+    out_ << "<text x=\"40\" y=\"" << y_
+         << "\" font-family=\"sans-serif\" font-size=\"14\" font-weight=\"bold\" fill=\"#0f172a\">QUANTITY TAKE-OFF</text>\n";
+    y_ += 12;
+    out_ << "<rect x=\"40\" y=\"" << y_ << "\" width=\"1240\" height=\"26\" fill=\"#0f172a\"/>\n";
+    out_ << "<text x=\"50\" y=\"" << (y_ + 18)
+         << "\" font-family=\"sans-serif\" font-size=\"11\" font-weight=\"bold\" fill=\"#ffffff\">ENTITY</text>\n";
+    out_ << "<text x=\"240\" y=\"" << (y_ + 18)
+         << "\" font-family=\"sans-serif\" font-size=\"11\" font-weight=\"bold\" fill=\"#ffffff\">LEVEL</text>\n";
+    out_ << "<text x=\"470\" y=\"" << (y_ + 18)
+         << "\" font-family=\"sans-serif\" font-size=\"11\" font-weight=\"bold\" fill=\"#ffffff\">MATERIAL</text>\n";
+    out_ << "<text x=\"780\" y=\"" << (y_ + 18)
+         << "\" font-family=\"sans-serif\" font-size=\"11\" font-weight=\"bold\" fill=\"#ffffff\">COUNT</text>\n";
+    out_ << "<text x=\"880\" y=\"" << (y_ + 18)
+         << "\" font-family=\"sans-serif\" font-size=\"11\" font-weight=\"bold\" fill=\"#ffffff\">VOLUME (m3)</text>\n";
+    y_ += 26;
 
     int rowIdx = 0;
-    for (const auto& r : doc.BuildSchedule()) {
-        if (y > 680) break;
+    for (const auto& r : doc_.BuildSchedule()) {
+        if (y_ > 680) break;
         const char* bg = (rowIdx++ % 2 == 0) ? "#f8fafc" : "#ffffff";
-        out << "<rect x=\"40\" y=\"" << y << "\" width=\"1240\" height=\"22\" fill=\"" << bg << "\" stroke=\"#cbd5e1\" stroke-width=\"0.7\"/>\n";
-        out << "<text x=\"50\" y=\"" << (y + 15) << "\" font-family=\"sans-serif\" font-size=\"10\" fill=\"#0f172a\">" << EscapeXmlSheet(ToIfcEntityName(r.type)) << "</text>\n";
-        out << "<text x=\"240\" y=\"" << (y + 15) << "\" font-family=\"sans-serif\" font-size=\"10\" fill=\"#0f172a\">" << EscapeXmlSheet(r.levelName) << "</text>\n";
-        out << "<text x=\"470\" y=\"" << (y + 15) << "\" font-family=\"sans-serif\" font-size=\"10\" fill=\"#0f172a\">" << EscapeXmlSheet(r.materialName) << "</text>\n";
-        out << "<text x=\"780\" y=\"" << (y + 15) << "\" font-family=\"sans-serif\" font-size=\"10\" fill=\"#0f172a\">" << r.count << "</text>\n";
-        out << "<text x=\"880\" y=\"" << (y + 15) << "\" font-family=\"sans-serif\" font-size=\"10\" fill=\"#0f172a\">" << std::setprecision(2) << r.totalVolumeM3 << "</text>\n";
-        y += 22;
+        out_ << "<rect x=\"40\" y=\"" << y_ << "\" width=\"1240\" height=\"22\" fill=\"" << bg << "\" stroke=\"#cbd5e1\" stroke-width=\"0.7\"/>\n";
+        out_ << "<text x=\"50\" y=\"" << (y_ + 15) << "\" font-family=\"sans-serif\" font-size=\"10\" fill=\"#0f172a\">"
+             << EscapeXmlSheet(ToIfcEntityName(r.type)) << "</text>\n";
+        out_ << "<text x=\"240\" y=\"" << (y_ + 15) << "\" font-family=\"sans-serif\" font-size=\"10\" fill=\"#0f172a\">"
+             << EscapeXmlSheet(r.levelName) << "</text>\n";
+        out_ << "<text x=\"470\" y=\"" << (y_ + 15) << "\" font-family=\"sans-serif\" font-size=\"10\" fill=\"#0f172a\">"
+             << EscapeXmlSheet(r.materialName) << "</text>\n";
+        out_ << "<text x=\"780\" y=\"" << (y_ + 15) << "\" font-family=\"sans-serif\" font-size=\"10\" fill=\"#0f172a\">" << r.count << "</text>\n";
+        out_ << "<text x=\"880\" y=\"" << (y_ + 15) << "\" font-family=\"sans-serif\" font-size=\"10\" fill=\"#0f172a\">"
+             << std::setprecision(2) << r.totalVolumeM3 << "</text>\n";
+        y_ += 22;
     }
 
     // Door & Window Schedule
-    y += 52;
-    out << "<text x=\"40\" y=\"" << y << "\" font-family=\"sans-serif\" font-size=\"14\" font-weight=\"bold\" fill=\"#0f172a\">DOOR &amp; WINDOW SCHEDULE</text>\n";
-    y += 12;
-    out << "<rect x=\"40\" y=\"" << y << "\" width=\"1240\" height=\"24\" fill=\"#334155\"/>\n";
-    out << "<text x=\"50\" y=\"" << (y + 16) << "\" font-family=\"sans-serif\" font-size=\"11\" font-weight=\"bold\" fill=\"#ffffff\">ID</text>\n";
-    out << "<text x=\"180\" y=\"" << (y + 16) << "\" font-family=\"sans-serif\" font-size=\"11\" font-weight=\"bold\" fill=\"#ffffff\">TYPE</text>\n";
-    out << "<text x=\"330\" y=\"" << (y + 16) << "\" font-family=\"sans-serif\" font-size=\"11\" font-weight=\"bold\" fill=\"#ffffff\">NAME</text>\n";
-    out << "<text x=\"600\" y=\"" << (y + 16) << "\" font-family=\"sans-serif\" font-size=\"11\" font-weight=\"bold\" fill=\"#ffffff\">W x H (m)</text>\n";
-    out << "<text x=\"730\" y=\"" << (y + 16) << "\" font-family=\"sans-serif\" font-size=\"11\" font-weight=\"bold\" fill=\"#ffffff\">AREA (m2)</text>\n";
-    out << "<text x=\"860\" y=\"" << (y + 16) << "\" font-family=\"sans-serif\" font-size=\"11\" font-weight=\"bold\" fill=\"#ffffff\">FIRE</text>\n";
-    out << "<text x=\"960\" y=\"" << (y + 16) << "\" font-family=\"sans-serif\" font-size=\"11\" font-weight=\"bold\" fill=\"#ffffff\">MATERIAL</text>\n";
-    y += 24;
-    for (const auto& el : doc.Elements()) {
+    y_ += 52;
+    out_
+        << "<text x=\"40\" y=\"" << y_
+        << "\" font-family=\"sans-serif\" font-size=\"14\" font-weight=\"bold\" fill=\"#0f172a\">DOOR &amp; WINDOW SCHEDULE</text>\n";
+    y_ += 12;
+    out_ << "<rect x=\"40\" y=\"" << y_ << "\" width=\"1240\" height=\"24\" fill=\"#334155\"/>\n";
+    out_ << "<text x=\"50\" y=\"" << (y_ + 16) << "\" font-family=\"sans-serif\" font-size=\"11\" font-weight=\"bold\" fill=\"#ffffff\">ID</text>\n";
+    out_ << "<text x=\"180\" y=\"" << (y_ + 16)
+         << "\" font-family=\"sans-serif\" font-size=\"11\" font-weight=\"bold\" fill=\"#ffffff\">TYPE</text>\n";
+    out_ << "<text x=\"330\" y=\"" << (y_ + 16)
+         << "\" font-family=\"sans-serif\" font-size=\"11\" font-weight=\"bold\" fill=\"#ffffff\">NAME</text>\n";
+    out_ << "<text x=\"600\" y=\"" << (y_ + 16)
+         << "\" font-family=\"sans-serif\" font-size=\"11\" font-weight=\"bold\" fill=\"#ffffff\">W x H (m)</text>\n";
+    out_ << "<text x=\"730\" y=\"" << (y_ + 16)
+         << "\" font-family=\"sans-serif\" font-size=\"11\" font-weight=\"bold\" fill=\"#ffffff\">AREA (m2)</text>\n";
+    out_ << "<text x=\"860\" y=\"" << (y_ + 16)
+         << "\" font-family=\"sans-serif\" font-size=\"11\" font-weight=\"bold\" fill=\"#ffffff\">FIRE</text>\n";
+    out_ << "<text x=\"960\" y=\"" << (y_ + 16)
+         << "\" font-family=\"sans-serif\" font-size=\"11\" font-weight=\"bold\" fill=\"#ffffff\">MATERIAL</text>\n";
+    y_ += 24;
+}
+
+void ScheduleDrawing::DrawElements() {
+    for (const auto& el : doc_.Elements()) {
         if (el.type != IfcElementType::Door && el.type != IfcElementType::Window) continue;
-        if (y > 1030) break;
+        if (y_ > 1030) break;
         const double widthM = std::max(el.bounds.SizeX(), el.bounds.SizeY());
         const double heightM = el.bounds.SizeZ();
         const double areaM2 = widthM * heightM;
         const auto fireIt = el.properties.find("FireRating");
         const std::string fire = (fireIt != el.properties.end()) ? fireIt->second : "—";
-        out << "<rect x=\"40\" y=\"" << y << "\" width=\"1240\" height=\"22\" fill=\"#ffffff\" stroke=\"#cbd5e1\" stroke-width=\"0.7\"/>\n";
-        out << "<text x=\"50\" y=\"" << (y + 15) << "\" font-family=\"sans-serif\" font-size=\"10\" fill=\"#0f172a\">" << EscapeXmlSheet(el.globalId) << "</text>\n";
-        out << "<text x=\"180\" y=\"" << (y + 15) << "\" font-family=\"sans-serif\" font-size=\"10\" fill=\"#0f172a\">" << EscapeXmlSheet(ToIfcEntityName(el.type)) << "</text>\n";
-        out << "<text x=\"330\" y=\"" << (y + 15) << "\" font-family=\"sans-serif\" font-size=\"10\" fill=\"#0f172a\">" << EscapeXmlSheet(el.name) << "</text>\n";
-        out << "<text x=\"600\" y=\"" << (y + 15) << "\" font-family=\"sans-serif\" font-size=\"10\" fill=\"#0f172a\">" << std::setprecision(2) << widthM << " x " << heightM << "</text>\n";
-        out << "<text x=\"730\" y=\"" << (y + 15) << "\" font-family=\"sans-serif\" font-size=\"10\" fill=\"#0f172a\">" << std::setprecision(2) << areaM2 << "</text>\n";
-        out << "<text x=\"860\" y=\"" << (y + 15) << "\" font-family=\"sans-serif\" font-size=\"10\" fill=\"#0f172a\">" << EscapeXmlSheet(fire) << "</text>\n";
-        out << "<text x=\"960\" y=\"" << (y + 15) << "\" font-family=\"sans-serif\" font-size=\"10\" fill=\"#0f172a\">" << EscapeXmlSheet(el.materialName) << "</text>\n";
-        y += 22;
+        out_ << "<rect x=\"40\" y=\"" << y_ << "\" width=\"1240\" height=\"22\" fill=\"#ffffff\" stroke=\"#cbd5e1\" stroke-width=\"0.7\"/>\n";
+        out_ << "<text x=\"50\" y=\"" << (y_ + 15) << "\" font-family=\"sans-serif\" font-size=\"10\" fill=\"#0f172a\">"
+             << EscapeXmlSheet(el.globalId) << "</text>\n";
+        out_ << "<text x=\"180\" y=\"" << (y_ + 15) << "\" font-family=\"sans-serif\" font-size=\"10\" fill=\"#0f172a\">"
+             << EscapeXmlSheet(ToIfcEntityName(el.type)) << "</text>\n";
+        out_ << "<text x=\"330\" y=\"" << (y_ + 15) << "\" font-family=\"sans-serif\" font-size=\"10\" fill=\"#0f172a\">"
+             << EscapeXmlSheet(el.name) << "</text>\n";
+        out_ << "<text x=\"600\" y=\"" << (y_ + 15) << "\" font-family=\"sans-serif\" font-size=\"10\" fill=\"#0f172a\">"
+             << std::setprecision(2) << widthM << " x " << heightM << "</text>\n";
+        out_ << "<text x=\"730\" y=\"" << (y_ + 15) << "\" font-family=\"sans-serif\" font-size=\"10\" fill=\"#0f172a\">"
+             << std::setprecision(2) << areaM2 << "</text>\n";
+        out_ << "<text x=\"860\" y=\"" << (y_ + 15) << "\" font-family=\"sans-serif\" font-size=\"10\" fill=\"#0f172a\">"
+             << EscapeXmlSheet(fire) << "</text>\n";
+        out_ << "<text x=\"960\" y=\"" << (y_ + 15) << "\" font-family=\"sans-serif\" font-size=\"10\" fill=\"#0f172a\">"
+             << EscapeXmlSheet(el.materialName) << "</text>\n";
+        y_ += 22;
     }
 
     // Room Area & Occupancy Schedule on P101
-    y += 42;
-    if (y < 960) {
-        out << "<text x=\"40\" y=\"" << y << "\" font-family=\"sans-serif\" font-size=\"14\" font-weight=\"bold\" fill=\"#0f172a\">ROOM &amp; OCCUPANCY SCHEDULE</text>\n";
-        y += 12;
-        out << "<rect x=\"40\" y=\"" << y << "\" width=\"1240\" height=\"24\" fill=\"#475569\"/>\n";
-        out << "<text x=\"50\" y=\"" << (y + 16) << "\" font-family=\"sans-serif\" font-size=\"11\" font-weight=\"bold\" fill=\"#ffffff\">ROOM ID</text>\n";
-        out << "<text x=\"220\" y=\"" << (y + 16) << "\" font-family=\"sans-serif\" font-size=\"11\" font-weight=\"bold\" fill=\"#ffffff\">NAME</text>\n";
-        out << "<text x=\"560\" y=\"" << (y + 16) << "\" font-family=\"sans-serif\" font-size=\"11\" font-weight=\"bold\" fill=\"#ffffff\">AREA (m2)</text>\n";
-        out << "<text x=\"740\" y=\"" << (y + 16) << "\" font-family=\"sans-serif\" font-size=\"11\" font-weight=\"bold\" fill=\"#ffffff\">OCCUPANCY</text>\n";
-        y += 24;
-        for (const auto& el : doc.Elements()) {
+    y_ += 42;
+    if (y_ < 960) {
+        out_
+            << "<text x=\"40\" y=\"" << y_
+            << "\" font-family=\"sans-serif\" font-size=\"14\" font-weight=\"bold\" fill=\"#0f172a\">ROOM &amp; OCCUPANCY SCHEDULE</text>\n";
+        y_ += 12;
+        out_ << "<rect x=\"40\" y=\"" << y_ << "\" width=\"1240\" height=\"24\" fill=\"#475569\"/>\n";
+        out_ << "<text x=\"50\" y=\"" << (y_ + 16)
+             << "\" font-family=\"sans-serif\" font-size=\"11\" font-weight=\"bold\" fill=\"#ffffff\">ROOM ID</text>\n";
+        out_ << "<text x=\"220\" y=\"" << (y_ + 16)
+             << "\" font-family=\"sans-serif\" font-size=\"11\" font-weight=\"bold\" fill=\"#ffffff\">NAME</text>\n";
+        out_ << "<text x=\"560\" y=\"" << (y_ + 16)
+             << "\" font-family=\"sans-serif\" font-size=\"11\" font-weight=\"bold\" fill=\"#ffffff\">AREA (m2)</text>\n";
+        out_ << "<text x=\"740\" y=\"" << (y_ + 16)
+             << "\" font-family=\"sans-serif\" font-size=\"11\" font-weight=\"bold\" fill=\"#ffffff\">OCCUPANCY</text>\n";
+        y_ += 24;
+        for (const auto& el : doc_.Elements()) {
             if (el.type != IfcElementType::Space) continue;
-            if (y > 1030) break;
+            if (y_ > 1030) break;
             const auto occIt = el.properties.find("Occupancy");
-            out << "<rect x=\"40\" y=\"" << y << "\" width=\"1240\" height=\"22\" fill=\"#ffffff\" stroke=\"#cbd5e1\" stroke-width=\"0.7\"/>\n";
-            out << "<text x=\"50\" y=\"" << (y + 15) << "\" font-family=\"sans-serif\" font-size=\"10\" fill=\"#0f172a\">" << EscapeXmlSheet(el.globalId) << "</text>\n";
-            out << "<text x=\"220\" y=\"" << (y + 15) << "\" font-family=\"sans-serif\" font-size=\"10\" fill=\"#0f172a\">" << EscapeXmlSheet(el.name) << "</text>\n";
-            out << "<text x=\"560\" y=\"" << (y + 15) << "\" font-family=\"sans-serif\" font-size=\"10\" fill=\"#0f172a\">" << std::setprecision(1) << (el.bounds.SizeX() * el.bounds.SizeY()) << "</text>\n";
-            out << "<text x=\"740\" y=\"" << (y + 15) << "\" font-family=\"sans-serif\" font-size=\"10\" fill=\"#0f172a\">" << EscapeXmlSheet(occIt != el.properties.end() ? occIt->second : "") << "</text>\n";
-            y += 22;
+            out_ << "<rect x=\"40\" y=\"" << y_ << "\" width=\"1240\" height=\"22\" fill=\"#ffffff\" stroke=\"#cbd5e1\" stroke-width=\"0.7\"/>\n";
+            out_ << "<text x=\"50\" y=\"" << (y_ + 15) << "\" font-family=\"sans-serif\" font-size=\"10\" fill=\"#0f172a\">"
+                 << EscapeXmlSheet(el.globalId) << "</text>\n";
+            out_ << "<text x=\"220\" y=\"" << (y_ + 15) << "\" font-family=\"sans-serif\" font-size=\"10\" fill=\"#0f172a\">"
+                 << EscapeXmlSheet(el.name) << "</text>\n";
+            out_ << "<text x=\"560\" y=\"" << (y_ + 15) << "\" font-family=\"sans-serif\" font-size=\"10\" fill=\"#0f172a\">"
+                 << std::setprecision(1) << (el.bounds.SizeX() * el.bounds.SizeY()) << "</text>\n";
+            out_ << "<text x=\"740\" y=\"" << (y_ + 15) << "\" font-family=\"sans-serif\" font-size=\"10\" fill=\"#0f172a\">"
+                 << EscapeXmlSheet(occIt != el.properties.end() ? occIt->second : "") << "</text>\n";
+            y_ += 22;
         }
     }
+}
 
-    // Right-hand title block
-    out << "<rect x=\"" << tbX << "\" y=\"18\" width=\"" << tbW << "\" height=\"" << (H - 36)
-        << "\" fill=\"#f8fafc\" stroke=\"#0f172a\" stroke-width=\"2\"/>\n";
-    WriteProjectName(out, doc.ProjectName(), tbX, tbW);
-    out << "<rect x=\"" << tbX << "\" y=\"" << (H - 86) << "\" width=\"" << tbW << "\" height=\"68\" fill=\"#e2e8f0\" stroke=\"#0f172a\" stroke-width=\"1.5\"/>\n";
-    out << "<text x=\"" << (tbX + 12) << "\" y=\"" << (H - 66) << "\" font-family=\"sans-serif\" font-size=\"10\" fill=\"#475569\">SHEET NO.</text>\n";
-    out << "<text x=\"" << (tbX + tbW / 2) << "\" y=\"" << (H - 30) << "\" text-anchor=\"middle\" font-family=\"sans-serif\" font-size=\"32\" font-weight=\"bold\" fill=\"#0f172a\">P101</text>\n";
-    out << "</svg>\n";
-    return Result<std::string>::Success(out.str());
+} // namespace
+
+Result<std::string> SheetComposer::ComposeScheduleSheetSvg(const IfcDocument& doc) {
+    return ScheduleDrawing(doc).Run();
 }
 
 } // namespace spark3d::bim

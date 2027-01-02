@@ -9,8 +9,10 @@
 
 class QAction;
 class QDialog;
+class QHBoxLayout;
 class QLabel;
 class QMenu;
+class QString;
 class QToolButton;
 class QVBoxLayout;
 
@@ -37,6 +39,8 @@ public:
     [[nodiscard]] QMenu& More() { return *more_; }
 
 private:
+    QToolButton* Make(const char* name, const QString& text, const char* icon, QHBoxLayout* bar);
+    void AddMenu(bool hasDocument, QHBoxLayout* bar);
     void UpdateCommands();
 
     PdmPage& page_;

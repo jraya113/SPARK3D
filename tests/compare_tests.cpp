@@ -5,6 +5,7 @@
 #include <gtest/gtest.h>
 
 #include <algorithm>
+#include <cmath>
 #include <numbers>
 
 namespace {
@@ -60,6 +61,31 @@ TEST(CompareTest, BodiesApartHaveNothingInCommon) {
     ASSERT_TRUE(result) << result.error;
     EXPECT_NEAR(result.value.Match(), 0.0, 1.0e-9);
     EXPECT_FALSE(CompareShapes(Box(10, 10, 10), {}));
+}
+
+/// A wheel with a wavy rim, drilled in the middle.
+Shape Wheel(double bore, const Vec3& at) {
+    Shape wheel = KernelAdapter::MakeCylinder(20, 8, {at, {0, 0, 1}}).value;
+    for (int i = 0; i < 12; ++i) {
+        const double turn = i * std::numbers::pi / 6.0;
+        const Vec3 place{at.x + 20 * std::cos(turn), at.y + 20 * std::sin(turn), at.z};
+        wheel = Join(BooleanOp::Cut, wheel, KernelAdapter::MakeCylinder(3, 8, {place, {0, 0, 1}}).value).value;
+    }
+    return Join(BooleanOp::Cut, wheel, KernelAdapter::MakeCylinder(bore, 8, {at, {0, 0, 1}}).value).value;
+}
+
+TEST(CompareTest, FacesThatAlmostTouchAreTheSame) {
+    // As far apart as two models of one part after they went through a file.
+    const auto equal = CompareShapes(Wheel(5, {}), Wheel(5, {0.00004, 0.00003, 0}));
+    ASSERT_TRUE(equal) << equal.error;
+    EXPECT_TRUE(equal.value.missing.empty());
+    EXPECT_TRUE(equal.value.extra.empty());
+
+    const auto wider = CompareShapes(Wheel(5, {}), Wheel(6, {0.00004, 0.00003, 0}));
+    ASSERT_TRUE(wider) << wider.error;
+    ASSERT_EQ(wider.value.missing.size(), 1U);
+    EXPECT_NEAR(wider.value.missing.front().volume, std::numbers::pi * 11 * 8, 0.01);
+    EXPECT_TRUE(wider.value.extra.empty());
 }
 
 TEST(CompareTest, ACrossSectionShowsTheWalls) {

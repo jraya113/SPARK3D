@@ -19,7 +19,7 @@ int main(int argc, char** argv) {
 
     QCommandLineParser parser;
     parser.setApplicationDescription(QStringLiteral(
-        "Keeps the vault of the Spark Vault tab of SPARK3D.\n\n"
+        "Keeps the vault of the Spark Vault tab of Spark Designer.\n\n"
         "Make a vault:    spark3d-pdm-server --vault <folder> --create \"My vault\" --administrator <user>\n"
         "Start it:        spark3d-pdm-server --vault <folder> --network\n"
         "Back it up:      spark3d-pdm-server --vault <folder> --backup <other folder>"));

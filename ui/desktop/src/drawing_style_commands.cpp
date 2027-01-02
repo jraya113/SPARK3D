@@ -22,6 +22,7 @@
 #include <algorithm>
 #include <array>
 #include <cmath>
+#include <optional>
 #include <set>
 #include <string>
 #include <utility>
@@ -111,161 +112,436 @@ void Use(Drawing& drawing, const Styles& styles, const std::set<int>& gone) {
 
 } // namespace
 
-void DrawingStyleCommands::OnDrawingStyles() {
-    workspace_.GoToSheet();
-    workspace_.drawingCanvas_->SetTool(DrawingCanvas::Tool::Select);
+/// The panel for the styles of a drawing
+class StylePanel {
+public:
+    explicit StylePanel(DrawingStyleCommands& workspace) : workspace_(workspace) {}
+
+    void Run();
+
+private:
     enum { kDimensions,
            kTexts };
-    Styles styles = workspace_.drawing_.Get().styles;
-    std::set<int> gone;
-    int nextId = drawing::NextStyleId(styles);
 
-    ParameterDialog panel(tr("Styles"), &workspace_);
-    auto* kind = panel.AddChoice(QStringLiteral("kind"), tr("Styles of:"), {tr("Dimensions"), tr("Texts")});
-    auto* which = panel.AddChoice(QStringLiteral("which"), tr("Style:"), {});
-    auto* another = panel.AddButton(QStringLiteral("newStyle"), tr("New Style"));
-    auto* remove = panel.AddButton(QStringLiteral("deleteStyle"), tr("Delete Style"));
-    auto* name = panel.AddText(QStringLiteral("name"), tr("Name:"), QString());
+    void BuildPanel();
+    bool IsOfTexts();
+    void Load();
+    void Store();
+    QString CheckName();
+    void OnAnother();
+    void OnRemove();
+    void Show();
+
+    DrawingStyleCommands& workspace_;
+    Styles styles_;
+    std::set<int> gone_;
+    int nextId_ = 0;
+    ParameterDialog panel_{DrawingStyleCommands::tr("Styles"), &workspace_.workspace_};
+    QComboBox* kind_ = nullptr;
+    QComboBox* which_ = nullptr;
+    QPushButton* another_ = nullptr;
+    QPushButton* remove_ = nullptr;
+    QLineEdit* name_ = nullptr;
+    QComboBox* font_ = nullptr;
+    ValueBox* height_ = nullptr;
+    QCheckBox* bold_ = nullptr;
+    QCheckBox* italic_ = nullptr;
+    QComboBox* place_ = nullptr;
+    QSpinBox* decimals_ = nullptr;
+    QCheckBox* other_ = nullptr;
+    QComboBox* head_ = nullptr;
+    ValueBox* arrow_ = nullptr;
+    ValueBox* gap_ = nullptr;
+    ValueBox* overshoot_ = nullptr;
+    QCheckBox* clears_ = nullptr;
+    QLabel* note_ = nullptr;
+    int shownKind_ = -1; // What the fields say now
+    int shown_ = -1;
+    bool isLoading_ = false;
+};
+
+void StylePanel::Run() {
+    styles_ = workspace_.workspace_.drawing_.Get().styles;
+    nextId_ = drawing::NextStyleId(styles_);
+
+    BuildPanel();
+
+    QObject::connect(another_, &QPushButton::clicked, &panel_, [this] { OnAnother(); });
+    QObject::connect(remove_, &QPushButton::clicked, &panel_, [this] { OnRemove(); });
+    Load();
+    panel_.SetCheck([this]() { return CheckName(); });
+    workspace_.workspace_.RunDrawingPanel(
+        panel_, DrawingStyleCommands::tr("Styles"), [&](Drawing& drawing, Sheet&) { Use(drawing, styles_, gone_); },
+        [this]() { Show(); });
+}
+
+void StylePanel::BuildPanel() {
+    kind_ = panel_.AddChoice(QStringLiteral("kind"), DrawingStyleCommands::tr("Styles of:"),
+                             {DrawingStyleCommands::tr("Dimensions"), DrawingStyleCommands::tr("Texts")});
+    which_ = panel_.AddChoice(QStringLiteral("which"), DrawingStyleCommands::tr("Style:"), {});
+    another_ = panel_.AddButton(QStringLiteral("newStyle"), DrawingStyleCommands::tr("New Style"));
+    remove_ = panel_.AddButton(QStringLiteral("deleteStyle"), DrawingStyleCommands::tr("Delete Style"));
+    name_ = panel_.AddText(QStringLiteral("name"), DrawingStyleCommands::tr("Name:"), QString());
     QStringList fonts;
     for (const auto& font : drawing::kFonts) {
         fonts << QString::fromLatin1(font.name);
     }
-    auto* font = panel.AddChoice(QStringLiteral("font"), tr("Font:"), fonts);
-    auto* height = panel.AddLength(QStringLiteral("height"), tr("Letter height:"), 3.5, 1.0, 50.0);
-    auto* bold = panel.AddCheck(QStringLiteral("bold"), tr("Bold"), false);
-    auto* italic = panel.AddCheck(QStringLiteral("italic"), tr("Italic"), false);
-    auto* place = panel.AddChoice(QStringLiteral("place"), tr("Text is:"), {tr("As the standard says"), tr("Above the line"), tr("In the line")});
-    auto* decimals = panel.AddCount(QStringLiteral("decimals"), tr("Decimals of new ones:"), 2, 0, 6);
-    auto* other = panel.AddCheck(QStringLiteral("otherUnit"), tr("Also in inches or millimeters"), false);
-    auto* head = panel.AddChoice(QStringLiteral("head"), tr("Arrows:"), {tr("Filled"), tr("Open"), tr("Dots"), tr("Slashes")});
-    auto* arrow = panel.AddLength(QStringLiteral("arrow"), tr("Size of the arrows:"), 3.0, 0.5, 20.0);
-    auto* gap = panel.AddLength(QStringLiteral("gap"), tr("Gap to the part:"), 1.0, 0.0, 20.0);
-    auto* overshoot = panel.AddLength(QStringLiteral("overshoot"), tr("Past the arrow:"), 1.5, 0.0, 20.0);
-    auto* clears = panel.AddCheck(QStringLiteral("clearsTexts"), tr("Lines leave gaps around texts"), styles.clearsTexts);
-    auto* note = panel.AddNote(QStringLiteral("note"));
+    font_ = panel_.AddChoice(QStringLiteral("font"), DrawingStyleCommands::tr("Font:"), fonts);
+    height_ = panel_.AddLength(QStringLiteral("height"), DrawingStyleCommands::tr("Letter height:"), 3.5, 1.0, 50.0);
+    bold_ = panel_.AddCheck(QStringLiteral("bold"), DrawingStyleCommands::tr("Bold"), false);
+    italic_ = panel_.AddCheck(QStringLiteral("italic"), DrawingStyleCommands::tr("Italic"), false);
+    place_ = panel_.AddChoice(QStringLiteral("place"), DrawingStyleCommands::tr("Text is:"),
+                              {DrawingStyleCommands::tr("As the standard says"), DrawingStyleCommands::tr("Above the line"),
+                               DrawingStyleCommands::tr("In the line")});
+    decimals_ = panel_.AddCount(QStringLiteral("decimals"), DrawingStyleCommands::tr("Decimals of new ones:"), 2, 0, 6);
+    other_ = panel_.AddCheck(QStringLiteral("otherUnit"), DrawingStyleCommands::tr("Also in inches or millimeters"), false);
+    head_ = panel_.AddChoice(QStringLiteral("head"), DrawingStyleCommands::tr("Arrows:"),
+                             {DrawingStyleCommands::tr("Filled"), DrawingStyleCommands::tr("Open"),
+                              DrawingStyleCommands::tr("Dots"), DrawingStyleCommands::tr("Slashes")});
+    arrow_ = panel_.AddLength(QStringLiteral("arrow"), DrawingStyleCommands::tr("Size of the arrows:"), 3.0, 0.5, 20.0);
+    gap_ = panel_.AddLength(QStringLiteral("gap"), DrawingStyleCommands::tr("Gap to the part:"), 1.0, 0.0, 20.0);
+    overshoot_ = panel_.AddLength(QStringLiteral("overshoot"), DrawingStyleCommands::tr("Past the arrow:"), 1.5, 0.0, 20.0);
+    clears_ = panel_.AddCheck(QStringLiteral("clearsTexts"), DrawingStyleCommands::tr("Lines leave gaps around texts"), styles_.clearsTexts);
+    note_ = panel_.AddNote(QStringLiteral("note"));
+}
 
-    int shownKind = -1; // What the fields say now
-    int shown = -1;
-    bool isLoading = false;
-    const auto isOfTexts = [&]() { return kind->currentIndex() == kTexts; };
-    const auto load = [&]() {
-        isLoading = true;
-        if (const auto names = isOfTexts() ? TakenNames(styles.texts) : TakenNames(styles.dimensions); shownKind != kind->currentIndex() || which->count() != static_cast<int>(names.size())) {
-            const int wanted = shownKind == kind->currentIndex() ? which->currentIndex() : 0;
-            const QSignalBlocker quiet(which);
-            which->clear();
-            for (const auto& each : names) {
-                which->addItem(QString::fromStdString(each));
-            }
-            which->setCurrentIndex(std::clamp(wanted, 0, which->count() - 1));
+bool StylePanel::IsOfTexts() {
+    return kind_->currentIndex() == kTexts;
+}
+
+void StylePanel::Load() {
+    isLoading_ = true;
+    if (const auto names = IsOfTexts() ? TakenNames(styles_.texts) : TakenNames(styles_.dimensions);
+        shownKind_ != kind_->currentIndex() || which_->count() != static_cast<int>(names.size())) {
+        const int wanted = shownKind_ == kind_->currentIndex() ? which_->currentIndex() : 0;
+        const QSignalBlocker quiet(which_);
+        which_->clear();
+        for (const auto& each : names) {
+            which_->addItem(QString::fromStdString(each));
         }
-        shownKind = kind->currentIndex();
-        shown = which->currentIndex();
-        const auto index = static_cast<std::size_t>(shown);
-        const auto both = [&](const auto& style) {
-            name->setText(QString::fromStdString(style.name));
-            font->setCurrentIndex(std::max(0, font->findText(QString::fromStdString(style.font))));
-            height->setValue(style.height);
-        };
-        if (isOfTexts()) {
-            const auto& style = styles.texts[index];
-            both(style);
-            bold->setChecked(style.isBold);
-            italic->setChecked(style.isItalic);
-        } else {
-            const auto& style = styles.dimensions[index];
-            both(style);
-            place->setCurrentIndex(static_cast<int>(style.place));
-            decimals->setValue(style.decimals);
-            other->setChecked(style.hasOtherUnit);
-            head->setCurrentIndex(static_cast<int>(style.head));
-            arrow->setValue(style.arrow);
-            gap->setValue(style.gap);
-            overshoot->setValue(style.overshoot);
-        }
-        for (QWidget* input : std::initializer_list<QWidget*>{bold, italic}) {
-            panel.SetShown(input, isOfTexts());
-        }
-        for (QWidget* input : std::initializer_list<QWidget*>{place, decimals, other, head, arrow, gap, overshoot, clears}) {
-            panel.SetShown(input, !isOfTexts());
-        }
-        panel.SetShown(which, which->count() > 1);
-        panel.SetShown(remove, shown > 0);
-        note->setText(shown == 0 ? tr("Everything without another style looks like this.") : tr("Double-click a dimension or a text, or right-click it, to give it this style."));
-        isLoading = false;
+        which_->setCurrentIndex(std::clamp(wanted, 0, which_->count() - 1));
+    }
+    shownKind_ = kind_->currentIndex();
+    shown_ = which_->currentIndex();
+    const auto index = static_cast<std::size_t>(shown_);
+    const auto both = [&](const auto& style) {
+        name_->setText(QString::fromStdString(style.name));
+        font_->setCurrentIndex(std::max(0, font_->findText(QString::fromStdString(style.font))));
+        height_->setValue(style.height);
     };
-    const auto store = [&]() {
-        const auto index = static_cast<std::size_t>(shown);
-        const auto both = [&](auto& all) -> auto& {
-            auto& style = all[index];
-            if (const std::string typed = name->text().trimmed().toStdString(); MayBeCalled(all, index, typed)) {
-                style.name = typed;
-                which->setItemText(shown, QString::fromStdString(typed));
-            }
-            style.font = font->currentText().toStdString();
-            style.height = height->value();
-            return style;
-        };
-        if (isOfTexts()) {
-            auto& style = both(styles.texts);
-            style.isBold = bold->isChecked();
-            style.isItalic = italic->isChecked();
-        } else {
-            auto& style = both(styles.dimensions);
-            style.place = static_cast<drawing::TextPlace>(std::max(0, place->currentIndex()));
-            style.decimals = decimals->value();
-            style.hasOtherUnit = other->isChecked();
-            style.head = static_cast<drawing::ArrowHead>(std::max(0, head->currentIndex()));
-            style.arrow = arrow->value();
-            style.gap = gap->value();
-            style.overshoot = overshoot->value();
-            styles.clearsTexts = clears->isChecked();
+    if (IsOfTexts()) {
+        const auto& style = styles_.texts[index];
+        both(style);
+        bold_->setChecked(style.isBold);
+        italic_->setChecked(style.isItalic);
+    } else {
+        const auto& style = styles_.dimensions[index];
+        both(style);
+        place_->setCurrentIndex(static_cast<int>(style.place));
+        decimals_->setValue(style.decimals);
+        other_->setChecked(style.hasOtherUnit);
+        head_->setCurrentIndex(static_cast<int>(style.head));
+        arrow_->setValue(style.arrow);
+        gap_->setValue(style.gap);
+        overshoot_->setValue(style.overshoot);
+    }
+    for (QWidget* input : std::initializer_list<QWidget*>{bold_, italic_}) {
+        panel_.SetShown(input, IsOfTexts());
+    }
+    for (QWidget* input : std::initializer_list<QWidget*>{place_, decimals_, other_, head_, arrow_, gap_, overshoot_, clears_}) {
+        panel_.SetShown(input, !IsOfTexts());
+    }
+    panel_.SetShown(which_, which_->count() > 1);
+    panel_.SetShown(remove_, shown_ > 0);
+    note_->setText(
+        shown_ == 0 ? DrawingStyleCommands::tr("Everything without another style looks like this.")
+                    : DrawingStyleCommands::tr("Double-click a dimension or a text, or right-click it, to give it this style."));
+    isLoading_ = false;
+}
+
+void StylePanel::Store() {
+    const auto index = static_cast<std::size_t>(shown_);
+    const auto both = [&](auto& all) -> auto& {
+        auto& style = all[index];
+        if (const std::string typed = name_->text().trimmed().toStdString(); MayBeCalled(all, index, typed)) {
+            style.name = typed;
+            which_->setItemText(shown_, QString::fromStdString(typed));
         }
+        style.font = font_->currentText().toStdString();
+        style.height = height_->value();
+        return style;
     };
-    const auto checkName = [&]() {
-        const std::string typed = name->text().trimmed().toStdString();
-        const auto index = static_cast<std::size_t>(shown);
-        const bool isGood = isOfTexts() ? MayBeCalled(styles.texts, index, typed) : MayBeCalled(styles.dimensions, index, typed);
-        return isGood ? QString() : tr("Give the style a name that no other one has.");
+    if (IsOfTexts()) {
+        auto& style = both(styles_.texts);
+        style.isBold = bold_->isChecked();
+        style.isItalic = italic_->isChecked();
+    } else {
+        auto& style = both(styles_.dimensions);
+        style.place = static_cast<drawing::TextPlace>(std::max(0, place_->currentIndex()));
+        style.decimals = decimals_->value();
+        style.hasOtherUnit = other_->isChecked();
+        style.head = static_cast<drawing::ArrowHead>(std::max(0, head_->currentIndex()));
+        style.arrow = arrow_->value();
+        style.gap = gap_->value();
+        style.overshoot = overshoot_->value();
+        styles_.clearsTexts = clears_->isChecked();
+    }
+}
+
+QString StylePanel::CheckName() {
+    const std::string typed = name_->text().trimmed().toStdString();
+    const auto index = static_cast<std::size_t>(shown_);
+    const bool isGood = IsOfTexts() ? MayBeCalled(styles_.texts, index, typed) : MayBeCalled(styles_.dimensions, index, typed);
+    return isGood ? QString() : DrawingStyleCommands::tr("Give the style a name that no other one has.");
+}
+
+void StylePanel::OnAnother() {
+    const auto copy = [&](auto& all) { // Like the one that is shown
+        auto style = all[static_cast<std::size_t>(shown_)];
+        style.id = nextId_++;
+        style.name = drawing::FreeStyleName(TakenNames(all), DrawingStyleCommands::tr("New Style").toStdString());
+        all.push_back(std::move(style));
     };
-    connect(another, &QPushButton::clicked, &panel, [&]() {
-        const auto copy = [&](auto& all) { // Like the one that is shown
-            auto style = all[static_cast<std::size_t>(shown)];
-            style.id = nextId++;
-            style.name = drawing::FreeStyleName(TakenNames(all), tr("New Style").toStdString());
-            all.push_back(std::move(style));
-        };
-        isOfTexts() ? copy(styles.texts) : copy(styles.dimensions);
-        load();
-        which->setCurrentIndex(which->count() - 1);
-        name->setFocus();
-        name->selectAll();
+    IsOfTexts() ? copy(styles_.texts) : copy(styles_.dimensions);
+    Load();
+    which_->setCurrentIndex(which_->count() - 1);
+    name_->setFocus();
+    name_->selectAll();
+}
+
+void StylePanel::OnRemove() {
+    const auto erase = [&](auto& all) {
+        gone_.insert(all[static_cast<std::size_t>(shown_)].id);
+        all.erase(all.begin() + shown_);
+    };
+    if (shown_ > 0) {
+        IsOfTexts() ? erase(styles_.texts) : erase(styles_.dimensions);
+        Load();
+        emit panel_.ValueChanged();
+    }
+}
+
+void StylePanel::Show() {
+    if (isLoading_) {
+        return;
+    }
+    if (shownKind_ != kind_->currentIndex() || shown_ != which_->currentIndex()) {
+        Load();
+    } else {
+        Store();
+    }
+    panel_.SetMessage(CheckName());
+}
+
+void DrawingStyleCommands::OnDrawingStyles() {
+    workspace_.GoToSheet();
+    workspace_.drawingCanvas_->SetTool(DrawingCanvas::Tool::Select);
+    StylePanel(*this).Run();
+}
+
+/// The panel for the layers of a drawing
+class LayerPanel {
+public:
+    LayerPanel(DrawingStyleCommands& workspace, int item, Styles& styles, std::set<int>& gone, int nextId, int kUsual)
+        : workspace_(workspace), item_(item), styles_(styles), gone_(gone), nextId_(nextId), kUsual_(kUsual) {}
+
+    void Run();
+
+private:
+    void AddLayer();
+    void BuildPanel();
+    void AddWidth(double value);
+    LayerLook& LookOf(int index);
+    void Load();
+    QString CheckName();
+    void Store();
+    void Show();
+    void Change(Drawing& drawing, Sheet& sheet);
+
+    DrawingStyleCommands& workspace_;
+    int item_;
+    Styles& styles_;
+    std::set<int>& gone_;
+    int nextId_;
+    int kUsual_;
+    int added_ = 0;
+    std::optional<ParameterDialog> panel_;
+    QComboBox* which_ = nullptr;
+    QPushButton* another_ = nullptr;
+    QPushButton* remove_ = nullptr;
+    QLineEdit* name_ = nullptr;
+    QCheckBox* isShown_ = nullptr;
+    QComboBox* color_ = nullptr;
+    QPushButton* moreColors_ = nullptr;
+    QComboBox* width_ = nullptr;
+    QComboBox* pattern_ = nullptr;
+    QLabel* note_ = nullptr;
+    int shown_ = -1;
+    bool isLoading_ = false;
+};
+
+void LayerPanel::Run() {
+    if (item_ != 0) {
+        AddLayer();
+    }
+    added_ = item_ == 0 ? 0 : styles_.layers.back().id;
+
+    BuildPanel();
+
+    QObject::connect(another_, &QPushButton::clicked, &(*panel_), [&]() {
+        AddLayer();
+        Load();
+        which_->setCurrentIndex(which_->count() - 1);
+        name_->setFocus();
+        name_->selectAll();
     });
-    connect(remove, &QPushButton::clicked, &panel, [&]() {
-        const auto erase = [&](auto& all) {
-            gone.insert(all[static_cast<std::size_t>(shown)].id);
-            all.erase(all.begin() + shown);
-        };
-        if (shown > 0) {
-            isOfTexts() ? erase(styles.texts) : erase(styles.dimensions);
-            load();
-            emit panel.ValueChanged();
+    QObject::connect(remove_, &QPushButton::clicked, &(*panel_), [&]() {
+        if (shown_ >= kUsual_) {
+            const auto layer = styles_.layers.begin() + (shown_ - kUsual_);
+            gone_.insert(layer->id);
+            styles_.layers.erase(layer);
+            Load();
+            emit panel_->ValueChanged();
         }
     });
-    load();
-    panel.SetCheck(checkName);
-    const auto show = [&]() {
-        if (isLoading) {
-            return;
+    QObject::connect(moreColors_, &QPushButton::clicked, &(*panel_), [&]() {
+        if (const QColor chosen = QColorDialog::getColor(color_->currentData().value<QColor>(), &workspace_.workspace_); chosen.isValid()) {
+            color_->setCurrentIndex(EntryOf(
+                *color_, drawing::Color{static_cast<std::uint8_t>(chosen.red()), static_cast<std::uint8_t>(chosen.green()),
+                                        static_cast<std::uint8_t>(chosen.blue())}));
         }
-        if (shownKind != kind->currentIndex() || shown != which->currentIndex()) {
-            load();
-        } else {
-            store();
+    });
+    Load();
+    if (item_ != 0) {
+        which_->setCurrentIndex(which_->count() - 1);
+        Load();
+        name_->setFocus();
+        name_->selectAll();
+    }
+    panel_->SetCheck([this]() { return CheckName(); });
+    workspace_.workspace_.RunDrawingPanel((*panel_), DrawingStyleCommands::tr("Layers"),
+                                          [this](Drawing& drawing, Sheet& sheet) { Change(drawing, sheet); },
+                                          [this]() { Show(); });
+}
+
+void LayerPanel::AddLayer() {
+    styles_.layers.push_back(
+        {nextId_++, drawing::FreeStyleName(TakenNames(styles_.layers), DrawingStyleCommands::tr("New Layer").toStdString()), {}});
+}
+
+void LayerPanel::BuildPanel() {
+    panel_.emplace(DrawingStyleCommands::tr("Layers"), &workspace_.workspace_);
+    which_ = panel_->AddChoice(QStringLiteral("which"), DrawingStyleCommands::tr("Layer:"), {});
+    another_ = panel_->AddButton(QStringLiteral("newLayer"), DrawingStyleCommands::tr("New Layer"));
+    remove_ = panel_->AddButton(QStringLiteral("deleteLayer"), DrawingStyleCommands::tr("Delete Layer"));
+    name_ = panel_->AddText(QStringLiteral("name"), DrawingStyleCommands::tr("Name:"), QString());
+    isShown_ = panel_->AddCheck(QStringLiteral("shown"), DrawingStyleCommands::tr("On the sheet and on paper"), true);
+    color_ = panel_->AddChoice(QStringLiteral("color"), DrawingStyleCommands::tr("Color:"), {DrawingStyleCommands::tr("As usual")});
+    for (const auto& [text, value] : {std::pair{DrawingStyleCommands::tr("Black"), QColor(0, 0, 0)},
+                                      std::pair{DrawingStyleCommands::tr("Gray"), QColor(128, 128, 128)},
+                                      std::pair{DrawingStyleCommands::tr("Red"), QColor(200, 0, 0)},
+                                      std::pair{DrawingStyleCommands::tr("Orange"), QColor(220, 110, 0)},
+                                      std::pair{DrawingStyleCommands::tr("Green"), QColor(0, 128, 0)},
+                                      std::pair{DrawingStyleCommands::tr("Blue"), QColor(0, 70, 200)},
+                                      std::pair{DrawingStyleCommands::tr("Purple"), QColor(130, 0, 160)}}) {
+        color_->addItem(Swatch(value), text, value);
+    }
+    moreColors_ = panel_->AddButton(QStringLiteral("anotherColor"), DrawingStyleCommands::tr("Another Color..."));
+    width_ = panel_->AddChoice(QStringLiteral("width"), DrawingStyleCommands::tr("Line width:"), {});
+    std::for_each(kWidths.begin(), kWidths.end(), [this](double value) { AddWidth(value); });
+    pattern_ = panel_->AddChoice(QStringLiteral("pattern"), DrawingStyleCommands::tr("Line type:"),
+                                 {DrawingStyleCommands::tr("As usual"), DrawingStyleCommands::tr("Solid"),
+                                  DrawingStyleCommands::tr("Dashed"), DrawingStyleCommands::tr("Dotted"),
+                                  DrawingStyleCommands::tr("Center line"), DrawingStyleCommands::tr("Dash and two dots")});
+    note_ = panel_->AddNote(QStringLiteral("note"));
+}
+
+void LayerPanel::AddWidth(double value) {
+    width_->addItem(value > 0.0 ? DrawingStyleCommands::tr("%1 mm").arg(value) : DrawingStyleCommands::tr("As usual"), value);
+}
+
+LayerLook& LayerPanel::LookOf(int index) {
+    return index < kUsual_ ? styles_.pens[drawing::kPens[static_cast<std::size_t>(index)]]
+                           : styles_.layers[static_cast<std::size_t>(index - kUsual_)].look;
+}
+
+void LayerPanel::Load() {
+    isLoading_ = true;
+    if (const int count = kUsual_ + static_cast<int>(styles_.layers.size()); which_->count() != count) {
+        const int wanted = std::max(0, which_->currentIndex());
+        const QSignalBlocker quiet(which_);
+        which_->clear();
+        for (const Pen pen : drawing::kPens) {
+            which_->addItem(NameOfPen(pen));
         }
-        panel.SetMessage(checkName());
-    };
-    workspace_.RunDrawingPanel(panel, tr("Styles"), [&](Drawing& drawing, Sheet&) { Use(drawing, styles, gone); }, show);
+        for (const auto& layer : styles_.layers) {
+            which_->addItem(QString::fromStdString(layer.name));
+        }
+        which_->setCurrentIndex(std::min(wanted, count - 1));
+    }
+    shown_ = which_->currentIndex();
+    const bool isOwn = shown_ >= kUsual_;
+    const bool hasLines = isOwn || drawing::kPens[static_cast<std::size_t>(shown_)] != Pen::Text;
+    const LayerLook look = LookOf(shown_);
+    name_->setText(which_->currentText());
+    isShown_->setChecked(look.isShown);
+    color_->setCurrentIndex(EntryOf(*color_, look.color));
+    int entry = -1;
+    for (int i = 0; i < width_->count(); ++i) {
+        entry = std::abs(width_->itemData(i).toDouble() - look.width) < 1.0e-6 ? i : entry;
+    }
+    if (entry < 0) { // From a template
+        AddWidth(look.width);
+        entry = width_->count() - 1;
+    }
+    width_->setCurrentIndex(entry);
+    pattern_->setCurrentIndex(static_cast<int>(look.pattern));
+    panel_->SetShown(name_, isOwn);
+    panel_->SetShown(remove_, isOwn);
+    panel_->SetShown(width_, hasLines);
+    panel_->SetShown(pattern_, hasLines);
+    note_->setText(
+        isOwn ? DrawingStyleCommands::tr("Right-click a dimension, a note or a line on the sheet to put it on this layer.")
+              : DrawingStyleCommands::tr("All lines of this kind look like this, unless they are on another layer."));
+    isLoading_ = false;
+}
+
+QString LayerPanel::CheckName() {
+    return shown_ < kUsual_ || MayBeCalled(styles_.layers, static_cast<std::size_t>(shown_ - kUsual_), name_->text().trimmed().toStdString())
+               ? QString()
+               : DrawingStyleCommands::tr("Give the layer a name that no other one has.");
+}
+
+void LayerPanel::Store() {
+    auto& look = LookOf(shown_);
+    look.isShown = isShown_->isChecked();
+    look.color.reset();
+    if (const auto chosen = color_->currentData().value<QColor>(); color_->currentIndex() > 0) {
+        look.color = drawing::Color{static_cast<std::uint8_t>(chosen.red()), static_cast<std::uint8_t>(chosen.green()),
+                                    static_cast<std::uint8_t>(chosen.blue())};
+    }
+    look.width = width_->currentData().toDouble();
+    look.pattern = static_cast<drawing::LinePattern>(std::max(0, pattern_->currentIndex()));
+    if (shown_ >= kUsual_ && CheckName().isEmpty()) {
+        styles_.layers[static_cast<std::size_t>(shown_ - kUsual_)].name = name_->text().trimmed().toStdString();
+        which_->setItemText(shown_, name_->text().trimmed());
+    }
+}
+
+void LayerPanel::Show() {
+    if (isLoading_) {
+        return;
+    }
+    shown_ != which_->currentIndex() ? Load() : Store();
+    panel_->SetMessage(CheckName());
+}
+
+void LayerPanel::Change(Drawing& drawing, Sheet& sheet) {
+    Use(drawing, styles_, gone_);
+    std::erase_if(drawing.styles.pens, [](const auto& pair) { return pair.second == LayerLook{}; });
+    if (item_ != 0 && !gone_.contains(added_)) {
+        sheet.layers[item_] = added_;
+    }
 }
 
 void DrawingStyleCommands::OnDrawingLayers(int item) {
@@ -275,139 +551,7 @@ void DrawingStyleCommands::OnDrawingLayers(int item) {
     std::set<int> gone;
     int nextId = drawing::NextStyleId(styles);
     constexpr int kUsual = static_cast<int>(drawing::kPens.size());
-    const auto addLayer = [&]() {
-        styles.layers.push_back({nextId++, drawing::FreeStyleName(TakenNames(styles.layers), tr("New Layer").toStdString()), {}});
-    };
-    if (item != 0) {
-        addLayer();
-    }
-    const int added = item == 0 ? 0 : styles.layers.back().id;
-
-    ParameterDialog panel(tr("Layers"), &workspace_);
-    auto* which = panel.AddChoice(QStringLiteral("which"), tr("Layer:"), {});
-    auto* another = panel.AddButton(QStringLiteral("newLayer"), tr("New Layer"));
-    auto* remove = panel.AddButton(QStringLiteral("deleteLayer"), tr("Delete Layer"));
-    auto* name = panel.AddText(QStringLiteral("name"), tr("Name:"), QString());
-    auto* isShown = panel.AddCheck(QStringLiteral("shown"), tr("On the sheet and on paper"), true);
-    auto* color = panel.AddChoice(QStringLiteral("color"), tr("Color:"), {tr("As usual")});
-    for (const auto& [text, value] : {std::pair{tr("Black"), QColor(0, 0, 0)}, std::pair{tr("Gray"), QColor(128, 128, 128)}, std::pair{tr("Red"), QColor(200, 0, 0)},
-                                      std::pair{tr("Orange"), QColor(220, 110, 0)}, std::pair{tr("Green"), QColor(0, 128, 0)}, std::pair{tr("Blue"), QColor(0, 70, 200)},
-                                      std::pair{tr("Purple"), QColor(130, 0, 160)}}) {
-        color->addItem(Swatch(value), text, value);
-    }
-    auto* moreColors = panel.AddButton(QStringLiteral("anotherColor"), tr("Another Color..."));
-    auto* width = panel.AddChoice(QStringLiteral("width"), tr("Line width:"), {});
-    const auto addWidth = [&](double value) { width->addItem(value > 0.0 ? tr("%1 mm").arg(value) : tr("As usual"), value); };
-    std::for_each(kWidths.begin(), kWidths.end(), addWidth);
-    auto* pattern = panel.AddChoice(QStringLiteral("pattern"), tr("Line type:"), {tr("As usual"), tr("Solid"), tr("Dashed"), tr("Dotted"), tr("Center line"), tr("Dash and two dots")});
-    auto* note = panel.AddNote(QStringLiteral("note"));
-
-    int shown = -1;
-    bool isLoading = false;
-    const auto lookOf = [&](int index) -> LayerLook& {
-        return index < kUsual ? styles.pens[drawing::kPens[static_cast<std::size_t>(index)]] : styles.layers[static_cast<std::size_t>(index - kUsual)].look;
-    };
-    const auto load = [&]() {
-        isLoading = true;
-        if (const int count = kUsual + static_cast<int>(styles.layers.size()); which->count() != count) {
-            const int wanted = std::max(0, which->currentIndex());
-            const QSignalBlocker quiet(which);
-            which->clear();
-            for (const Pen pen : drawing::kPens) {
-                which->addItem(NameOfPen(pen));
-            }
-            for (const auto& layer : styles.layers) {
-                which->addItem(QString::fromStdString(layer.name));
-            }
-            which->setCurrentIndex(std::min(wanted, count - 1));
-        }
-        shown = which->currentIndex();
-        const bool isOwn = shown >= kUsual;
-        const bool hasLines = isOwn || drawing::kPens[static_cast<std::size_t>(shown)] != Pen::Text;
-        const LayerLook look = lookOf(shown);
-        name->setText(which->currentText());
-        isShown->setChecked(look.isShown);
-        color->setCurrentIndex(EntryOf(*color, look.color));
-        int entry = -1;
-        for (int i = 0; i < width->count(); ++i) {
-            entry = std::abs(width->itemData(i).toDouble() - look.width) < 1.0e-6 ? i : entry;
-        }
-        if (entry < 0) { // From a template
-            addWidth(look.width);
-            entry = width->count() - 1;
-        }
-        width->setCurrentIndex(entry);
-        pattern->setCurrentIndex(static_cast<int>(look.pattern));
-        panel.SetShown(name, isOwn);
-        panel.SetShown(remove, isOwn);
-        panel.SetShown(width, hasLines);
-        panel.SetShown(pattern, hasLines);
-        note->setText(isOwn ? tr("Right-click a dimension, a note or a line on the sheet to put it on this layer.") : tr("All lines of this kind look like this, unless they are on another layer."));
-        isLoading = false;
-    };
-    const auto checkName = [&]() {
-        return shown < kUsual || MayBeCalled(styles.layers, static_cast<std::size_t>(shown - kUsual), name->text().trimmed().toStdString())
-                   ? QString()
-                   : tr("Give the layer a name that no other one has.");
-    };
-    const auto store = [&]() {
-        auto& look = lookOf(shown);
-        look.isShown = isShown->isChecked();
-        look.color.reset();
-        if (const auto chosen = color->currentData().value<QColor>(); color->currentIndex() > 0) {
-            look.color = drawing::Color{static_cast<std::uint8_t>(chosen.red()), static_cast<std::uint8_t>(chosen.green()), static_cast<std::uint8_t>(chosen.blue())};
-        }
-        look.width = width->currentData().toDouble();
-        look.pattern = static_cast<drawing::LinePattern>(std::max(0, pattern->currentIndex()));
-        if (shown >= kUsual && checkName().isEmpty()) {
-            styles.layers[static_cast<std::size_t>(shown - kUsual)].name = name->text().trimmed().toStdString();
-            which->setItemText(shown, name->text().trimmed());
-        }
-    };
-    connect(another, &QPushButton::clicked, &panel, [&]() {
-        addLayer();
-        load();
-        which->setCurrentIndex(which->count() - 1);
-        name->setFocus();
-        name->selectAll();
-    });
-    connect(remove, &QPushButton::clicked, &panel, [&]() {
-        if (shown >= kUsual) {
-            const auto layer = styles.layers.begin() + (shown - kUsual);
-            gone.insert(layer->id);
-            styles.layers.erase(layer);
-            load();
-            emit panel.ValueChanged();
-        }
-    });
-    connect(moreColors, &QPushButton::clicked, &panel, [&]() {
-        if (const QColor chosen = QColorDialog::getColor(color->currentData().value<QColor>(), &workspace_); chosen.isValid()) {
-            color->setCurrentIndex(EntryOf(*color, drawing::Color{static_cast<std::uint8_t>(chosen.red()), static_cast<std::uint8_t>(chosen.green()), static_cast<std::uint8_t>(chosen.blue())}));
-        }
-    });
-    load();
-    if (item != 0) {
-        which->setCurrentIndex(which->count() - 1);
-        load();
-        name->setFocus();
-        name->selectAll();
-    }
-    panel.SetCheck(checkName);
-    const auto show = [&]() {
-        if (isLoading) {
-            return;
-        }
-        shown != which->currentIndex() ? load() : store();
-        panel.SetMessage(checkName());
-    };
-    const auto change = [&](Drawing& drawing, Sheet& sheet) {
-        Use(drawing, styles, gone);
-        std::erase_if(drawing.styles.pens, [](const auto& pair) { return pair.second == LayerLook{}; });
-        if (item != 0 && !gone.contains(added)) {
-            sheet.layers[item] = added;
-        }
-    };
-    workspace_.RunDrawingPanel(panel, tr("Layers"), change, show);
+    LayerPanel(*this, item, styles, gone, nextId, kUsual).Run();
 }
 
 void DrawingStyleCommands::AddLookMenus(QMenu& menu, int id) {

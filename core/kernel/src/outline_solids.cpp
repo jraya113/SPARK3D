@@ -51,6 +51,7 @@
 #include <gp_Trsf.hxx>
 
 #include <algorithm>
+#include <array>
 #include <cmath>
 #include <numbers>
 
@@ -147,271 +148,350 @@ Result<Shape> ExtrudeOutline(const std::vector<ProfileCurve>& outline, double he
     });
 }
 
-Result<Shape> ExtrudeTowardsOrigin(const std::vector<ProfileCurve>& outline, double outlineHeight, const Vec2& outer,
-                                   const Vec2& inner, double share) {
-    return Guarded("The outline could not be narrowed", [&]() -> Out {
-        if (outlineHeight <= 0.0 || share <= 0.0 || share >= 1.0 || inner.u <= 0.0 || outer.u <= inner.u) {
+namespace {
+
+/// Extrudes an outline that gets smaller towards the origin
+class NarrowedExtrusion {
+public:
+    NarrowedExtrusion(const std::vector<ProfileCurve>& outline, double outlineHeight, const Vec2& outer, const Vec2& inner,
+                      double share)
+        : outline_(outline), outlineHeight_(outlineHeight), outer_(outer), inner_(inner), share_(share) {}
+
+    Result<Shape> Run();
+
+private:
+    double Onwards(const Vec2& p);
+    std::string DivideOutline();
+    gp_Ax3 Frame(double height);
+    /// A cone around the Z axis through two points. Along it, `v` is 0 at the first point.
+    Cone ConeThrough(const Vec2& a, const Vec2& b);
+    Vec2 OnEnd(double radius);
+    gp_Pnt InSpace(const Vec2& p, double turned);
+    static Geom2d_Line* FlatLine(double v);
+    std::string MakeRims();
+    /// The straight edges from the small end to the large one, between the parts of the outline.
+    Handle(Geom2d_Curve) UpSide(const Rim& rim, const Rim& corner, double place);
+    TopoDS_Edge EdgeBetween(const Handle(Geom_Curve) & curve, const TopoDS_Vertex& from, const TopoDS_Vertex& to, double tolerance);
+    void MakeEdges();
+    void MakeFaces();
+
+    const std::vector<ProfileCurve>& outline_;
+    double outlineHeight_;
+    const Vec2& outer_;
+    const Vec2& inner_;
+    double share_;
+    std::vector<Stretch> stretches_;
+    double angle_ = 0.0;
+    bool isFirst_ = true;
+    double start_ = 0.0;
+    gp_Dir up_;
+    gp_Dir ahead_;
+    Vec2 across_;
+    std::array<Cone, 2> ends_;
+    std::array<double, 2> scales_;
+    gp_Trsf smaller_;
+    BRep_Builder builder_;
+    int count_ = 0;
+    std::vector<Rim> rims_;
+    TopLoc_Location here_;
+    TopoDS_Shell shell_;
+};
+
+Result<Shape> NarrowedExtrusion::Run() {
+    {
+        if (outlineHeight_ <= 0.0 || share_ <= 0.0 || share_ >= 1.0 || inner_.u <= 0.0 || outer_.u <= inner_.u) {
             return Out::Failure("The ends of the solid are not in the right order");
         }
         // Every part of the outline, by its angle around the axis and its distance from it.
-        std::vector<Stretch> stretches;
-        double angle = 0.0;
-        bool isFirst = true;
-        const auto onwards = [&](const Vec2& p) {
-            const double next = std::atan2(p.v, p.u);
-            angle = isFirst ? next : angle + std::remainder(next - angle, kTurn);
-            isFirst = false;
-            return angle;
-        };
-        for (const auto& curve : outline) {
-            Stretch stretch;
-            if (curve.kind == SketchCurveKind::Arc && curve.points.size() == 3 &&
-                std::hypot(curve.points[0].u, curve.points[0].v) < 1.0e-9) {
-                stretch.isArc = true;
-                const double from = onwards(curve.points[1]);
-                const double sweep = std::remainder(std::atan2(curve.points[2].v, curve.points[2].u) - from, kTurn);
-                angle = from + (sweep > 1.0e-12 ? sweep : sweep + kTurn);
-                stretch.angles = {from, angle};
-                stretch.radii.assign(2, std::hypot(curve.points[1].u, curve.points[1].v));
-            } else if (curve.kind == SketchCurveKind::Spline && curve.points.size() >= 2) {
-                for (const auto& p : curve.points) {
-                    stretch.angles.push_back(onwards(p));
-                    stretch.radii.push_back(std::hypot(p.u, p.v));
-                }
-            } else {
-                return Out::Failure("The outline may only have arcs around the origin and splines");
-            }
-            if (!stretches.empty() && (std::abs(stretch.angles.front() - stretches.back().angles.back()) > 1.0e-7 ||
-                                       std::abs(stretch.radii.front() - stretches.back().radii.back()) > 1.0e-7)) {
-                return Out::Failure("The outline is not closed");
-            }
-            stretches.push_back(std::move(stretch));
+        if (const std::string problem = DivideOutline(); !problem.empty()) {
+            return Out::Failure(problem);
         }
-        if (stretches.empty() || std::abs(angle - stretches.front().angles.front() - kTurn) > 1.0e-7 ||
-            std::abs(stretches.back().radii.back() - stretches.front().radii.front()) > 1.0e-7) {
+        if (stretches_.empty() || std::abs(angle_ - stretches_.front().angles.front() - kTurn) > 1.0e-7 ||
+            std::abs(stretches_.back().radii.back() - stretches_.front().radii.front()) > 1.0e-7) {
             return Out::Failure("The outline is not closed");
         }
 
         // All angles count from the start of the outline, where the seams of the two ends lie.
-        const double start = stretches.front().angles.front();
-        const gp_Dir up(0.0, 0.0, 1.0);
-        const gp_Dir ahead(std::cos(start), std::sin(start), 0.0);
-        const auto frame = [&](double height) { return gp_Ax3(gp_Pnt(0.0, 0.0, height), up, ahead); };
-        // A cone around the Z axis through two points. Along it, `v` is 0 at the first point.
-        const auto coneThrough = [&](const Vec2& a, const Vec2& b) {
-            const double slope = std::atan((b.u - a.u) / (b.v - a.v));
-            return Cone{new Geom_ConicalSurface(frame(a.v), slope, a.u), a.v, slope};
-        };
+        start_ = stretches_.front().angles.front();
+        up_ = gp_Dir(0.0, 0.0, 1.0);
+        ahead_ = gp_Dir(std::cos(start_), std::sin(start_), 0.0);
         // Where the line from the origin through the outline meets the large end.
-        const Vec2 across{inner.u - outer.u, inner.v - outer.v};
-        if (std::abs(across.v) < 1.0e-9 * std::abs(across.u)) {
+        across_ = Vec2{inner_.u - outer_.u, inner_.v - outer_.v};
+        if (std::abs(across_.v) < 1.0e-9 * std::abs(across_.u)) {
             return Out::Failure("The large end must be a cone");
         }
-        const auto onEnd = [&](double radius) -> Vec2 {
-            const double scale =
-                (outer.u * across.v - outer.v * across.u) / (radius * across.v - outlineHeight * across.u);
-            return {radius * scale, outlineHeight * scale};
-        };
-        const auto inSpace = [&](const Vec2& p, double turned) {
-            return gp_Pnt(p.u * std::cos(start + turned), p.u * std::sin(start + turned), p.v);
-        };
-        const Cone ends[2] = {coneThrough(inner, outer), coneThrough({share * inner.u, share * inner.v},
-                                                                     {share * outer.u, share * outer.v})};
-        const double scales[2] = {1.0, share};
-        gp_Trsf smaller;
-        smaller.SetScale(gp_Pnt(), share);
-        const auto flatLine = [](double v) { return new Geom2d_Line(gp_Pnt2d(0.0, v), gp_Dir2d(1.0, 0.0)); };
+        ends_ = {ConeThrough(inner_, outer_), ConeThrough({share_ * inner_.u, share_ * inner_.v},
+                                                          {share_ * outer_.u, share_ * outer_.v})};
+        scales_ = {1.0, share_};
+        smaller_.SetScale(gp_Pnt(), share_);
 
-        BRep_Builder builder;
-        const int count = static_cast<int>(stretches.size());
-        std::vector<Rim> rims(stretches.size());
-        for (int i = 0; i < count; ++i) {
-            const Stretch& stretch = stretches[i];
-            Rim& rim = rims[i];
-            const Vec2 first = onEnd(stretch.radii.front());
-            if (first.v <= 0.0 || first.u <= inner.u) {
-                return Out::Failure("The outline does not lie on the large end");
-            }
-            rim.from = stretch.angles.front() - start;
-            rim.to = stretch.angles.back() - start;
-            rim.reach = std::hypot(first.u, first.v);
-            builder.MakeVertex(rim.corners[0], inSpace(first, rim.from), kJoin);
-            builder.MakeVertex(rim.corners[1], inSpace({share * first.u, share * first.v}, rim.from), kJoin);
-            if (stretch.isArc) {
-                const Cone side = coneThrough({share * first.u, share * first.v}, first);
-                rim.side = side.surface;
-                for (int end = 0; end < 2; ++end) {
-                    const double height = scales[end] * first.v;
-                    rim.curves[end] = new Geom_Circle(frame(height).Ax2(), scales[end] * first.u);
-                    rim.onEnd[end] = flatLine(ends[end].Along(height));
-                    rim.onSide[end] = flatLine(side.Along(height));
-                }
-                continue;
-            }
-            // A spline on the cone of the large end, and from it the same curve in space.
-            const int points = static_cast<int>(stretch.angles.size());
-            const Handle(NCollection_HArray1<gp_Pnt2d>) through = new NCollection_HArray1<gp_Pnt2d>(1, points);
-            const Handle(NCollection_HArray1<double>) lengths = new NCollection_HArray1<double>(1, points);
-            gp_Pnt before;
-            for (int k = 0; k < points; ++k) {
-                const Vec2 p = onEnd(stretch.radii[k]);
-                const gp_Pnt here = inSpace(p, stretch.angles[k] - start);
-                lengths->SetValue(k + 1, k == 0 ? 0.0 : lengths->Value(k) + before.Distance(here));
-                through->SetValue(k + 1, gp_Pnt2d(stretch.angles[k] - start, ends[0].Along(p.v)));
-                before = here;
-            }
-            Geom2dAPI_Interpolate interpolate(through, lengths, false, 1.0e-12);
-            interpolate.Perform();
-            if (!interpolate.IsDone()) {
-                return Out::Failure("The outline has points that lie on each other");
-            }
-            const Handle(Geom2d_BSplineCurve) flat = interpolate.Curve();
-            rim.from = flat->FirstParameter();
-            rim.to = flat->LastParameter();
-            Adaptor3d_CurveOnSurface lifted(new Geom2dAdaptor_Curve(flat), new GeomAdaptor_Surface(ends[0].surface));
-            Handle(Geom_Curve) curve;
-            double worst = 0.0;
-            double average = 0.0;
-            GeomLib::BuildCurve3d(kLift, lifted, rim.from, rim.to, curve, worst, average, GeomAbs_C2);
-            const Handle(Geom_BSplineCurve) lift = Handle(Geom_BSplineCurve)::DownCast(curve);
-            if (lift.IsNull() || lift->IsRational()) {
-                return Out::Failure("The outline could not be put onto the large end");
-            }
-            rim.tolerance = std::max(kJoin, 2.0 * worst);
-            const Handle(Geom2d_BSplineCurve) flatSmall = Handle(Geom2d_BSplineCurve)::DownCast(flat->Copy());
-            for (int k = 1; k <= flatSmall->NbPoles(); ++k) {
-                flatSmall->SetPole(k, gp_Pnt2d(flat->Pole(k).X(), share * flat->Pole(k).Y()));
-            }
-            rim.curves[0] = lift;
-            rim.curves[1] = Handle(Geom_Curve)::DownCast(lift->Transformed(smaller));
-            rim.onEnd[0] = flat;
-            rim.onEnd[1] = flatSmall;
-            // The side is straight from the small end, where its second parameter is `share`, to the large one.
-            NCollection_Array2<gp_Pnt> poles(1, lift->NbPoles(), 1, 2);
-            for (int k = 1; k <= lift->NbPoles(); ++k) {
-                poles.SetValue(k, 1, lift->Pole(k).Transformed(smaller));
-                poles.SetValue(k, 2, lift->Pole(k));
-            }
-            NCollection_Array1<double> span(1, 2);
-            span.SetValue(1, share);
-            span.SetValue(2, 1.0);
-            NCollection_Array1<int> twice(1, 2);
-            twice.Init(2);
-            rim.side =
-                new Geom_BSplineSurface(poles, lift->Knots(), span, lift->Multiplicities(), twice, lift->Degree(), 1);
-            rim.onSide[0] = flatLine(1.0);
-            rim.onSide[1] = flatLine(share);
+        count_ = static_cast<int>(stretches_.size());
+        rims_ = std::vector<Rim>(stretches_.size());
+        if (const std::string problem = MakeRims(); !problem.empty()) {
+            return Out::Failure(problem);
         }
 
-        // The straight edges from the small end to the large one, between the parts of the outline.
-        const auto upSide = [&](const Rim& rim, const Rim& corner, double place) -> Handle(Geom2d_Curve) {
-            if (!Handle(Geom_ConicalSurface)::DownCast(rim.side).IsNull()) {
-                return new Geom2d_Line(gp_Pnt2d(place, -share * corner.reach), gp_Dir2d(0.0, 1.0));
-            }
-            NCollection_Array1<gp_Pnt2d> poles(1, 2);
-            poles.SetValue(1, gp_Pnt2d(place, share));
-            poles.SetValue(2, gp_Pnt2d(place, 1.0));
-            NCollection_Array1<double> knots(1, 2);
-            knots.SetValue(1, share * corner.reach);
-            knots.SetValue(2, corner.reach);
-            NCollection_Array1<int> twice(1, 2);
-            twice.Init(2);
-            return new Geom2d_BSplineCurve(poles, knots, twice, 1);
-        };
-        const auto edgeBetween = [&](const Handle(Geom_Curve)& curve, const TopoDS_Vertex& from,
-                                     const TopoDS_Vertex& to, double tolerance) {
-            TopoDS_Edge edge;
-            builder.MakeEdge(edge, curve, tolerance);
-            builder.Add(edge, from.Oriented(TopAbs_FORWARD));
-            builder.Add(edge, to.Oriented(TopAbs_REVERSED));
-            return edge;
-        };
-        const TopLoc_Location here;
-        for (int i = 0; i < count; ++i) {
-            Rim& rim = rims[i];
-            const Rim& last = rims[(i + count - 1) % count];
-            const Rim& next = rims[(i + 1) % count];
-            const gp_Pnt corner = BRep_Tool::Pnt(rim.corners[0]);
-            rim.up = edgeBetween(new Geom_Line(gp_Pnt(), gp_Dir(corner.XYZ())), rim.corners[1], rim.corners[0], kJoin);
-            builder.UpdateEdge(rim.up, upSide(rim, rim, rim.from), rim.side, here, kJoin);
-            builder.UpdateEdge(rim.up, upSide(last, rim, last.to), last.side, here, kJoin);
-            builder.Range(rim.up, share * rim.reach, rim.reach);
-            for (int end = 0; end < 2; ++end) {
-                rim.edges[end] = edgeBetween(rim.curves[end], rim.corners[end], next.corners[end], rim.tolerance);
-                builder.UpdateEdge(rim.edges[end], rim.onEnd[end], ends[end].surface, here, rim.tolerance);
-                builder.UpdateEdge(rim.edges[end], rim.onSide[end], rim.side, here, rim.tolerance);
-                builder.Range(rim.edges[end], rim.from, rim.to);
-            }
-        }
+        MakeEdges();
 
-        TopoDS_Shell shell;
-        builder.MakeShell(shell);
-        const auto addFace = [&](const Handle(Geom_Surface)& surface, const TopoDS_Wire& wire, bool outwards) {
-            TopoDS_Face face;
-            builder.MakeFace(face, surface, kJoin);
-            builder.Add(face, wire);
-            builder.Add(shell, outwards ? face : TopoDS::Face(face.Reversed()));
-        };
-        for (int i = 0; i < count; ++i) {
-            const Rim& rim = rims[i];
-            TopoDS_Wire wire;
-            builder.MakeWire(wire);
-            builder.Add(wire, rim.edges[1]);
-            builder.Add(wire, rims[(i + 1) % count].up);
-            builder.Add(wire, rim.edges[0].Reversed());
-            builder.Add(wire, rim.up.Reversed());
-            wire.Closed(true);
-            addFace(rim.side, wire, true);
-        }
-        // Each end is a cone from the outline to a circle, and flat inside that.
-        for (int end = 0; end < 2; ++end) {
-            const Cone& cone = ends[end];
-            const Vec2 edge{scales[end] * inner.u, scales[end] * inner.v};
-            const gp_Pnt first = BRep_Tool::Pnt(rims.front().corners[end]);
-            const double rise = cone.Along(first.Z());
-            TopoDS_Vertex corner;
-            builder.MakeVertex(corner, inSpace(edge, 0.0), kJoin);
-            const Handle(Geom_Plane) flat = new Geom_Plane(frame(edge.v));
-            TopoDS_Edge circle = edgeBetween(new Geom_Circle(frame(edge.v).Ax2(), edge.u), corner, corner, kJoin);
-            builder.UpdateEdge(circle, flatLine(0.0), cone.surface, here, kJoin);
-            builder.UpdateEdge(circle, new Geom2d_Circle(gp_Ax22d(), edge.u), flat, here, kJoin);
-            builder.Range(circle, 0.0, kTurn);
-            const gp_Pnt at = BRep_Tool::Pnt(corner);
-            TopoDS_Edge seam = edgeBetween(new Geom_Line(at, gp_Dir(first.XYZ() - at.XYZ())), corner,
-                                           rims.front().corners[end], kJoin);
-            const gp_Dir2d along(0.0, rise > 0.0 ? 1.0 : -1.0);
-            const Handle(Geom2d_Curve) low = new Geom2d_Line(gp_Pnt2d(0.0, 0.0), along);
-            const Handle(Geom2d_Curve) high = new Geom2d_Line(gp_Pnt2d(kTurn, 0.0), along);
-            // Around the face the seam runs to the outline at one of its two places, and back at the other.
-            builder.UpdateEdge(seam, rise > 0.0 ? high : low, rise > 0.0 ? low : high, cone.surface, here, kJoin);
-            builder.Range(seam, 0.0, std::abs(rise));
-            TopoDS_Wire wire;
-            builder.MakeWire(wire);
-            for (const auto& rim : rims) {
-                builder.Add(wire, rim.edges[end].Oriented(rise > 0.0 ? TopAbs_REVERSED : TopAbs_FORWARD));
-            }
-            builder.Add(wire, seam);
-            builder.Add(wire, circle.Oriented(rise > 0.0 ? TopAbs_FORWARD : TopAbs_REVERSED));
-            builder.Add(wire, seam.Reversed());
-            wire.Closed(true);
-            // Both faces look away from the origin at the large end, and towards it at the small one.
-            const bool isLarge = end == 0;
-            const bool coneLooksAway = edge.u * std::cos(cone.slope) > edge.v * std::sin(cone.slope);
-            addFace(cone.surface, wire, coneLooksAway == isLarge);
-            TopoDS_Wire around;
-            builder.MakeWire(around);
-            builder.Add(around, circle);
-            around.Closed(true);
-            addFace(flat, around, (edge.v > 0.0) == isLarge);
-        }
-        shell.Closed(true);
+        MakeFaces();
+        shell_.Closed(true);
         TopoDS_Solid solid;
-        builder.MakeSolid(solid);
-        builder.Add(solid, shell);
+        builder_.MakeSolid(solid);
+        builder_.Add(solid, shell_);
         // The faces look outwards already, and finding that out again takes as long as building them.
         return BRepCheck_Analyzer(solid, true).IsValid() ? Out::Success(WrapShape(solid))
-                                                        : Out::Failure("The sides of the outline cross each other");
-    });
+                                                         : Out::Failure("The sides of the outline cross each other");
+    }
+}
+
+double NarrowedExtrusion::Onwards(const Vec2& p) {
+    const double next = std::atan2(p.v, p.u);
+    angle_ = isFirst_ ? next : angle_ + std::remainder(next - angle_, kTurn);
+    isFirst_ = false;
+    return angle_;
+}
+
+std::string NarrowedExtrusion::DivideOutline() {
+    for (const auto& curve : outline_) {
+        Stretch stretch;
+        if (curve.kind == SketchCurveKind::Arc && curve.points.size() == 3 &&
+            std::hypot(curve.points[0].u, curve.points[0].v) < 1.0e-9) {
+            stretch.isArc = true;
+            const double from = Onwards(curve.points[1]);
+            const double sweep = std::remainder(std::atan2(curve.points[2].v, curve.points[2].u) - from, kTurn);
+            angle_ = from + (sweep > 1.0e-12 ? sweep : sweep + kTurn);
+            stretch.angles = {from, angle_};
+            stretch.radii.assign(2, std::hypot(curve.points[1].u, curve.points[1].v));
+        } else if (curve.kind == SketchCurveKind::Spline && curve.points.size() >= 2) {
+            for (const auto& p : curve.points) {
+                stretch.angles.push_back(Onwards(p));
+                stretch.radii.push_back(std::hypot(p.u, p.v));
+            }
+        } else {
+            return "The outline may only have arcs around the origin and splines";
+        }
+        if (!stretches_.empty() && (std::abs(stretch.angles.front() - stretches_.back().angles.back()) > 1.0e-7 ||
+                                    std::abs(stretch.radii.front() - stretches_.back().radii.back()) > 1.0e-7)) {
+            return "The outline is not closed";
+        }
+        stretches_.push_back(std::move(stretch));
+    }
+    return {};
+}
+
+gp_Ax3 NarrowedExtrusion::Frame(double height) {
+    return gp_Ax3(gp_Pnt(0.0, 0.0, height), up_, ahead_);
+}
+
+Cone NarrowedExtrusion::ConeThrough(const Vec2& a, const Vec2& b) {
+    const double slope = std::atan((b.u - a.u) / (b.v - a.v));
+    return Cone{new Geom_ConicalSurface(Frame(a.v), slope, a.u), a.v, slope};
+}
+
+Vec2 NarrowedExtrusion::OnEnd(double radius) {
+    const double scale =
+        (outer_.u * across_.v - outer_.v * across_.u) / (radius * across_.v - outlineHeight_ * across_.u);
+    return {radius * scale, outlineHeight_ * scale};
+}
+
+gp_Pnt NarrowedExtrusion::InSpace(const Vec2& p, double turned) {
+    return gp_Pnt(p.u * std::cos(start_ + turned), p.u * std::sin(start_ + turned), p.v);
+}
+
+Geom2d_Line* NarrowedExtrusion::FlatLine(double v) {
+    return new Geom2d_Line(gp_Pnt2d(0.0, v), gp_Dir2d(1.0, 0.0));
+}
+
+std::string NarrowedExtrusion::MakeRims() {
+    for (int i = 0; i < count_; ++i) {
+        const Stretch& stretch = stretches_[i];
+        Rim& rim = rims_[i];
+        const Vec2 first = OnEnd(stretch.radii.front());
+        if (first.v <= 0.0 || first.u <= inner_.u) {
+            return "The outline does not lie on the large end";
+        }
+        rim.from = stretch.angles.front() - start_;
+        rim.to = stretch.angles.back() - start_;
+        rim.reach = std::hypot(first.u, first.v);
+        builder_.MakeVertex(rim.corners[0], InSpace(first, rim.from), kJoin);
+        builder_.MakeVertex(rim.corners[1], InSpace({share_ * first.u, share_ * first.v}, rim.from), kJoin);
+        if (stretch.isArc) {
+            const Cone side = ConeThrough({share_ * first.u, share_ * first.v}, first);
+            rim.side = side.surface;
+            for (int end = 0; end < 2; ++end) {
+                const double height = scales_[end] * first.v;
+                rim.curves[end] = new Geom_Circle(Frame(height).Ax2(), scales_[end] * first.u);
+                rim.onEnd[end] = FlatLine(ends_[end].Along(height));
+                rim.onSide[end] = FlatLine(side.Along(height));
+            }
+            continue;
+        }
+        // A spline on the cone of the large end, and from it the same curve in space.
+        const int points = static_cast<int>(stretch.angles.size());
+        const Handle(NCollection_HArray1<gp_Pnt2d>) through = new NCollection_HArray1<gp_Pnt2d>(1, points);
+        const Handle(NCollection_HArray1<double>) lengths = new NCollection_HArray1<double>(1, points);
+        gp_Pnt before;
+        for (int k = 0; k < points; ++k) {
+            const Vec2 p = OnEnd(stretch.radii[k]);
+            const gp_Pnt here = InSpace(p, stretch.angles[k] - start_);
+            lengths->SetValue(k + 1, k == 0 ? 0.0 : lengths->Value(k) + before.Distance(here));
+            through->SetValue(k + 1, gp_Pnt2d(stretch.angles[k] - start_, ends_[0].Along(p.v)));
+            before = here;
+        }
+        Geom2dAPI_Interpolate interpolate(through, lengths, false, 1.0e-12);
+        interpolate.Perform();
+        if (!interpolate.IsDone()) {
+            return "The outline has points that lie on each other";
+        }
+        const Handle(Geom2d_BSplineCurve) flat = interpolate.Curve();
+        rim.from = flat->FirstParameter();
+        rim.to = flat->LastParameter();
+        Adaptor3d_CurveOnSurface lifted(new Geom2dAdaptor_Curve(flat), new GeomAdaptor_Surface(ends_[0].surface));
+        Handle(Geom_Curve) curve;
+        double worst = 0.0;
+        double average = 0.0;
+        GeomLib::BuildCurve3d(kLift, lifted, rim.from, rim.to, curve, worst, average, GeomAbs_C2);
+        const Handle(Geom_BSplineCurve) lift = Handle(Geom_BSplineCurve)::DownCast(curve);
+        if (lift.IsNull() || lift->IsRational()) {
+            return "The outline could not be put onto the large end";
+        }
+        rim.tolerance = std::max(kJoin, 2.0 * worst);
+        const Handle(Geom2d_BSplineCurve) flatSmall = Handle(Geom2d_BSplineCurve)::DownCast(flat->Copy());
+        for (int k = 1; k <= flatSmall->NbPoles(); ++k) {
+            flatSmall->SetPole(k, gp_Pnt2d(flat->Pole(k).X(), share_ * flat->Pole(k).Y()));
+        }
+        rim.curves[0] = lift;
+        rim.curves[1] = Handle(Geom_Curve)::DownCast(lift->Transformed(smaller_));
+        rim.onEnd[0] = flat;
+        rim.onEnd[1] = flatSmall;
+        // The side is straight from the small end, where its second parameter is `share`, to the large one.
+        NCollection_Array2<gp_Pnt> poles(1, lift->NbPoles(), 1, 2);
+        for (int k = 1; k <= lift->NbPoles(); ++k) {
+            poles.SetValue(k, 1, lift->Pole(k).Transformed(smaller_));
+            poles.SetValue(k, 2, lift->Pole(k));
+        }
+        NCollection_Array1<double> span(1, 2);
+        span.SetValue(1, share_);
+        span.SetValue(2, 1.0);
+        NCollection_Array1<int> twice(1, 2);
+        twice.Init(2);
+        rim.side =
+            new Geom_BSplineSurface(poles, lift->Knots(), span, lift->Multiplicities(), twice, lift->Degree(), 1);
+        rim.onSide[0] = FlatLine(1.0);
+        rim.onSide[1] = FlatLine(share_);
+    }
+    return {};
+}
+
+Handle(Geom2d_Curve) NarrowedExtrusion::UpSide(const Rim& rim, const Rim& corner, double place) {
+    if (!Handle(Geom_ConicalSurface)::DownCast(rim.side).IsNull()) {
+        return new Geom2d_Line(gp_Pnt2d(place, -share_ * corner.reach), gp_Dir2d(0.0, 1.0));
+    }
+    NCollection_Array1<gp_Pnt2d> poles(1, 2);
+    poles.SetValue(1, gp_Pnt2d(place, share_));
+    poles.SetValue(2, gp_Pnt2d(place, 1.0));
+    NCollection_Array1<double> knots(1, 2);
+    knots.SetValue(1, share_ * corner.reach);
+    knots.SetValue(2, corner.reach);
+    NCollection_Array1<int> twice(1, 2);
+    twice.Init(2);
+    return new Geom2d_BSplineCurve(poles, knots, twice, 1);
+}
+
+TopoDS_Edge NarrowedExtrusion::EdgeBetween(const Handle(Geom_Curve) & curve, const TopoDS_Vertex& from, const TopoDS_Vertex& to, double tolerance) {
+    TopoDS_Edge edge;
+    builder_.MakeEdge(edge, curve, tolerance);
+    builder_.Add(edge, from.Oriented(TopAbs_FORWARD));
+    builder_.Add(edge, to.Oriented(TopAbs_REVERSED));
+    return edge;
+}
+
+void NarrowedExtrusion::MakeEdges() {
+    for (int i = 0; i < count_; ++i) {
+        Rim& rim = rims_[i];
+        const Rim& last = rims_[(i + count_ - 1) % count_];
+        const Rim& next = rims_[(i + 1) % count_];
+        const gp_Pnt corner = BRep_Tool::Pnt(rim.corners[0]);
+        rim.up = EdgeBetween(new Geom_Line(gp_Pnt(), gp_Dir(corner.XYZ())), rim.corners[1], rim.corners[0], kJoin);
+        builder_.UpdateEdge(rim.up, UpSide(rim, rim, rim.from), rim.side, here_, kJoin);
+        builder_.UpdateEdge(rim.up, UpSide(last, rim, last.to), last.side, here_, kJoin);
+        builder_.Range(rim.up, share_ * rim.reach, rim.reach);
+        for (int end = 0; end < 2; ++end) {
+            rim.edges[end] = EdgeBetween(rim.curves[end], rim.corners[end], next.corners[end], rim.tolerance);
+            builder_.UpdateEdge(rim.edges[end], rim.onEnd[end], ends_[end].surface, here_, rim.tolerance);
+            builder_.UpdateEdge(rim.edges[end], rim.onSide[end], rim.side, here_, rim.tolerance);
+            builder_.Range(rim.edges[end], rim.from, rim.to);
+        }
+    }
+}
+
+void NarrowedExtrusion::MakeFaces() {
+    builder_.MakeShell(shell_);
+    const auto addFace = [&](const Handle(Geom_Surface) & surface, const TopoDS_Wire& wire, bool outwards) {
+        TopoDS_Face face;
+        builder_.MakeFace(face, surface, kJoin);
+        builder_.Add(face, wire);
+        builder_.Add(shell_, outwards ? face : TopoDS::Face(face.Reversed()));
+    };
+    for (int i = 0; i < count_; ++i) {
+        const Rim& rim = rims_[i];
+        TopoDS_Wire wire;
+        builder_.MakeWire(wire);
+        builder_.Add(wire, rim.edges[1]);
+        builder_.Add(wire, rims_[(i + 1) % count_].up);
+        builder_.Add(wire, rim.edges[0].Reversed());
+        builder_.Add(wire, rim.up.Reversed());
+        wire.Closed(true);
+        addFace(rim.side, wire, true);
+    }
+    // Each end is a cone from the outline to a circle, and flat inside that.
+    for (int end = 0; end < 2; ++end) {
+        const Cone& cone = ends_[end];
+        const Vec2 edge{scales_[end] * inner_.u, scales_[end] * inner_.v};
+        const gp_Pnt first = BRep_Tool::Pnt(rims_.front().corners[end]);
+        const double rise = cone.Along(first.Z());
+        TopoDS_Vertex corner;
+        builder_.MakeVertex(corner, InSpace(edge, 0.0), kJoin);
+        const Handle(Geom_Plane) flat = new Geom_Plane(Frame(edge.v));
+        TopoDS_Edge circle = EdgeBetween(new Geom_Circle(Frame(edge.v).Ax2(), edge.u), corner, corner, kJoin);
+        builder_.UpdateEdge(circle, FlatLine(0.0), cone.surface, here_, kJoin);
+        builder_.UpdateEdge(circle, new Geom2d_Circle(gp_Ax22d(), edge.u), flat, here_, kJoin);
+        builder_.Range(circle, 0.0, kTurn);
+        const gp_Pnt at = BRep_Tool::Pnt(corner);
+        TopoDS_Edge seam = EdgeBetween(new Geom_Line(at, gp_Dir(first.XYZ() - at.XYZ())), corner,
+                                       rims_.front().corners[end], kJoin);
+        const gp_Dir2d along(0.0, rise > 0.0 ? 1.0 : -1.0);
+        const Handle(Geom2d_Curve) low = new Geom2d_Line(gp_Pnt2d(0.0, 0.0), along);
+        const Handle(Geom2d_Curve) high = new Geom2d_Line(gp_Pnt2d(kTurn, 0.0), along);
+        // Around the face the seam runs to the outline at one of its two places, and back at the other.
+        builder_.UpdateEdge(seam, rise > 0.0 ? high : low, rise > 0.0 ? low : high, cone.surface, here_, kJoin);
+        builder_.Range(seam, 0.0, std::abs(rise));
+        TopoDS_Wire wire;
+        builder_.MakeWire(wire);
+        for (const auto& rim : rims_) {
+            builder_.Add(wire, rim.edges[end].Oriented(rise > 0.0 ? TopAbs_REVERSED : TopAbs_FORWARD));
+        }
+        builder_.Add(wire, seam);
+        builder_.Add(wire, circle.Oriented(rise > 0.0 ? TopAbs_FORWARD : TopAbs_REVERSED));
+        builder_.Add(wire, seam.Reversed());
+        wire.Closed(true);
+        // Both faces look away from the origin at the large end, and towards it at the small one.
+        const bool isLarge = end == 0;
+        const bool coneLooksAway = edge.u * std::cos(cone.slope) > edge.v * std::sin(cone.slope);
+        addFace(cone.surface, wire, coneLooksAway == isLarge);
+        TopoDS_Wire around;
+        builder_.MakeWire(around);
+        builder_.Add(around, circle);
+        around.Closed(true);
+        addFace(flat, around, (edge.v > 0.0) == isLarge);
+    }
+}
+
+} // namespace
+
+Result<Shape> ExtrudeTowardsOrigin(const std::vector<ProfileCurve>& outline, double outlineHeight, const Vec2& outer,
+                                   const Vec2& inner, double share) {
+    return Guarded("The outline could not be narrowed", [&]() { return NarrowedExtrusion(outline, outlineHeight, outer, inner, share).Run(); });
 }
 
 Result<Shape> MakeRoundWire(const std::vector<Vec3>& points, double diameter) {

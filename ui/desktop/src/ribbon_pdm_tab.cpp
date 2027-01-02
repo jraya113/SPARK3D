@@ -122,11 +122,11 @@ void DesktopWorkspace::MakePdmPage() {
         if (!OpenFilter(true).contains(pattern, Qt::CaseInsensitive)) {
             // Never starts a file that someone else put into the vault. It could be a program.
 #ifdef Q_OS_ANDROID
-            emit pdmPage_->Refused(tr("SPARK3D cannot open %1.").arg(QFileInfo(file).fileName()));
+            emit pdmPage_->Refused(tr("Spark Designer cannot open %1.").arg(QFileInfo(file).fileName()));
             return;
 #endif
             QDesktopServices::openUrl(QUrl::fromLocalFile(FolderWith(file)));
-            emit StatusMessage(tr("SPARK3D cannot open %1. This is its folder.").arg(QFileInfo(file).fileName()));
+            emit StatusMessage(tr("Spark Designer cannot open %1. This is its folder.").arg(QFileInfo(file).fileName()));
             return;
         }
         if (OpenInTab(file) && byTouch_ && pdmTouchWindow_) {
@@ -232,10 +232,10 @@ std::optional<bool> DesktopWorkspace::SaveNewIntoVault() {
     QMessageBox box(QMessageBox::Question, tr("Save"), tr("Where do you want to save %1?").arg(documentName_), QMessageBox::Cancel, this);
     box.setObjectName(QStringLiteral("pdmSaveWhere"));
     if (place == PdmPage::NewFile::NotConnected) {
-        box.setInformativeText(tr("The vault keeps every version of it. It is not connected yet, so SPARK3D connects first."));
+        box.setInformativeText(tr("The vault keeps every version of it. It is not connected yet, so Spark Designer connects first."));
     } else if (place == PdmPage::NewFile::UsesOthers) {
         box.setInformativeText(tr("The vault %1 keeps every version of it. It uses files that are not in the vault yet. For the vault, "
-                                  "choose a folder for it first. SPARK3D then puts it into the vault together with those files.")
+                                  "choose a folder for it first. Spark Designer then puts it into the vault together with those files.")
                                    .arg(pdmPage_->VaultName()));
     } else {
         box.setInformativeText(tr("The vault %1 keeps every version of it.").arg(pdmPage_->VaultName()));

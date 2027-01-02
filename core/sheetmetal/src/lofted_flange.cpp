@@ -315,6 +315,33 @@ struct Sections {
     bool areOpen = false;
 };
 
+kernel::Result<TopoDS_Shape> Thicken(bool isOpen, const std::vector<double>& directions, const Facets& exact,
+                                     const TopoDS_Shape& solid, const kernel::Result<TopoDS_Shape>& ring,
+                                     const Sections& sections, const LoftFlangeSpec& spec) {
+    using Out = kernel::Result<TopoDS_Shape>;
+    std::size_t widest = 0;
+    double width = 0.0;
+    for (std::size_t i = 0; !isOpen && i < directions.size(); ++i) {
+        const std::size_t next = (i + 1) % directions.size();
+        const double narrow = std::min(exact.low[i].Distance(exact.low[next]), exact.high[i].Distance(exact.high[next]));
+        if (narrow > width + kLengthTolerance) {
+            width = narrow;
+            widest = i;
+        }
+    }
+    const double size = 4.0 * ReachOf(solid);
+    TopoDS_Shape sheet = CutAway(ring.value, HalfSpace(sections.origin, gp_Dir(-sections.up), size));
+    sheet = CutAway(sheet, HalfSpace(sections.origin.Translated(sections.up), gp_Dir(sections.up), size));
+    if (!isOpen) {
+        sheet = CutAway(sheet, Seam(exact, widest, spec));
+    }
+    if (sheet.IsNull() || OnlySolid(sheet).IsNull()) {
+        return Out::Failure(isOpen ? "The sheet does not hold together at its ends. Use a smaller bend radius"
+                                   : "The seam does not fit on a flat piece. Use a smaller gap or fewer flat pieces");
+    }
+    return Out::Success(OnlySolid(sheet));
+}
+
 kernel::Result<TopoDS_Shape> Build(const Sections& sections, const LoftFlangeSpec& spec, double corner) {
     using Out = kernel::Result<TopoDS_Shape>;
     const bool isOpen = sections.areOpen;
@@ -402,27 +429,34 @@ kernel::Result<TopoDS_Shape> Build(const Sections& sections, const LoftFlangeSpe
         return ring;
     }
 
-    std::size_t widest = 0;
-    double width = 0.0;
-    for (std::size_t i = 0; !isOpen && i < directions.size(); ++i) {
-        const std::size_t next = (i + 1) % directions.size();
-        const double narrow = std::min(exact.low[i].Distance(exact.low[next]), exact.high[i].Distance(exact.high[next]));
-        if (narrow > width + kLengthTolerance) {
-            width = narrow;
-            widest = i;
-        }
+    return Thicken(isOpen, directions, exact, solid, ring, sections, spec);
+}
+
+std::vector<Piece> Counterclockwise(std::vector<Piece> pieces) {
+    double area = 0.0;
+    for (const auto& piece : pieces) {
+        area += piece.from.X() * piece.to.Y() - piece.to.X() * piece.from.Y();
+        area += piece.IsLine() ? 0.0 : piece.Radius() * piece.Radius() * (piece.turn - std::sin(piece.turn));
     }
-    const double size = 4.0 * ReachOf(solid);
-    TopoDS_Shape sheet = CutAway(ring.value, HalfSpace(sections.origin, gp_Dir(-sections.up), size));
-    sheet = CutAway(sheet, HalfSpace(sections.origin.Translated(sections.up), gp_Dir(sections.up), size));
-    if (!isOpen) {
-        sheet = CutAway(sheet, Seam(exact, widest, spec));
+    if (area < 0.0) {
+        std::reverse(pieces.begin(), pieces.end());
+        std::transform(pieces.begin(), pieces.end(), pieces.begin(), [](const Piece& p) { return p.Reversed(); });
     }
-    if (sheet.IsNull() || OnlySolid(sheet).IsNull()) {
-        return Out::Failure(isOpen ? "The sheet does not hold together at its ends. Use a smaller bend radius"
-                                   : "The seam does not fit on a flat piece. Use a smaller gap or fewer flat pieces");
+    return pieces;
+}
+
+/// An open section turns to the left, so that the inside lies on the same side as in a closed one.
+std::vector<Piece> TurningLeft(std::vector<Piece> pieces) {
+    double turn = 0.0;
+    for (std::size_t i = 0; i < pieces.size(); ++i) {
+        turn += pieces[i].turn;
+        turn += i > 0 ? pieces[i - 1].Direction(true).Angle(pieces[i].Direction(false)) : 0.0;
     }
-    return Out::Success(OnlySolid(sheet));
+    if (turn < 0.0) {
+        std::reverse(pieces.begin(), pieces.end());
+        std::transform(pieces.begin(), pieces.end(), pieces.begin(), [](const Piece& p) { return p.Reversed(); });
+    }
+    return pieces;
 }
 
 } // namespace
@@ -474,34 +508,9 @@ kernel::Result<kernel::Shape> SheetMetalEngine::MakeLoftedFlange(
         for (auto& piece : high.value) {
             piece = {inFirst(piece.from), inFirst(piece.to), inFirst(piece.center), piece.turn * sense};
         }
-        const auto counterclockwise = [](std::vector<Piece> pieces) {
-            double area = 0.0;
-            for (const auto& piece : pieces) {
-                area += piece.from.X() * piece.to.Y() - piece.to.X() * piece.from.Y();
-                area += piece.IsLine() ? 0.0 : piece.Radius() * piece.Radius() * (piece.turn - std::sin(piece.turn));
-            }
-            if (area < 0.0) {
-                std::reverse(pieces.begin(), pieces.end());
-                std::transform(pieces.begin(), pieces.end(), pieces.begin(), [](const Piece& p) { return p.Reversed(); });
-            }
-            return pieces;
-        };
-        // An open section turns to the left, so that the inside lies on the same side as in a closed one.
-        const auto turningLeft = [](std::vector<Piece> pieces) {
-            double turn = 0.0;
-            for (std::size_t i = 0; i < pieces.size(); ++i) {
-                turn += pieces[i].turn;
-                turn += i > 0 ? pieces[i - 1].Direction(true).Angle(pieces[i].Direction(false)) : 0.0;
-            }
-            if (turn < 0.0) {
-                std::reverse(pieces.begin(), pieces.end());
-                std::transform(pieces.begin(), pieces.end(), pieces.begin(), [](const Piece& p) { return p.Reversed(); });
-            }
-            return pieces;
-        };
         sections.areOpen = areOpen;
-        sections.first = areOpen ? turningLeft(std::move(low.value)) : counterclockwise(std::move(low.value));
-        sections.second = areOpen ? turningLeft(std::move(high.value)) : counterclockwise(std::move(high.value));
+        sections.first = areOpen ? TurningLeft(std::move(low.value)) : Counterclockwise(std::move(low.value));
+        sections.second = areOpen ? TurningLeft(std::move(high.value)) : Counterclockwise(std::move(high.value));
 
         // The bends need some width at a sharp corner, and more of it the more the walls lean.
         const double skin = spec.radiusMm + (spec.outwards ? 0.0 : spec.thicknessMm);

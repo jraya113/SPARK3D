@@ -225,6 +225,67 @@ CurveHandle Mover::NewCurve(int index, const CurveHandle& old, double first, dou
     return best;
 }
 
+void Mover::FindEnds(const CurveHandle& curve, double first, double last, const std::vector<int>& at, CurveHandle& now,
+                     const TopoDS_Vertex& start, const TopoDS_Vertex& end, double& from, double& to) {
+    // The new line may run the other way.
+    gp_Pnt point;
+    gp_Vec oldWay;
+    curve->D1(0.5 * (first + last), point, oldWay);
+    const std::set<int> both(at.begin(), at.end());
+    const auto parameter = [&](const gp_Pnt& p) {
+        const GeomAPI_ProjectPointOnCurve foot(p, now);
+        // The ends of a line that is not closed count as well.
+        double best = foot.NbPoints() > 0 ? foot.LowerDistanceParameter() : now->FirstParameter();
+        double distance = foot.NbPoints() > 0 ? foot.LowerDistance() : Precision::Infinite();
+        for (const double tip : {now->FirstParameter(), now->LastParameter()}) {
+            if (!Precision::IsInfinite(tip) && now->Value(tip).Distance(p) < distance) {
+                distance = now->Value(tip).Distance(p);
+                best = tip;
+            }
+        }
+        if (distance > 1.0e-4) {
+            throw Refused{kTooFar};
+        }
+        return best;
+    };
+    const gp_Pnt middle = Guess(point, both);
+    gp_Vec newWay;
+    const GeomAPI_ProjectPointOnCurve foot(middle, now);
+    now->D1(foot.NbPoints() > 0 ? foot.LowerDistanceParameter() : 0.5 * (now->FirstParameter() + now->LastParameter()), point, newWay);
+    const Patch& a = At(at.front());
+    if (a.changed && !a.follows) {
+        oldWay.Transform(a.moved ? *a.moved : a.before);
+    }
+    if (newWay.Dot(oldWay) < 0.0) {
+        now = now->Reversed();
+    }
+    const bool closed = !start.IsNull() && start.IsSame(end);
+    from = start.IsNull() ? now->FirstParameter() : parameter(points_[static_cast<std::size_t>(corners_.FindIndex(start) - 1)]);
+    if (closed || start.IsNull()) {
+        to = now->IsPeriodic() ? from + now->Period() : now->LastParameter();
+        if (!now->IsPeriodic()) {
+            from = now->FirstParameter();
+        }
+    } else {
+        to = parameter(points_[static_cast<std::size_t>(corners_.FindIndex(end) - 1)]);
+        if (now->IsPeriodic()) {
+            while (to <= from + 1.0e-9) {
+                to += now->Period();
+            }
+            while (to - from > now->Period() + 1.0e-9) {
+                to -= now->Period();
+            }
+            // An arc that all but vanishes and one that all but closes look alike here.
+            if (const double was = curve->IsPeriodic() ? (last - first) / curve->Period() : 0.5;
+                std::abs((to - from) / now->Period() - was) > 0.75) {
+                throw Refused{kTooFar};
+            }
+        } else if (to - from < 1.0e-6) {
+            throw Refused{kTooFar};
+        }
+    }
+}
+
 TopoDS_Edge Mover::NewEdge(int index) {
     const TopoDS_Edge old = TopoDS::Edge(EdgeAt(index).Oriented(TopAbs_FORWARD));
     double first = 0.0;
@@ -265,63 +326,7 @@ TopoDS_Edge Mover::NewEdge(int index) {
     double from = first;
     double to = last;
     if (now != curve || start.IsNull() || !SamePlace(start) || !SamePlace(end)) {
-        // The new line may run the other way.
-        gp_Pnt point;
-        gp_Vec oldWay;
-        curve->D1(0.5 * (first + last), point, oldWay);
-        const std::set<int> both(at.begin(), at.end());
-        const auto parameter = [&](const gp_Pnt& p) {
-            const GeomAPI_ProjectPointOnCurve foot(p, now);
-            // The ends of a line that is not closed count as well.
-            double best = foot.NbPoints() > 0 ? foot.LowerDistanceParameter() : now->FirstParameter();
-            double distance = foot.NbPoints() > 0 ? foot.LowerDistance() : Precision::Infinite();
-            for (const double tip : {now->FirstParameter(), now->LastParameter()}) {
-                if (!Precision::IsInfinite(tip) && now->Value(tip).Distance(p) < distance) {
-                    distance = now->Value(tip).Distance(p);
-                    best = tip;
-                }
-            }
-            if (distance > 1.0e-4) {
-                throw Refused{kTooFar};
-            }
-            return best;
-        };
-        const gp_Pnt middle = Guess(point, both);
-        gp_Vec newWay;
-        const GeomAPI_ProjectPointOnCurve foot(middle, now);
-        now->D1(foot.NbPoints() > 0 ? foot.LowerDistanceParameter() : 0.5 * (now->FirstParameter() + now->LastParameter()), point, newWay);
-        const Patch& a = At(at.front());
-        if (a.changed && !a.follows) {
-            oldWay.Transform(a.moved ? *a.moved : a.before);
-        }
-        if (newWay.Dot(oldWay) < 0.0) {
-            now = now->Reversed();
-        }
-        const bool closed = !start.IsNull() && start.IsSame(end);
-        from = start.IsNull() ? now->FirstParameter() : parameter(points_[static_cast<std::size_t>(corners_.FindIndex(start) - 1)]);
-        if (closed || start.IsNull()) {
-            to = now->IsPeriodic() ? from + now->Period() : now->LastParameter();
-            if (!now->IsPeriodic()) {
-                from = now->FirstParameter();
-            }
-        } else {
-            to = parameter(points_[static_cast<std::size_t>(corners_.FindIndex(end) - 1)]);
-            if (now->IsPeriodic()) {
-                while (to <= from + 1.0e-9) {
-                    to += now->Period();
-                }
-                while (to - from > now->Period() + 1.0e-9) {
-                    to -= now->Period();
-                }
-                // An arc that all but vanishes and one that all but closes look alike here.
-                if (const double was = curve->IsPeriodic() ? (last - first) / curve->Period() : 0.5;
-                    std::abs((to - from) / now->Period() - was) > 0.75) {
-                    throw Refused{kTooFar};
-                }
-            } else if (to - from < 1.0e-6) {
-                throw Refused{kTooFar};
-            }
-        }
+        FindEnds(curve, first, last, at, now, start, end, from, to);
     }
     builder_.MakeEdge(out, now, tolerance);
     addCorners();

@@ -247,7 +247,7 @@ Result<Shape> SweepHelix(const Shape& faces, const HelixSpec& helix) {
             if (box.CornerMin().X() + inward < 1.0e-6) {
                 return Out::Failure("The taper makes the coil run into its axis");
             }
-            const TopoDS_Wire path = helix.spiral ? MakeSpiral(frame, radius, helix) : MakeHelix(frame, radius, helix);
+            const TopoDS_Wire path = helix.spiral ? MakeSpiral(frame, radius, helix) : MakeHelix(frame, radius, helix, helix.divided);
             const TopoDS_Wire outer = BRepTools::OuterWire(face);
             auto solid = SweepAround(outer, path, up);
             const ShapeMap wires = SubShapes(face, TopAbs_WIRE);

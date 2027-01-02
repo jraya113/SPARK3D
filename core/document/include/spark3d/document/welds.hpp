@@ -22,7 +22,7 @@ struct WeldFacts {
     double thickness = 0.0; // Of the thinner part at a groove
     int pieces = 0;         // Solids, such as pieces, or spots
     bool isClosed = false;
-    bool standsOver = false;  // A leg is longer than the face under it
+    bool standsOver = false;  // A leg was longer than the face under it, so the weld is smaller
     bool wasPrepared = false; // The parts had a groove already
     kernel::Vec3 middle{};
     std::vector<kernel::WeldSection> sections{}; // Of fillets and grooves, for their strength

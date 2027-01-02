@@ -3,7 +3,7 @@
 #include "spark3d/kernel/occt_shape.hpp"
 
 #include "kernel_helpers.hpp"
-#include "mass_properties.hpp"
+#include "spark3d/kernel/mass_properties.hpp"
 #include "placed_copy.hpp"
 
 #include <BRepAdaptor_Curve.hxx>
@@ -386,6 +386,9 @@ std::vector<SurfacePlace> KernelAdapter::SampleFace(const Shape& shape, int face
     }
     try {
         const TopoDS_Face face = TopoDS::Face(UnwrapShape(sub.value));
+        if (BRep_Tool::Surface(face).IsNull()) {
+            return places; // It has triangles only.
+        }
         double u0 = 0.0;
         double u1 = 0.0;
         double v0 = 0.0;

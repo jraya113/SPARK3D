@@ -138,6 +138,22 @@ void DesktopWorkspace::EditSketch(const std::string& featureId) {
     OpenSketch(*feature, *feature->sketch);
 }
 
+namespace {
+
+/// The corners of the boxes around the bodies, which the view has to show
+std::vector<kernel::Vec3> CornersOf(const std::vector<document::BodySummary>& bodies) {
+    std::vector<kernel::Vec3> corners;
+    for (const auto& body : bodies) {
+        const auto& box = body.bounds;
+        for (int i = 0; i < 8; ++i) {
+            corners.push_back({i & 1 ? box.max.x : box.min.x, i & 2 ? box.max.y : box.min.y, i & 4 ? box.max.z : box.min.z});
+        }
+    }
+    return corners;
+}
+
+} // namespace
+
 void DesktopWorkspace::OpenSketch(const document::FeatureNode& place, document::SketchData contents) {
     ChoosePlane(false);
     if (!sketchCanvas_) {
@@ -201,18 +217,11 @@ void DesktopWorkspace::OpenSketch(const document::FeatureNode& place, document::
             model.insert(model.end(), std::make_move_iterator(edges.begin()), std::make_move_iterator(edges.end()));
         }
     }
-    std::vector<kernel::Vec3> corners;
-    for (const auto& body : session_.ListBodies()) {
-        const auto& box = body.bounds;
-        for (int i = 0; i < 8; ++i) {
-            corners.push_back({i & 1 ? box.max.x : box.min.x, i & 2 ? box.max.y : box.min.y, i & 4 ? box.max.z : box.min.z});
-        }
-    }
     sketchCanvas_->SetView(viewport_);
     sketchCanvas_->SetUnit(Unit());
     // The XZ plane of the origin, and the planes along it, face the back of the model.
     const bool fromBehind = place.targetFaceId.empty() && place.plane.normal.y > 0.99999;
-    sketchCanvas_->Open(refreshed.Data(), place.plane, std::move(model), std::move(corners), fromBehind);
+    sketchCanvas_->Open(refreshed.Data(), place.plane, std::move(model), CornersOf(session_.ListBodies()), fromBehind);
     sketchCanvas_->SetDatums(std::move(datums));
     UseParametersInSketch();
     if (viewport_) {

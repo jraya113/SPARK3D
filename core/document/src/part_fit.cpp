@@ -247,72 +247,107 @@ std::vector<FeatureNode> SuggestConstraints(const ICommandSession& session, cons
     return out;
 }
 
-std::vector<FittingPlace> FindFittingPlaces(const ICommandSession& session, const std::string& bodyId, int most) {
-    const auto features = session.ListFeatures();
-    const auto placed = ComponentOfBody(features, bodyId);
-    auto parts = PartsOf(session);
-    const auto own = std::find_if(parts.begin(), parts.end(), [&](const Part& p) { return p.id == bodyId; });
-    if (own == parts.end() || !placed.component || placed.pattern) {
-        return {};
-    }
-    const Part moving = *own;
-    parts.erase(own);
+namespace {
 
+/// Finds places where a part fits beside others
+class PlaceFinding {
+public:
+    PlaceFinding(const ICommandSession& session, const std::string& bodyId, int most) : session_(session), bodyId_(bodyId), most_(most) {}
+
+    std::vector<FittingPlace> Run();
+
+private:
     struct Try {
         Motion motion;
         int matches = 0;
         double held = 0.0; // How much of the axes is shared
         double way = 0.0;  // How far the part goes
     };
-    std::vector<Try> tries;
-    const Vec3 middle = (moving.bounds.min + moving.bounds.max) * 0.5;
-    const auto judge = [&](const Motion& motion, const Part& other) {
-        Try out{motion, 0, 0.0, Length(motion.Of(middle) - middle)};
-        for (const auto& mine : moving.rounds) {
-            const Vec3 at = motion.Of(mine.from);
-            const Vec3 end = motion.Of(mine.to);
-            const Vec3 way = motion.Turned(mine.way);
-            for (const auto& theirs : other.rounds) {
-                if (!CanMatch(mine, theirs) || std::abs(Dot(way, theirs.way)) < 1.0 - 1.0e-4 || OffLine(at, theirs.from, theirs.way) > 0.1) {
-                    continue;
-                }
-                const double a = Dot(at - theirs.from, theirs.way);
-                const double b = Dot(end - theirs.from, theirs.way);
-                const double shared = std::min(Length(theirs.to - theirs.from), std::max(a, b)) - std::max(0.0, std::min(a, b));
-                if (shared > -0.05) {
-                    ++out.matches;
-                    out.held += std::max(shared, 0.0);
-                    break;
-                }
-            }
-        }
-        const bool isKnown = std::any_of(tries.begin(), tries.end(), [&](const Try& known) {
-            return Length(known.motion.Of(moving.bounds.min) - motion.Of(moving.bounds.min)) < 0.01 &&
-                   Length(known.motion.Of(moving.bounds.max) - motion.Of(moving.bounds.max)) < 0.01 &&
-                   Length(known.motion.Of({}) - motion.Of({})) < 0.01;
-        });
-        if (out.matches > 0 && !isKnown) {
-            tries.push_back(out);
-        }
-    };
+
+    void Judge(const Motion& motion, const Part& other);
+    void Put(const Round& mine, const Vec3& mySide, const Round& theirs, const Vec3& theirSide, const Part& other);
+    void CollectTries();
+    void CheckTries();
+
+    const ICommandSession& session_;
+    const std::string& bodyId_;
+    int most_;
+    PlacedPart placed_;
+    std::vector<Part> parts_;
+    Part moving_;
+    std::vector<Try> tries_;
+    Vec3 middle_;
+    std::size_t kMostTries_ = 3000;
+    std::vector<FittingPlace> out_;
+    int checks_ = 0;
+};
+
+std::vector<FittingPlace> PlaceFinding::Run() {
+    const auto features = session_.ListFeatures();
+    placed_ = ComponentOfBody(features, bodyId_);
+    parts_ = PartsOf(session_);
+    const auto own = std::find_if(parts_.begin(), parts_.end(), [&](const Part& p) { return p.id == bodyId_; });
+    if (own == parts_.end() || !placed_.component || placed_.pattern) {
+        return {};
+    }
+    moving_ = *own;
+    parts_.erase(own);
+
+    middle_ = (moving_.bounds.min + moving_.bounds.max) * 0.5;
     // Two holes with the same distance fix how a part is turned. With one, it keeps its turn as far as it goes.
-    constexpr std::size_t kMostTries = 3000;
-    const auto put = [&](const Round& mine, const Vec3& mySide, const Round& theirs, const Vec3& theirSide, const Part& other) {
-        for (const double sense : {1.0, -1.0}) {
-            const Vec3 way = theirs.way * (Dot(mine.way, theirs.way) < 0.0 ? -sense : sense);
-            const Motion turned{MotionBetween(FrameOn(mine.from, mine.way, mySide), FrameOn(theirs.from, way, theirSide))};
-            for (const auto& [at, out] : mine.seats) {
-                for (const auto& [seat, normal] : theirs.seats) {
-                    if (tries.size() < kMostTries && Dot(turned.Turned(out), normal) < -0.999) {
-                        Motion motion = turned;
-                        motion.frame.origin = motion.frame.origin + theirs.way * Dot(seat - turned.Of(at), theirs.way);
-                        judge(motion, other);
-                    }
+    CollectTries();
+    CheckTries();
+    return out_;
+}
+
+void PlaceFinding::Judge(const Motion& motion, const Part& other) {
+    Try out{motion, 0, 0.0, Length(motion.Of(middle_) - middle_)};
+    for (const auto& mine : moving_.rounds) {
+        const Vec3 at = motion.Of(mine.from);
+        const Vec3 end = motion.Of(mine.to);
+        const Vec3 way = motion.Turned(mine.way);
+        for (const auto& theirs : other.rounds) {
+            if (!CanMatch(mine, theirs) || std::abs(Dot(way, theirs.way)) < 1.0 - 1.0e-4 || OffLine(at, theirs.from, theirs.way) > 0.1) {
+                continue;
+            }
+            const double a = Dot(at - theirs.from, theirs.way);
+            const double b = Dot(end - theirs.from, theirs.way);
+            const double shared = std::min(Length(theirs.to - theirs.from), std::max(a, b)) - std::max(0.0, std::min(a, b));
+            if (shared > -0.05) {
+                ++out.matches;
+                out.held += std::max(shared, 0.0);
+                break;
+            }
+        }
+    }
+    const bool isKnown = std::any_of(tries_.begin(), tries_.end(), [&](const Try& known) {
+        return Length(known.motion.Of(moving_.bounds.min) - motion.Of(moving_.bounds.min)) < 0.01 &&
+               Length(known.motion.Of(moving_.bounds.max) - motion.Of(moving_.bounds.max)) < 0.01 &&
+               Length(known.motion.Of({}) - motion.Of({})) < 0.01;
+    });
+    if (out.matches > 0 && !isKnown) {
+        tries_.push_back(out);
+    }
+}
+
+void PlaceFinding::Put(const Round& mine, const Vec3& mySide, const Round& theirs, const Vec3& theirSide, const Part& other) {
+    for (const double sense : {1.0, -1.0}) {
+        const Vec3 way = theirs.way * (Dot(mine.way, theirs.way) < 0.0 ? -sense : sense);
+        const Motion turned{MotionBetween(FrameOn(mine.from, mine.way, mySide), FrameOn(theirs.from, way, theirSide))};
+        for (const auto& [at, out] : mine.seats) {
+            for (const auto& [seat, normal] : theirs.seats) {
+                if (tries_.size() < kMostTries_ && Dot(turned.Turned(out), normal) < -0.999) {
+                    Motion motion = turned;
+                    motion.frame.origin = motion.frame.origin + theirs.way * Dot(seat - turned.Of(at), theirs.way);
+                    Judge(motion, other);
                 }
             }
         }
-    };
-    for (const auto& other : parts) {
+    }
+}
+
+void PlaceFinding::CollectTries() {
+    for (const auto& other : parts_) {
         const auto pairs = [](const Part& part, const auto& use) {
             for (std::size_t i = 0; i < part.rounds.size(); ++i) {
                 for (std::size_t j = 0; j < part.rounds.size(); ++j) {
@@ -326,45 +361,45 @@ std::vector<FittingPlace> FindFittingPlaces(const ICommandSession& session, cons
                 }
             }
         };
-        const std::size_t before = tries.size();
-        pairs(moving, [&](const Round& a, const Round& b, const Vec3& across) {
+        const std::size_t before = tries_.size();
+        pairs(moving_, [&](const Round& a, const Round& b, const Vec3& across) {
             pairs(other, [&](const Round& c, const Round& d, const Vec3& across2) {
-                if (tries.size() < kMostTries && CanMatch(a, c) && CanMatch(b, d) && std::abs(Length(across) - Length(across2)) < 0.1) {
-                    put(a, across, c, across2, other);
+                if (tries_.size() < kMostTries_ && CanMatch(a, c) && CanMatch(b, d) && std::abs(Length(across) - Length(across2)) < 0.1) {
+                    Put(a, across, c, across2, other);
                 }
             });
         });
-        if (tries.size() == before) {
-            for (const auto& mine : moving.rounds) {
+        if (tries_.size() == before) {
+            for (const auto& mine : moving_.rounds) {
                 for (const auto& theirs : other.rounds) {
                     if (CanMatch(mine, theirs)) {
                         const Vec3 side = AnyPerpendicular(theirs.way);
-                        put(mine, std::abs(Dot(mine.way, theirs.way)) > 0.999 ? side : AnyPerpendicular(mine.way), theirs, side, other);
+                        Put(mine, std::abs(Dot(mine.way, theirs.way)) > 0.999 ? side : AnyPerpendicular(mine.way), theirs, side, other);
                     }
                 }
             }
         }
     }
-    std::stable_sort(tries.begin(), tries.end(), [](const Try& a, const Try& b) {
+    std::stable_sort(tries_.begin(), tries_.end(), [](const Try& a, const Try& b) {
         if (a.matches != b.matches) {
             return a.matches > b.matches;
         }
         return std::abs(a.held - b.held) > 0.01 ? a.held > b.held : a.way < b.way;
     });
+}
 
-    std::vector<FittingPlace> out;
-    int checks = 0;
-    for (const auto& each : tries) {
-        if (static_cast<int>(out.size()) >= most || ++checks > 60) {
+void PlaceFinding::CheckTries() {
+    for (const auto& each : tries_) {
+        if (static_cast<int>(out_.size()) >= most_ || ++checks_ > 60) {
             break;
         }
-        const auto shape = kernel::PlaceOnFrame(moving.shape, each.motion.frame);
+        const auto shape = kernel::PlaceOnFrame(moving_.shape, each.motion.frame);
         const auto box = shape ? KernelAdapter::ComputeBoundingBox(shape.value) : kernel::Result<BoundingBox>::Failure(shape.error);
         if (!box) {
             continue;
         }
-        const double limit = 1.0e-4 * std::max(1.0, Volume(moving.shape));
-        const bool isBlocked = std::any_of(parts.begin(), parts.end(), [&](const Part& other) {
+        const double limit = 1.0e-4 * std::max(1.0, Volume(moving_.shape));
+        const bool isBlocked = std::any_of(parts_.begin(), parts_.end(), [&](const Part& other) {
             if (!Overlap(box.value, other.bounds, -kClose)) {
                 return false;
             }
@@ -374,11 +409,16 @@ std::vector<FittingPlace> FindFittingPlaces(const ICommandSession& session, cons
         if (isBlocked) {
             continue;
         }
-        const Plane3& now = placed.component->plane;
-        out.push_back({{placed.component->id, bodyId, {each.motion.Of(now.origin), each.motion.Turned(now.normal), each.motion.Turned(now.xDir)}},
-                       each.matches});
+        const Plane3& now = placed_.component->plane;
+        out_.push_back({{placed_.component->id, bodyId_, {each.motion.Of(now.origin), each.motion.Turned(now.normal), each.motion.Turned(now.xDir)}},
+                        each.matches});
     }
-    return out;
+}
+
+} // namespace
+
+std::vector<FittingPlace> FindFittingPlaces(const ICommandSession& session, const std::string& bodyId, int most) {
+    return PlaceFinding(session, bodyId, most).Run();
 }
 
 } // namespace spark3d::document

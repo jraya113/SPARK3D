@@ -49,6 +49,7 @@ add_executable(spark3d_core_tests
     body_features_tests.cpp
     random_editing_tests.cpp
     steady_order_tests.cpp
+    face_origins_tests.cpp
     wall_names_tests.cpp
     plastic_features_tests.cpp
     flat_outline_tests.cpp
@@ -86,6 +87,9 @@ add_executable(spark3d_core_tests
     body_materials_tests.cpp
     browser_notes_tests.cpp
     properties_and_forms_tests.cpp
+    annotation_view_tests.cpp
+    definition_check_tests.cpp
+    hole_callout_tests.cpp
     mbd_tests.cpp
     model_sizes_tests.cpp
     stack_up_tests.cpp
@@ -128,7 +132,7 @@ if(TARGET spark3d::recognition)
     target_link_libraries(spark3d_core_tests PRIVATE spark3d::recognition TKernel TKTopAlgo TKBRep)
     target_include_directories(spark3d_core_tests SYSTEM PRIVATE ${OpenCASCADE_INCLUDE_DIR})
     target_link_directories(spark3d_core_tests PRIVATE ${OpenCASCADE_LIBRARY_DIR})
-    target_sources(spark3d_core_tests PRIVATE placed_copy_tests.cpp recognition_tests.cpp recognition_forms_tests.cpp recognition_limits_tests.cpp design_history_tests.cpp
+    target_sources(spark3d_core_tests PRIVATE placed_copy_tests.cpp recognition_tests.cpp recognition_forms_tests.cpp recognition_limits_tests.cpp recognition_details_tests.cpp recognition_sizes_tests.cpp design_history_tests.cpp
         sheet_metal_history_tests.cpp)
     target_link_libraries(spark3d_core_tests PRIVATE nlohmann_json::nlohmann_json)
 endif()
@@ -631,8 +635,10 @@ if(TARGET spark3d::io)
 
     add_executable(spark3d_step_annotation_tests
         step_annotation_tests.cpp
+        step_definition_tests.cpp
         weld_file_tests.cpp
     )
+    target_include_directories(spark3d_step_annotation_tests PRIVATE ${PROJECT_SOURCE_DIR}/core/io/src) # For step_text.hpp alone
     target_link_libraries(spark3d_step_annotation_tests
         PRIVATE
             spark3d_compile_options
@@ -980,6 +986,19 @@ if(TARGET spark3d::ui_help AND TARGET spark3d::ui_tablet)
         COMMAND "${CMAKE_COMMAND}" -DSOURCE=${SPARK3D_SOURCE_DIR} -DWORK=${CMAKE_CURRENT_BINARY_DIR}/about_data
             -P "${CMAKE_CURRENT_SOURCE_DIR}/about_data_test.cmake"
     )
+endif()
+
+if(TARGET spark3d::ui_help AND NOT SPARK3D_MOBILE)
+    add_executable(spark3d_startup_screen_tests
+        startup_screen_tests.cpp
+    )
+    target_link_libraries(spark3d_startup_screen_tests
+        PRIVATE
+            spark3d_compile_options
+            spark3d::ui_help
+            GTest::gtest
+    )
+    gtest_discover_tests(spark3d_startup_screen_tests DISCOVERY_TIMEOUT 60)
 endif()
 
 if(TARGET spark3d::ui_icons)
@@ -1536,5 +1555,5 @@ if(TARGET spark3d::simulation_run)
     target_link_libraries(spark3d_reference_tests PRIVATE spark3d::simulation_run)
 endif()
 gtest_discover_tests(spark3d_reference_tests DISCOVERY_TIMEOUT 60
-    PROPERTIES ENVIRONMENT "SPARK3D_TOOLCHAINS_DIR=${CMAKE_SOURCE_DIR}/toolchains"
+    PROPERTIES ENVIRONMENT "SPARK3D_TOOLCHAINS_DIR=${SPARK3D_SOURCE_DIR}/toolchains"
 )

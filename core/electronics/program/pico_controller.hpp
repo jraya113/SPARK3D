@@ -30,7 +30,7 @@ public:
 #else
         const OutsideProgram::Arguments arguments{path("script").string(), std::to_string(program_.Port()), path("library").string(), path("image").string()};
 #endif
-        program_.Start(path("program"), arguments, path("image").parent_path(), "Node.js did not start the program of the chip. SPARK3D needs Node.js 18 or later");
+        program_.Start(path("program"), arguments, path("image").parent_path(), "Node.js did not start the program of the chip. Spark Designer needs Node.js 18 or later");
     }
 
     void Advance(double from, double to, const std::vector<double>& values) override {

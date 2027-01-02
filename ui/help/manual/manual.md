@@ -1,8 +1,8 @@
-# SPARK3D user manual {#start}
+# Spark Designer user manual {#start}
 
-SPARK3D is a 3D design program. You model parts and sheet metal, put them together in assemblies, draw them on paper, test them in simulations, and make pictures and videos of them. It also has tools for circuit boards, drones, airplanes and model rockets.
+Spark Designer is a 3D design program. You model parts and sheet metal, put them together in assemblies, draw them on paper, test them in simulations, and make pictures and videos of them. It also has tools for circuit boards, drones, airplanes and model rockets.
 
-This manual is for SPARK3D v0.8.0-review.15. See [what is new](#whats-new) in this version.
+This manual is for Spark Designer 2027.1.1. See [what is new](#whats-new) in this version.
 
 New here? Start with [your first part](#first-part). To see what else there is, go to [Find the right tab](#tabs).
 
@@ -16,35 +16,37 @@ Lengths are in millimeters and angles in degrees, unless a field shows another u
 
 See [what your computer needs](#computer) first.
 
+Spark Designer was called SPARK3D before. Its setup replaces an installed SPARK3D, and your files, settings and vaults stay as they are. If you pinned SPARK3D to the taskbar, pin Spark Designer instead.
+
 **On Windows 10 or 11:**
 
 1. Open the file that ends in `-setup.exe`. If Windows shows "Windows protected your PC", choose **More info** and then **Run anyway**. This appears because the program is not signed.
 2. Follow the steps. If the free Visual C++ runtime from Microsoft is missing, choose **Yes** to download and install it.
-3. Start SPARK3D from the Start menu. A double-click on a SPARK3D file, such as `bracket.SPARK`, opens it too.
+3. Start Spark Designer from the Start menu. A double-click on a Spark Designer file, such as `bracket.SPARK`, opens it too.
 
-A newer version replaces the installed one, and your files and settings stay. To remove SPARK3D, open **Settings > Apps > Installed apps** in Windows.
+A newer version replaces the installed one, and your files and settings stay. To remove Spark Designer, open **Settings > Apps > Installed apps** in Windows.
 
-You can also use SPARK3D without installing it: unpack the whole zip file into a folder and open `SPARK3D.exe` there. If Windows says that `VCRUNTIME140.dll` or `MSVCP140.dll` is missing, install the [Microsoft Visual C++ Redistributable](https://learn.microsoft.com/en-us/cpp/windows/latest-supported-vc-redist) for X64.
+You can also use Spark Designer without installing it: unpack the whole zip file into a folder and open `SparkDesigner.exe` there. If Windows says that `VCRUNTIME140.dll` or `MSVCP140.dll` is missing, install the [Microsoft Visual C++ Redistributable](https://learn.microsoft.com/en-us/cpp/windows/latest-supported-vc-redist) for X64.
 
-**On Linux:** it needs Ubuntu 24.04 or a system at least as new. Open a terminal in the folder of the file that you downloaded, run the line for your system, then start SPARK3D from the menu.
+**On Linux:** it needs Ubuntu 24.04 or a system at least as new. Open a terminal in the folder of the file that you downloaded, run the line for your system, then start Spark Designer from the menu.
 
 - **Ubuntu, Debian and Linux Mint:** `sudo apt install ./` and the name of the `.deb` file. You can also open that file with the software center.
 - **Fedora, Red Hat 10 and its relatives:** `sudo dnf install --nogpgcheck ./` and the name of the `.rpm` file.
 - **openSUSE:** `sudo zypper install --allow-unsigned-rpm ./` and the name of the `.rpm` file.
 - **Arch Linux and Manjaro:** `sudo pacman -U ./` and the name of the `.pkg.tar.zst` file.
-- **Others:** the `.AppImage` file runs without installing. Allow it to run as a program in its properties, then open it. The first time, it asks whether it should be in the menu and open its files with a double-click. Keep the file in one place after that, for example in a folder `Applications` of your own. If you delete it, the entry in the menu disappears too. If it doesn't start, unpack the `.tar.gz` file and start `bin/SPARK3D`.
+- **Others:** the `.AppImage` file runs without installing. Allow it to run as a program in its properties, then open it. The first time, it asks whether it should be in the menu and open its files with a double-click. Keep the file in one place after that, for example in a folder `Applications` of your own. If you delete it, the entry in the menu disappears too. If it doesn't start, unpack the `.tar.gz` file and start `bin/SparkDesigner`.
 
-**On an Android tablet or phone:** open the `.apk` file and allow the installation. It needs 64-bit Android 9 or newer. If Android refuses because an older SPARK3D is installed, remove that one first. This also deletes the files that are kept inside the app, so save them elsewhere before. Tablets get [Tablet mode](#tablet), and phones get [a viewer](#phone).
+**On an Android tablet or phone:** open the `.apk` file and allow the installation. It needs 64-bit Android 9 or newer. If Android refuses because an older version is installed, remove that one first. This also deletes the files that are kept inside the app, so save them elsewhere before. Tablets get [Tablet mode](#tablet), and phones get [a viewer](#phone).
 
 **On other systems:** there is no app for Mac, iPhone or iPad.
 
-[CalculiX](#calculix), which solves most simulations, comes with SPARK3D on Windows and Linux. Only the simulation of flows needs a program that you install yourself, [OpenFOAM](#newStudyButton).
+[CalculiX](#calculix), which solves most simulations, comes with Spark Designer on Windows and Linux. Only the simulation of flows needs a program that you install yourself, [OpenFOAM](#newStudyButton).
 
-SPARK3D opens with the [Home page](#home). Click **Part** to start. To practice, add a block with **Box** in the **3D Model** tab.
+Spark Designer opens with the [Home page](#home). Click **Part** to start. To practice, add a block with **Box** in the **3D Model** tab.
 
 ### What your computer needs {#computer}
 
-The versions of Windows, Ubuntu and OpenGL in this table are fixed by how SPARK3D is made. Everything else in it is an estimate, and was not tested on different computers.
+The versions of Windows, Ubuntu and OpenGL in this table are fixed by how Spark Designer is made. Everything else in it is an estimate, and was not tested on different computers.
 
 | | Minimum | Recommended | Large assemblies, simulations, realistic pictures |
 | --- | --- | --- | --- |
@@ -56,7 +58,7 @@ The versions of Windows, Ubuntu and OpenGL in this table are fixed by how SPARK3
 
 The processor and the memory matter most. [Realistic pictures](#render) and [simulations](#simulate) are calculated on the processor, not on the graphics card.
 
-**Measured numbers.** These were measured on one computer with Windows 11, a Ryzen 9 6900HX processor (8 cores), 32 GB of memory and the graphics of the processor. SPARK3D itself starts in about 1.6 seconds there, or 4 seconds the first time, and takes about 415 MB of memory.
+**Measured numbers.** These were measured on one computer with Windows 11, a Ryzen 9 6900HX processor (8 cores), 32 GB of memory and the graphics of the processor. Spark Designer itself starts in about 1.6 seconds there, or 4 seconds the first time, and takes about 415 MB of memory.
 
 | Assembly | Time to open | Most memory | Pictures per second while the view turns |
 | --- | --- | --- | --- |
@@ -66,8 +68,8 @@ The processor and the memory matter most. [Realistic pictures](#render) and [sim
 
 | Calculation | Time | Most memory |
 | --- | --- | --- |
-| Stress study with 8,455 elements | 3 s | 253 MB, and SPARK3D itself |
-| Stress study with 24,032 elements | 14 s | 788 MB, and SPARK3D itself |
+| Stress study with 8,455 elements | 3 s | 253 MB, and Spark Designer itself |
+| Stress study with 24,032 elements | 14 s | 788 MB, and Spark Designer itself |
 | Realistic picture of 10 parts, 1920 × 1080, 128 passes | 43 s | 2.2 GB |
 
 The assemblies were simple: plain housings, many of them alike, all fixed in place and without joints. Real assemblies take longer, above all when every part is different. Except for the start, a test program with the same window and libraries did the measuring, and the files had been opened before. Computers with a separate graphics card or less memory were not measured.
@@ -93,20 +95,22 @@ If a step goes wrong, press **Ctrl+Z**. To change a size later, double-click **E
 
 ### What is new in this version {#whats-new}
 
-These came with v0.8.0-review.15, after v0.8.0-review.14:
+These came with 2027.1.1, after v0.8.0-review.15. [Versions](#updates) are now numbered by year, month and build:
 
-- **Update all devices together:** older versions can't read everything that this version saves. Once this version has changed something in a vault in Google Drive, older versions refuse that vault. A vault server needs the same version as the programs.
-- **AI Chat:** say what to build or change, and [it happens in the window](#chatButton).
-- **Motion:** the new [Motion tab](#motion) moves assemblies with motors, springs and forces and shows the loads, and [Free Mode](#freeModeButton) lets all parts go.
-- **Studies:** [fatigue](#fatigue), [tightened bolts](#preloadButton), [Refine](#refineButton) for reliable highest stresses, and the [Study Guide](#studyGuideButton), which shows what to do next.
-- **Welds:** [solid welds](#weldButton) with grooves, weight and symbols, [Weld All Joints](#weldAllButton), and [studies](#studyWelds) that say whether they hold.
-- **KiCad:** it comes with SPARK3D and [opens from the Electronics tab](#kicadButton).
-- **Spark Vault:** [comments](#pdmCommentsButton) and approvals, [items](#pdmItemsButton) with costs, [What Changed](#pdmWhatChangedButton) between two versions, and [e-mail notices](#pdmMailButton).
-- **Assemblies:** [sizes of parts](#partParameters) can be changed from the assembly, and one part can follow another.
-- **Add-ons:** some [come with SPARK3D](#addon-bundled), such as cabinets, Gridfinity bins and bricks.
-- **New versions:** SPARK3D [says when there is one](#updates).
+- **Update all devices together:** older versions can't read everything that this version saves. Spark Designer, Spark Vault and a vault server must have the same version.
+- **New name:** SPARK3D is now called Spark Designer. Your files, settings and vaults stay as they are.
+- **Annotations instead of a drawing:** [views](#newAnnotationViewButton) that keep their annotations, a [hole callout](#holeCalloutButton), a [web page](#modelWebPageButton) of the model for everyone, an [inspection list](#inspectionListButton), and [Open Faces](#checkControlButton), which finds what has no size yet.
+- **Imported parts:** [Find Features](#findFeaturesButton) makes patterns, shells and threads of them, and ties sizes that belong together.
+- **Buildings:** [New Building](#newBuildingButton) starts one in a document of its own, and **File > Open** opens IFC files.
+- **Blueprint:** a [third theme](#blueprintThemeButton) in the blue of old blueprints.
+- **Fasteners:** the [Content Center](#fastenerButton) puts the same screws, washers or nuts into many holes at once. It also has motors, servos, batteries and other parts for models.
+- **Cut Parts:** it also takes [rods, tubes and other parts](#cutPartsButton) as tools.
+- **Vehicles:** a [Vehicle](#vehicleButton) calculator, and a [Track](#trackButton) made of links.
+- **Aircraft and rockets:** propellers with a pitch and blades, the [stall speed and the center of gravity](#analyzeAircraftButton), [two parachutes](#rocketLoadButton), and [rail buttons](#railButtonsButton).
+- **Electronics:** [libraries of SparkFun and Espressif](#kicadLibrariesButton) in KiCad, and an [editor for PLC programs](#newPlcButton).
+- **Holes stay in place:** a hole or sketch on a face stays there when the size of the part changes.
 
-New in the version before: [Spark Vault as a program of its own](#spark-vault-app), [drawing buildings in the view](#building-drawing), and [pictures of buildings](#building-pictures).
+New in the version before: [AI Chat](#chatButton), the [Motion tab](#motion), [solid welds](#weldButton), and [KiCad](#kicadButton).
 
 ## The window {#window}
 
@@ -117,7 +121,7 @@ New in the version before: [Spark Vault as a program of its own](#spark-vault-ap
 | Quick access bar (top) | New, Open, Save, Undo, Redo, Home View, the selection filter, [Select More](#selectMoreButton), the material and the appearance |
 | Document name (top center) | The document you are working on. A `*` after the name means unsaved changes |
 | Search commands (top right) | Type part of a command’s name and press **Enter** to run the first match |
-| Top right corner | The manual, **About SPARK3D**, and the button that switches between Desktop and Tablet mode |
+| Top right corner | The manual, **About Spark Designer**, and the button that switches between Desktop and Tablet mode |
 | File | New, Open, Save, Export and Parameters |
 | Ribbon | All commands, grouped in [tabs](#tabs). In a narrow window, some groups fold into one button |
 | [Model browser](#browser) (left) | The bodies, the origin planes and the history of features. For a drawing, the sheets and their views. Right-click a row for what you can do with it |
@@ -127,7 +131,9 @@ New in the version before: [Spark Vault as a program of its own](#spark-vault-ap
 
 ### Home page {#home}
 
-SPARK3D starts with the Home page. Click **Home** at the bottom left to come back to it.
+While Spark Designer starts, a picture shows its version. Click anywhere to close it early.
+
+Spark Designer starts with the Home page. Click **Home** at the bottom left to come back to it.
 
 ![The Home page with buttons for a new part, sheet metal part, assembly, drawing and presentation, and the recent files below.](images/home-page.png)
 
@@ -165,7 +171,7 @@ The ribbon only has the tabs that fit what is open:
 | [Drawing](#drawings) | Make drawings on paper, with sizes and parts lists. While a sheet is shown, it is called **Place Views** |
 | [Render](#render) | Make photorealistic pictures |
 | [Presentation](#presentation) | Make exploded views, assembly instructions and videos |
-| [Addons](#addons) | Use commands that you or other people added to SPARK3D |
+| [Addons](#addons) | Use commands that you or other people added to Spark Designer |
 | [Spark Vault](#pdm) | Keep every version of your models in a vault, alone or with a team |
 
 The **File** button opens, saves, imports and exports. See [Files](#files).
@@ -264,10 +270,10 @@ Settings that you use often can be kept as a preset. Set the values, click the d
 **Move the panel out of the way:** drag it by its title.
 
 - Let go at the left or right edge of the 3D view to dock it there. A frame shows where it goes. Drag the edge of the column to make it wider.
-- Drag it out of the SPARK3D window, for example to another monitor, and it becomes a window of its own.
-- The button with three dots in the title has the same choices: **Over the 3D View**, **Dock on the Left**, **Dock on the Right** and **Separate Window**. Use it when SPARK3D fills the whole screen and you have only one.
+- Drag it out of the Spark Designer window, for example to another monitor, and it becomes a window of its own.
+- The button with three dots in the title has the same choices: **Over the 3D View**, **Dock on the Left**, **Dock on the Right** and **Separate Window**. Use it when Spark Designer fills the whole screen and you have only one.
 
-The next panels open in the same place, also after a restart. If the other monitor is gone, they open in front of the SPARK3D window.
+The next panels open in the same place, also after a restart. If the other monitor is gone, they open in front of the Spark Designer window.
 
 In Tablet mode, the rows are larger and a number pad is at the bottom of the panel. Tap a value, then its digits.
 
@@ -285,7 +291,7 @@ Click the right mouse button in the 3D view and choose a command. The commands d
 
 Takes back the last change to the model.
 
-SPARK3D keeps the last 100 steps of each document until you close it. While a sketch is open, it takes back the last change to the sketch.
+Spark Designer keeps the last 100 steps of each document until you close it. While a sketch is open, it takes back the last change to the sketch.
 
 After **Finish Sketch**, Undo goes on edit by edit: it takes back the last dimension, line or other change of the sketch, and the solid follows. The status bar says what was taken back. Up to 50 edits of a sketch are kept like this. In a large model that takes long to rebuild there are fewer, and earlier edits go back in one step.
 
@@ -339,17 +345,17 @@ Opens this manual in its own window. It is part of the program and needs no inte
 
 When the description of an icon is showing, the shortcut opens the manual at that command.
 
-#### About SPARK3D {#aboutButton help.about icon=about}
+#### About Spark Designer {#aboutButton help.about icon=about}
 
-Shows the version and date of SPARK3D, its license, and the open source software in it.
+Shows the version and date of Spark Designer, its license, and the open source software in it.
 
-Each entry has a link to the website of the project and to the text of its license. In Tablet mode, open the **File** menu and tap **About SPARK3D**.
+Each entry has a link to the website of the project and to the text of its license. In Tablet mode, open the **File** menu and tap **About Spark Designer**.
 
 ## Learn by example {#examples}
 
 Five examples show every step from an empty document to the finished drawing. Each step names what to click under **Where** and what to type or choose under **Enter**. Sizes are in millimeters unless another unit is given. The letters in brackets after a command are its keys: type them instead of clicking.
 
-The examples use Desktop mode. Each one has videos, too. A video opens on the internet once it is there. Until then, SPARK3D asks once for the folder with the videos. The page that opens can play a video more slowly, or stop after each step until you click.
+The examples use Desktop mode. Each one has videos, too. A video opens on the internet once it is there. Until then, Spark Designer asks once for the folder with the videos. The page that opens can play a video more slowly, or stop after each step until you click.
 
 ### Steel from the library {#example-steel}
 
@@ -357,7 +363,7 @@ The Content Center makes standard parts, such as steel sections in any length, b
 
 #### Content Center - steel beam {#example-001 icon=fastener}
 
-How to place a structural steel beam from the library of standard parts in SPARK3D.
+How to place a structural steel beam from the library of standard parts in Spark Designer.
 
 1. Place a steel beam from the Content Center. Start in an assembly. **Where:** Assemble tab.
 2. Open the library of standard parts. **Where:** Assemble > Content Center.
@@ -380,7 +386,7 @@ Two flanges, two shafts with keys and four M10 bolts. The bore is 25 mm, and the
 
 #### Sketch and extrude - shaft key {#example-002 icon=extrude}
 
-How to sketch a rectangle with exact sizes and extrude it into a solid in SPARK3D.
+How to sketch a rectangle with exact sizes and extrude it into a solid in Spark Designer.
 
 1. Model a shaft key, 8 x 7 x 36 mm. Start with a sketch. **Where:** 3D Model > Start 2D Sketch {key:sketch.on_face}.
 2. Click the plane to draw on. **Where:** YZ Plane, in the view.
@@ -396,7 +402,7 @@ How to sketch a rectangle with exact sizes and extrude it into a solid in SPARK3
 
 #### Chamfer and cut - shaft with a keyway {#example-003 icon=chamfer}
 
-How to model a shaft with beveled ends and a keyway in SPARK3D.
+How to model a shaft with beveled ends and a keyway in Spark Designer.
 
 1. Model a shaft with a keyway. Start a sketch and click the YZ plane. **Where:** 3D Model > Start 2D Sketch {key:sketch.on_face}. **Enter:** YZ Plane.
 2. Draw a circle. Click the origin, type the diameter and press Enter. **Where:** Sketch > Circle {key:sketch.circle}. **Enter:** 25  Enter.
@@ -412,7 +418,7 @@ How to model a shaft with beveled ends and a keyway in SPARK3D.
 
 #### Revolve, hole and pattern - coupling flange {#example-004 icon=revolve}
 
-How to model a coupling flange with a bolt circle, a rounded corner and a keyway in SPARK3D.
+How to model a coupling flange with a bolt circle, a rounded corner and a keyway in Spark Designer.
 
 1. Model a coupling flange. Start a sketch and click the YZ plane. **Where:** 3D Model > Start 2D Sketch {key:sketch.on_face}. **Enter:** YZ Plane.
 2. Draw half of the cross-section with Line. First type the start point: across, Tab, up, Enter. **Where:** Sketch > Line {key:sketch.line}. **Enter:** -3  Tab  12.5  Enter.
@@ -434,7 +440,7 @@ How to model a coupling flange with a bolt circle, a rounded corner and a keyway
 
 #### Revolve with a recess - mating flange {#example-005 icon=revolve}
 
-How to model the mating flange of a coupling, with a recess, bolt circle and keyway, in SPARK3D.
+How to model the mating flange of a coupling, with a recess, bolt circle and keyway, in Spark Designer.
 
 1. Model the mating flange. It has a recess instead of a raised ring. Sketch on the YZ plane. **Where:** 3D Model > Start 2D Sketch {key:sketch.on_face}. **Enter:** YZ Plane.
 2. Draw half of the cross-section with Line. Type the start point, then each length and angle. **Where:** Sketch > Line {key:sketch.line}. **Enter:** Start 3 Tab 12.5, then 7.5/90, 3/180, 40/90, 15/0, 35/-90, 25/0, 12.5/-90.
@@ -454,7 +460,7 @@ How to model the mating flange of a coupling, with a recess, bolt circle and key
 
 #### Place and constrain - join two flanges {#example-006 icon=constrain}
 
-How to place parts in an assembly and join them with Insert and Flush constraints in SPARK3D.
+How to place parts in an assembly and join them with Insert and Flush constraints in Spark Designer.
 
 1. Place the first part: click Place, choose the file, then click in the view. Press Esc. **Where:** Assemble > Place {key:asm.place}. **Enter:** FC01\_flange\_male.SPARK.
 2. Place the mating flange beside it. Press Esc, then fit the view. **Where:** Assemble > Place {key:asm.place}, Zoom All {key:view.fit_all}. **Enter:** FC02\_flange\_female.SPARK.
@@ -468,7 +474,7 @@ How to place parts in an assembly and join them with Insert and Flush constraint
 
 #### Content Center - generate a bolt, washers and nut {#example-007 icon=fastener}
 
-How to generate a standard bolt, washers and nut and place them in a hole in SPARK3D.
+How to generate a standard bolt, washers and nut and place them in a hole in Spark Designer.
 
 1. Generate a washer: set Category to Washers, then click the edge of a bolt hole. **Where:** Assemble > Content Center. **Enter:** Category: Washers; Type: Plain washer, ISO 7089.
 2. + keeps the panel open. Generate the bolt: set Category and Type, then click the hole edge of the washer. **Where:** +, then Content Center panel. **Enter:** Category: Bolts and screws; Type: ISO 4014; Length: 50 mm.
@@ -483,7 +489,7 @@ How to generate a standard bolt, washers and nut and place them in a hole in SPA
 
 #### Ground, Mate and Flush - fit a shaft in a hub {#example-008 icon=constrain}
 
-How to hold the first part in place, center a shaft in a bore, set its depth and stop it from turning in SPARK3D.
+How to hold the first part in place, center a shaft in a bore, set its depth and stop it from turning in Spark Designer.
 
 1. Hold the first part in place: right-click it in the browser and choose Grounded. **Where:** Model browser > right-click > Grounded. **Enter:** FC01\_flange\_male.
 2. Place the shaft. Before you click, right-click and turn it so that it points along the bore. **Where:** Assemble > Place {key:asm.place}, then right-click. **Enter:** FC03\_shaft.SPARK; Rotate Z 90°.
@@ -497,9 +503,9 @@ How to hold the first part in place, center a shaft in a bore, set its depth and
 
 #### Interference - find overlaps and tight gaps {#example-009 icon=interference}
 
-How to check an assembly for overlapping parts and for gaps that are too small in SPARK3D.
+How to check an assembly for overlapping parts and for gaps that are too small in Spark Designer.
 
-1. Check that no parts overlap. With nothing selected, SPARK3D checks every part against every other. **Where:** Assemble > Inspect > Interference {key:interferenceButton}.
+1. Check that no parts overlap. With nothing selected, Spark Designer checks every part against every other. **Where:** Assemble > Inspect > Interference {key:interferenceButton}.
 2. Find tight spots: type the smallest gap that you allow and click Check. Click a row to see the two parts. **Where:** Interference and Clearance panel. **Enter:** Smallest gap: 0.4 mm.
 
 ![Interference - find overlaps and tight gaps](images/example-009.png)
@@ -508,7 +514,7 @@ How to check an assembly for overlapping parts and for gaps that are too small i
 
 #### Drawing - views and dimensions of a shaft {#example-010 icon=base-views}
 
-How to make a part drawing in SPARK3D by hand: a base view, a projected view, dimensions, a note and a PDF.
+How to make a part drawing in Spark Designer by hand: a base view, a projected view, dimensions, a note and a PDF.
 
 1. Start a drawing: on the Home tab, click Drawing. Keep the A3 metric sheet and click Create. **Where:** Home > Drawing > Create. **Enter:** Sheet: A3 landscape, millimeters.
 2. Click Base View. Choose the part in the File list. The view goes on the sheet and its scale is set for you. Click OK. **Where:** Place Views > Base View {key:baseViewsButton}. **Enter:** File: FC03\_shaft; Scale: automatic, 2:1.
@@ -527,7 +533,7 @@ How to make a part drawing in SPARK3D by hand: a base view, a projected view, di
 
 #### Drawing - assembly with section, parts list and balloons {#example-011 icon=parts-list}
 
-How to make an assembly drawing in SPARK3D by hand: a base view, a section view, parts that are not cut, a parts list and balloons.
+How to make an assembly drawing in Spark Designer by hand: a base view, a section view, parts that are not cut, a parts list and balloons.
 
 1. In a new drawing, click Base View and choose the assembly in the File list. **Where:** Place Views > Base View {key:baseViewsButton}. **Enter:** File: FC00\_coupling.
 2. Set the scale to 1:1 and turn off Hidden lines. Drag the view to the upper left corner and click OK. **Where:** Base View panel. **Enter:** Scale: 1:1; Hidden lines: off.
@@ -548,14 +554,14 @@ A base and a cap hold a bushing. Two M10 screws with washers join them.
 
 #### Hole, slot and mirror - bearing housing base {#example-012 icon=hole}
 
-How to model a bearing housing base with a bore, threaded holes, mounting slots and rounded corners in SPARK3D.
+How to model a bearing housing base with a bore, threaded holes, mounting slots and rounded corners in Spark Designer.
 
 1. Model a bearing housing base. Start a sketch and click the XY plane. **Where:** 3D Model > Start 2D Sketch {key:sketch.on_face}. **Enter:** XY Plane.
 2. Draw the foot around the origin. Click the center, then type the width, Tab, the height, Enter. **Where:** Sketch > Rectangle > Two Point Center Rectangle. **Enter:** 160  Tab  50  Enter.
 3. Finish the sketch and give the foot its thickness: click Extrude and type 15. **Where:** Finish Sketch {key:sketch.finish}, 3D Model > Extrude {key:model.extrude}. **Enter:** Distance: 15 mm.
 4. Add the block on top. Click Start 2D Sketch, then the top face of the foot. **Where:** 3D Model > Start 2D Sketch {key:sketch.on_face}. **Enter:** Top face.
 5. Draw a second center rectangle on the origin: 90 wide and 50 high. **Where:** Sketch > Rectangle > Two Point Center Rectangle. **Enter:** 90  Tab  50  Enter.
-6. Finish the sketch and extrude it 30. SPARK3D joins it to the foot by itself. Then fit the view. **Where:** Finish Sketch {key:sketch.finish}, 3D Model > Extrude {key:model.extrude}, Zoom All {key:view.fit_all}. **Enter:** Distance: 30 mm; Result: Join.
+6. Finish the sketch and extrude it 30. Spark Designer joins it to the foot by itself. Then fit the view. **Where:** Finish Sketch {key:sketch.finish}, 3D Model > Extrude {key:model.extrude}, Zoom All {key:view.fit_all}. **Enter:** Distance: 30 mm; Result: Join.
 7. Sketch the bore on the front face. Click Start 2D Sketch, then the front of the block. **Where:** 3D Model > Start 2D Sketch {key:sketch.on_face}. **Enter:** Front face.
 8. Draw the circle. Type its center first: 0 across, Tab, 45 up, Enter. Then type the diameter. **Where:** Sketch > Circle {key:sketch.circle}. **Enter:** 0  Tab  45  Enter; 40  Enter.
 9. Finish the sketch and cut it through: click Extrude, then Cut and Through All. Click OK. **Where:** Finish Sketch {key:sketch.finish}, 3D Model > Extrude {key:model.extrude}. **Enter:** Result: Cut; Extents: Through All.
@@ -578,7 +584,7 @@ How to model a bearing housing base with a bore, threaded holes, mounting slots 
 
 #### Clearance holes and rounded edges - bearing housing cap {#example-013 icon=hole}
 
-How to model the cap of a bearing housing with a bore, screw holes, an oil hole and rounded edges in SPARK3D.
+How to model the cap of a bearing housing with a bore, screw holes, an oil hole and rounded edges in Spark Designer.
 
 1. Model the cap of the bearing housing. Start a sketch and click the XY plane. **Where:** 3D Model > Start 2D Sketch {key:sketch.on_face}. **Enter:** XY Plane.
 2. Draw a center rectangle on the origin. Type 90, Tab, 50, Enter. **Where:** Sketch > Rectangle > Two Point Center Rectangle. **Enter:** 90  Tab  50  Enter.
@@ -588,7 +594,7 @@ How to model the cap of a bearing housing with a bore, screw holes, an oil hole 
 6. Finish the sketch and cut it through: click Extrude, then Cut and Through All. Click OK. **Where:** Finish Sketch {key:sketch.finish}, 3D Model > Extrude {key:model.extrude}. **Enter:** Result: Cut; Extents: Through All.
 7. Add the screw hole. Click Hole and the top face, then the back edge and the right edge. **Where:** 3D Model > Hole {key:model.hole}. **Enter:** Top face, back edge, right edge.
 8. Type the distances: 25, Tab, 12.5. Then choose Clearance to size the hole for a screw. **Where:** Hole panel. **Enter:** From the 1st edge: 25 mm; From the 2nd edge: 12.5 mm; Hole: Clearance.
-9. Choose M10. SPARK3D sets the hole to 11 mm. Choose Through All and click OK. **Where:** Hole panel. **Enter:** Size: M10; Fit: Normal; Termination: Through All.
+9. Choose M10. Spark Designer sets the hole to 11 mm. Choose Through All and click OK. **Where:** Hole panel. **Enter:** Size: M10; Fit: Normal; Termination: Through All.
 10. Copy the hole to the other side: Pattern, Mirror, Chosen features. Tick Hole1 and click OK. **Where:** 3D Model > Pattern > Mirror {key:model.mirror}. **Enter:** Repeat: Chosen features; Features: Hole1; Mirror plane: YZ Plane.
 11. Add the oil hole in the middle: Hole, the top face, offsets 0 and 0, diameter 6, Through All. **Where:** 3D Model > Hole {key:model.hole}. **Enter:** Offset along 1: 0; Offset along 2: 0; Diameter: 6 mm.
 12. Round the two short top edges. Click Fillet, type 2, click both edges, and click OK. **Where:** 3D Model > Fillet {key:model.fillet}. **Enter:** Radius: 2 mm; Edges: 2.
@@ -600,7 +606,7 @@ How to model the cap of a bearing housing with a bore, screw holes, an oil hole 
 
 #### Symmetric extrusion and centered hole - bushing {#example-014 icon=extrude}
 
-How to model a bushing with a centered bore and an oil hole in SPARK3D.
+How to model a bushing with a centered bore and an oil hole in Spark Designer.
 
 1. Model the bushing. Start a sketch and click the XZ plane, which faces the front. **Where:** 3D Model > Start 2D Sketch {key:sketch.on_face}. **Enter:** XZ Plane.
 2. Draw a circle on the origin. Click the center, type the diameter 40, and press Enter. **Where:** Sketch > Circle {key:sketch.circle}. **Enter:** 40  Enter.
@@ -618,7 +624,7 @@ How to model a bushing with a centered bore and an oil hole in SPARK3D.
 
 #### Place, Mate and Flush - assemble a bearing housing {#example-015 icon=constrain}
 
-How to place parts, hold the first one, and join round faces, ends and screw holes with Mate and Flush in SPARK3D.
+How to place parts, hold the first one, and join round faces, ends and screw holes with Mate and Flush in Spark Designer.
 
 1. Start a new assembly. Click Place, choose the base, and click in the view. Press Esc. **Where:** Assemble > Place {key:asm.place}. **Enter:** PB01\_base.SPARK.
 2. Hold the base in place: right-click it in the browser and choose Grounded. **Where:** Model browser > right-click > Grounded. **Enter:** PB01\_base.
@@ -637,13 +643,13 @@ How to place parts, hold the first one, and join round faces, ends and screw hol
 
 #### Content Center - washers and socket head screws {#example-016 icon=fastener}
 
-How to generate washers and socket head cap screws and place them in several holes in SPARK3D.
+How to generate washers and socket head cap screws and place them in several holes in Spark Designer.
 
 1. Open the Content Center. Roll the mouse wheel over the cap to zoom in on the screw holes. **Where:** Assemble > Content Center, mouse wheel.
 2. Generate a washer: click the edge of a screw hole and set Category to Washers. Click +. **Where:** Content Center panel. **Enter:** Category: Washers; Type: Plain washer, ISO 7089; Size: M10.
 3. The panel stays open and keeps your choices. Click the edge of the other screw hole. Click +. **Where:** Content Center panel, +. **Enter:** Plain washer, ISO 7089; Size: M10.
 4. Generate a screw: click the inner edge of a washer, then set Category and Type. **Where:** Content Center panel. **Enter:** Category: Bolts and screws; Type: Socket head cap screw, ISO 4762.
-5. SPARK3D chooses the size and length that fit the hole: M10 x 45. Click +. **Where:** Content Center panel, +. **Enter:** Size: M10; Length: 45 mm.
+5. Spark Designer chooses the size and length that fit the hole: M10 x 45. Click +. **Where:** Content Center panel, +. **Enter:** Size: M10; Length: 45 mm.
 6. Click the inner edge of the other washer and click OK. Then click Zoom All. **Where:** Content Center panel, Zoom All {key:view.fit_all}. **Enter:** Socket head cap screw, ISO 4762; M10 x 45.
 
 ![Content Center - washers and socket head screws](images/example-016.png)
@@ -652,7 +658,7 @@ How to generate washers and socket head cap screws and place them in several hol
 
 #### Drawing - hole distances, slots and a thread note {#example-017 icon=hole-note}
 
-How to dimension a bearing housing base by hand in SPARK3D: views, center distances, slots, radii and a thread note.
+How to dimension a bearing housing base by hand in Spark Designer: views, center distances, slots, radii and a thread note.
 
 1. In a new A3 drawing, click Base View. Drag the front view down a little and click OK. **Where:** Place Views > Base View {key:baseViewsButton}. **Enter:** File: PB01\_base; Orientation: Front; Scale: automatic, 1:1.
 2. Click Projected View, then the front view. Move up, click to place the top view, and press Esc. **Where:** Place Views > Projected View {key:projectedViewButton}.
@@ -673,7 +679,7 @@ A frame of square tube, 860 x 560 mm and 640 mm high. The legs stand completely 
 
 #### Frame - square tube with mitered corners {#example-018 icon=frame}
 
-How to generate structural steel along the lines of a sketch in SPARK3D: section, size and mitered corners.
+How to generate structural steel along the lines of a sketch in Spark Designer: section, size and mitered corners.
 
 1. Build a frame from square tube. In a new part, first choose the steel in the material list. **Where:** Material list. **Enter:** Steel, Mild (A36).
 2. Members follow the lines of a sketch. Click Start 2D Sketch, then the XY plane. **Where:** 3D Model > Start 2D Sketch {key:sketch.on_face}. **Enter:** XY Plane.
@@ -692,7 +698,7 @@ How to generate structural steel along the lines of a sketch in SPARK3D: section
 
 #### Work plane and Frame - put a leg flush under a frame {#example-019 icon=frame}
 
-How to add a work plane through the middle of a tube, sketch the leg line and generate a leg that sits completely under the frame with flush sides in SPARK3D.
+How to add a work plane through the middle of a tube, sketch the leg line and generate a leg that sits completely under the frame with flush sides.
 
 1. Put a leg under the frame. It needs a sketch plane through the middle of the front tube. Click Plane. **Where:** 3D Model > Plane {key:model.work_plane}.
 2. Choose the XZ plane and type the offset -250, half the width of the frame. Minus goes to the front. **Where:** Work Plane > Parallel to, Offset. **Enter:** XZ Plane, -250.
@@ -711,7 +717,7 @@ How to add a work plane through the middle of a tube, sketch the leg line and ge
 
 #### End Cap - foot plate on a leg {#example-020 icon=end-cap}
 
-How to close the end of a steel tube with a rectangular plate that is larger than the tube in SPARK3D.
+How to close the end of a steel tube with a rectangular plate that is larger than the tube in Spark Designer.
 
 1. Put a foot plate on the leg. Click the bottom corner of the view cube to look from below, and zoom in. **Where:** View cube, mouse wheel. **Enter:** Bottom corner.
 2. Open End Cap on the Design tab and click the narrow end face of the tube, not its inside wall. **Where:** Design > End Cap. **Enter:** End of the leg.
@@ -724,7 +730,7 @@ How to close the end of a steel tube with a rectangular plate that is larger tha
 
 #### Gusset - stiffen a corner of a frame {#example-021 icon=gusset}
 
-How to put a gusset plate between a tube and a leg in SPARK3D, with its inner corner cut off for the weld.
+How to put a gusset plate between a tube and a leg in Spark Designer, with its inner corner cut off for the weld.
 
 1. A gusset stiffens the corner. Turn the view with the cube until you see the tube and the leg from below. **Where:** View cube, mouse wheel. **Enter:** Lower corners.
 2. Open Gusset on the Design tab. Click the underside of the tube, then the inner side of the leg. **Where:** Design > Gusset. **Enter:** Two faces that stand at an angle.
@@ -737,7 +743,7 @@ How to put a gusset plate between a tube and a leg in SPARK3D, with its inner co
 
 #### Mirror - four legs from one {#example-022 icon=mirror}
 
-How to mirror several bodies together, twice, so that one finished leg becomes four in SPARK3D.
+How to mirror several bodies together, twice, so that one finished leg becomes four in Spark Designer.
 
 1. One leg is ready. Mirror makes the other three. Open the Pattern list and choose Mirror. **Where:** 3D Model > Pattern > Mirror {key:model.mirror}.
 2. Click the leg, the foot plate and the gusset. The YZ plane in the middle is right. Click OK. **Where:** Mirror > Bodies, OK. **Enter:** Leg, plate, gusset; YZ Plane.
@@ -750,7 +756,7 @@ How to mirror several bodies together, twice, so that one finished leg becomes f
 
 #### Weld Symbol - fillet welds on a frame {#example-023 icon=model-weld}
 
-How to add fillet welds and their symbols to a model in SPARK3D: foot plate, gusset and leg, with All around and a note for places that repeat.
+How to add fillet welds and their symbols to a model in Spark Designer: foot plate, gusset and leg, with All around and a note for places that repeat.
 
 1. Weld the foot plate to the leg. Zoom in on the foot and open Weld Symbol on the Annotate tab. **Where:** Annotate > Weld Symbol.
 2. Click the two faces that meet: a side of the leg and the top of the plate. **Where:** Weld Symbol > On. **Enter:** Leg side, plate top.
@@ -767,7 +773,7 @@ How to add fillet welds and their symbols to a model in SPARK3D: foot plate, gus
 
 #### Cut List - lengths, angles and mass {#example-024 icon=cut-list}
 
-How to list the steel members, plates and gussets of a frame with length, end angles and mass in SPARK3D.
+How to list the steel members, plates and gussets of a frame with length, end angles and mass in Spark Designer.
 
 1. The saw needs lengths and angles. Open Cut List on the Design tab. **Where:** Design > Cut List.
 2. Equal pieces share a line. 45 degrees at both ends is a miter; 0 degrees is a square cut. **Where:** Cut List.
@@ -779,7 +785,7 @@ How to list the steel members, plates and gussets of a frame with length, end an
 
 #### Base View - front, side and 3D view of a frame {#example-025 icon=base-views}
 
-How to put a front view, a side view and a smaller isometric view of a welded frame on a drawing in SPARK3D.
+How to put a front view, a side view and a smaller isometric view of a welded frame on a drawing in Spark Designer.
 
 1. Draw the welded base. In a new drawing, size A2, click Base View. The open part is already chosen. **Where:** Place Views > Base View {key:baseViewsButton}. **Enter:** MB01\_base, Front.
 2. Drag the front view to the left. Click to the right of it to add the side view, then click OK. **Where:** Base View > OK. **Enter:** Front and right side.
@@ -791,7 +797,7 @@ How to put a front view, a side view and a smaller isometric view of a welded fr
 
 #### Dimensions and weld symbols on a drawing {#example-026 icon=weld-symbol}
 
-How to add length, height and width by hand and put weld symbols on the drawing of a frame in SPARK3D.
+How to add length, height and width by hand and put weld symbols on the drawing of a frame in Spark Designer.
 
 1. Click Dimension. For the length, click the outer lines of both legs, then the place above the view. **Where:** Annotate > Dimension {key:drawingDimensionButton}. **Enter:** 860.
 2. The height goes from the top of the frame to the underside of the foot plate. Then add the width at the side view. **Where:** Annotate > Dimension {key:drawingDimensionButton}. **Enter:** 640, 560.
@@ -807,7 +813,7 @@ How to add length, height and width by hand and put weld symbols on the drawing 
 
 #### Cut List and Weld Table on a drawing {#example-027 icon=cut-list}
 
-How to put the cut list and the weld table of a frame on its drawing in SPARK3D.
+How to put the cut list and the weld table of a frame on its drawing in Spark Designer.
 
 1. The shop also needs lists. Open the Table list and choose Cut List. It finds a free place by itself. **Where:** Annotate > Table > Cut List.
 2. Choose Weld Table for the welds of the model with size, length and weight. Both tables follow the model. **Where:** Annotate > Table > Weld Table.
@@ -824,7 +830,7 @@ A steel beam with a welded end plate is bolted to a column with four M16 bolts.
 
 #### Frame - steel column from a 3D sketch {#example-028 icon=frame}
 
-How to generate a wide flange steel column in SPARK3D: type two points in a 3D sketch, then choose section and size in Frame.
+How to generate a wide flange steel column in Spark Designer: type two points in a 3D sketch, then choose section and size in Frame.
 
 1. Choose the material from the list at the top. Here it is mild steel (A36). **Where:** Material list. **Enter:** Steel, Mild (A36).
 2. Click 3D Sketch on the 3D Model tab. Then click Add Point to put the first point at 0, 0, 0. **Where:** 3D Model > 3D Sketch > Add Point. **Enter:** 0, 0, 0.
@@ -840,7 +846,7 @@ How to generate a wide flange steel column in SPARK3D: type two points in a 3D s
 
 #### Hole and Rectangular Pattern - bolt holes in a beam {#example-029 icon=pattern-rect}
 
-How to drill bolt holes in the flange of a steel beam in SPARK3D: place one hole from two edges, then repeat it in two directions.
+How to drill bolt holes in the flange of a steel beam in Spark Designer: place one hole from two edges, then repeat it in two directions.
 
 1. On the 3D Model tab, click Hole. Then click the outside of the flange. **Where:** 3D Model > Hole {key:model.hole}. **Enter:** Flange face.
 2. Click the side edge and the bottom edge of the flange. The hole is now measured from them. **Where:** From edges. **Enter:** Side edge, bottom edge.
@@ -857,7 +863,7 @@ How to drill bolt holes in the flange of a steel beam in SPARK3D: place one hole
 
 #### End Cap and Weld Symbol - welded end plate on a beam {#example-030 icon=end-cap}
 
-How to put an end plate on a steel beam in SPARK3D and weld it all around, with the length and weight of the weld.
+How to put an end plate on a steel beam in Spark Designer and weld it all around, with the length and weight of the weld.
 
 1. On the Design tab, click End Cap. Then click the end of the beam. For Shape choose Rectangle. **Where:** Design > End Cap > Shape. **Enter:** Beam end, Rectangle.
 2. Type 15 for Thickness, 280 for Width and 160 for Height. The preview shows which way each one runs. **Where:** Thickness, Width, Height. **Enter:** 15, 280, 160 mm.
@@ -874,7 +880,7 @@ How to put an end plate on a steel beam in SPARK3D and weld it all around, with 
 
 #### Place - ground the first part and turn the second {#example-031 icon=insert-component}
 
-How to start an assembly in SPARK3D: place the first part grounded at the origin, then turn the second part while placing it.
+How to start an assembly in Spark Designer: place the first part grounded at the origin, then turn the second part while placing it.
 
 1. Click Place and open the column. Right-click and choose Place Grounded at Origin. **Where:** Assemble > Place {key:asm.place}, right-click menu. **Enter:** BJ01\_column.
 2. Click Place again and open the beam. Right-click and choose Rotate Z 90°. Do this twice. **Where:** Assemble > Place {key:asm.place}, right-click > Rotate Z 90°. **Enter:** BJ02\_beam, 2 times.
@@ -886,7 +892,7 @@ How to start an assembly in SPARK3D: place the first part grounded at the origin
 
 #### Constrain - fit a beam to a column with Insert and Angle {#example-032 icon=constrain}
 
-How to join two parts at their bolt holes in SPARK3D with an Insert constraint, then stop the part from turning with an Angle constraint.
+How to join two parts at their bolt holes in Spark Designer with an Insert constraint, then stop the part from turning with an Angle constraint.
 
 1. Click Relationships, then Constrain. For Type, choose Insert (bolt in a hole). **Where:** Assemble > Relationships > Constrain {key:asm.align}, Type. **Enter:** Insert (bolt in a hole).
 2. Zoom in with the mouse wheel. Click the edge of the upper front hole of the column. **Where:** On the 1st part. **Enter:** Edge of the upper front hole.
@@ -900,9 +906,9 @@ How to join two parts at their bolt holes in SPARK3D with an Insert constraint, 
 
 #### Fill Holes - bolts, washers and nuts in one step {#example-033 icon=fill-holes}
 
-How to put bolts, washers and nuts into all matching holes of an assembly in SPARK3D with one command.
+How to put bolts, washers and nuts into all matching holes of an assembly in Spark Designer with one command.
 
-1. Open the Design tab and click Fill Holes. SPARK3D finds the holes and the size that fits: 4 x M16. **Where:** Design > Fill Holes. **Enter:** Hex head, What fits best.
+1. Open the Design tab and click Fill Holes. Spark Designer finds the holes and the size that fits: 4 x M16. **Where:** Design > Fill Holes. **Enter:** Hex head, What fits best.
 2. Click OK. Every hole gets a bolt, two washers and a nut. The length follows the thickness. **Where:** OK.
 3. Turn the view with a corner of the view cube. Zoom in to see the washers and nuts behind the flange. **Where:** View cube corner, mouse wheel.
 
@@ -924,7 +930,7 @@ What you have hidden one by one in the model browser stays hidden. **Show All** 
 
 #### Visual Style {#visualStyleButton icon=shaded-edges}
 
-Chooses how the bodies and their edges are drawn. SPARK3D remembers the choice.
+Chooses how the bodies and their edges are drawn. Spark Designer remembers the choice.
 
 #### Realistic {#realisticButton icon=style-realistic}
 
@@ -972,7 +978,7 @@ Shows the model in flat, light colors with a thick outline, as in a printed manu
 
 #### Shadows {#shadowsButton icon=shadows}
 
-Switches three kinds of shadows on and off. SPARK3D remembers the choice.
+Switches three kinds of shadows on and off. Spark Designer remembers the choice.
 
 | Shadow | Where it falls |
 | --- | --- |
@@ -1183,13 +1189,19 @@ It works like [Side by Side](#sideBySideButton).
 
 Shows the desktop layout in light colors.
 
-SPARK3D remembers the choice.
+Spark Designer remembers the choice.
 
 #### Dark {#darkThemeButton icon=dark-theme}
 
 Shows the desktop layout in dark colors.
 
-SPARK3D remembers the choice.
+Spark Designer remembers the choice.
+
+#### Blueprint {#blueprintThemeButton icon=blueprint-theme}
+
+Shows the desktop layout in the blue of old blueprints, with white lines in sketches.
+
+Lines that can still move are thin and have light blue ends. Lines that are held by constraints and dimensions are thicker, with white ends. Spark Designer remembers the choice.
 
 #### Workspace {#workspaceButton icon=workspace-preset}
 
@@ -1197,7 +1209,7 @@ Chooses which tabs and commands the ribbon shows.
 
 **Workspace** fits the ribbon to your kind of work. It hides tabs and panels that this work seldom needs:
 
-- **General** shows everything. SPARK3D starts with it.
+- **General** shows everything. Spark Designer starts with it.
 - **Mechanical** is for machined parts, assemblies and machine elements.
 - **Sheet Metal** is for bent and cut sheets, frames and pipes. A part begins with the **Sheet Metal** tab.
 - **3D Printing** is for printed parts, plastic parts and meshes.
@@ -1208,15 +1220,15 @@ Chooses which tabs and commands the ribbon shows.
 
 - **Simple** shows only what most models need. A command panel for a new feature also keeps inputs that are seldom needed behind **More Options**.
 - **Advanced** leaves out only what specialists use.
-- **Expert** shows every command. SPARK3D starts with it.
+- **Expert** shows every command. Spark Designer starts with it.
 
-Nothing is taken away. The command search (**Ctrl+F**) finds and runs every command, the keys work as before, and documents open and change the same way. SPARK3D remembers your choice.
+Nothing is taken away. The command search (**Ctrl+F**) finds and runs every command, the keys work as before, and documents open and change the same way. Spark Designer remembers your choice.
 
 #### Reverse Zoom {#reverseZoomButton icon=reverse-zoom}
 
 Swaps the direction of the mouse wheel. Rolling it away from you then zooms out instead of in.
 
-SPARK3D remembers the choice.
+Spark Designer remembers the choice.
 
 ## Sketching {#sketching}
 
@@ -1923,7 +1935,7 @@ The kinds of holes are:
 
 - **Simple:** any diameter.
 - **Clearance for a screw:** choose the fastener, its size and a close, normal or loose fit. The diameter follows ISO 273 or ASME B18.2.8. The seat gets the size that the head needs.
-- **Tapped:** choose the standard, the size and the class. SPARK3D drills the hole for that thread: 6.75 mm for M8. **Own values** takes any diameter and pitch. The 3D view draws the thread on the wall of the hole, and the solid stays smooth. Check **Cut the thread into the solid** to model it. Cut threads make the model slower, so keep them for parts that you 3D print.
+- **Tapped:** choose the standard, the size and the class. Spark Designer drills the hole for that thread: 6.75 mm for M8. **Own values** takes any diameter and pitch. The 3D view draws the thread on the wall of the hole, and the solid stays smooth. Check **Cut the thread into the solid** to model it. Cut threads make the model slower, so keep them for parts that you 3D print.
 - **Tapped for a pipe:** NPT or Rc threads. The hole gets narrower by 1 in 16. The 3D view shows the thread, but it can't be cut into the solid.
 
 The seat is a counterbore, a countersink or a spotface. The depth of a hole with a spotface counts from the bottom of the spotface.
@@ -1978,7 +1990,7 @@ Drag one of the round arrows, or tap its value and type the angle.
 
 Notes a standard thread on a round face.
 
-Choose the standard, the size and the class. SPARK3D starts with the size that fits the face: M8 for a hole of 6.8 mm. The thread covers the full length, or a length from one end. **Own values** takes any pitch. Drawings write the size and the class, such as `M8x1.25-6H`.
+Choose the standard, the size and the class. Spark Designer starts with the size that fits the face: M8 for a hole of 6.8 mm. The thread covers the full length, or a length from one end. **Own values** takes any pitch. Drawings write the size and the class, such as `M8x1.25-6H`.
 
 The 3D view draws the thread on the face, and the solid stays smooth. Turn on **Cut the thread into the solid** to model it.
 
@@ -1989,7 +2001,7 @@ Pulls a face, and changes the size that it comes from.
 1. Select a face and start Press Pull, or press `Q`.
 2. Drag the arrow, or type the distance or the new size.
 
-SPARK3D finds what holds the face: the distance of an extrusion, the diameter of a hole, the radius of a fillet, or a dimension in the sketch. The panel says what changes, and from which size to which. The history gets no new step. A size with a formula keeps it, and the pull is added to it.
+Spark Designer finds what holds the face: the distance of an extrusion, the diameter of a hole, the radius of a fillet, or a dimension in the sketch. The panel says what changes, and from which size to which. The history gets no new step. A size with a formula keeps it, and the pull is added to it.
 
 A face that no single size holds, such as one of an imported part, is moved in a new step, as with **Direct**. Set **Change** to **Only the face** to do so for any face. Several faces also move this way.
 
@@ -2005,7 +2017,7 @@ Select faces, start the command, and choose the change. Drag an arrow or type th
 
 Removes the selected faces and closes the gap. Use it to take away a hole or a fillet.
 
-The faces around the gap have to meet when they are lengthened. That is why a pocket or a boss needs all of its faces selected, and why the side of a plain box cannot be deleted. SPARK3D then says so and leaves the body as it is.
+The faces around the gap have to meet when they are lengthened. That is why a pocket or a boss needs all of its faces selected, and why the side of a plain box cannot be deleted. Spark Designer then says so and leaves the body as it is.
 
 #### Split Face {#splitFaceButton model.split_face icon=split-face}
 
@@ -2111,24 +2123,30 @@ Makes a body larger or smaller around a point.
 
 Turns an imported part, or a solid made from a 3D scan, into features that you can edit.
 
-A STEP, IGES or BREP file holds only the finished shape. This command finds its extrusions, turned bodies, pockets, holes, fillets and chamfers, and builds the part again from them. It also finds even walls around one open face (Shell), bent pipes whose path stays in one plane (Sweep), and smooth shoulders between two round ends (Loft).
+A STEP, IGES or BREP file holds only the finished shape. This command finds its extrusions, turned bodies, pockets, holes, fillets and chamfers, and builds the part again from them. It also finds even walls around one open face (Shell), bent pipes whose path stays in one plane (Sweep), and smooth shoulders between two round ends (Loft). Walls that all lean by the same angle become one extrusion with a taper.
 
 1. Open the file and start the command. In Tablet mode it is in the **Tools** menu. With several parts, select one first.
 2. A panel shows what was found, and how well the new part matches the original. **Cancel** leaves everything as it was.
 3. Click **OK**. The features take the place of the import in the model browser. Double-click one to change it.
 
-Whatever the command can't explain stays as a fixed shape at the start of the history, with the features that it found on top. The new history is one way to make the part, and may differ from how it was designed. Other free-form surfaces stay as they are, and threads are not recognized. Difficult parts take a minute or longer.
+**Sizes that belong together**
+
+- **Patterns**: equal holes, posts, pockets and spokes in rows or circles become one feature and a pattern or a mirror. Change the first one, and the others follow. To get more holes in a circle, change the number in the pattern.
+- **Arms and blades**: a hub with blades or spokes becomes one blade and a pattern. To get more blades, change the number in the pattern.
+- **Shared positions**: when holes sit in the middle of posts, both use the same parameter, such as `spacing_x`. Change it in [Parameters](#parametersButton), and both move.
+- **Sketches**: shapes that are the same on both sides of the middle stay so, and one dimension sets the whole width. Equal ribs and fins share their height and thickness.
+
+Whatever the command can't explain stays as a fixed shape at the start of the history, with the features that it found on top. The new history is one way to make the part, and may differ from how it was designed. Other free-form surfaces stay as they are. Threads that are cut into the solid come back as a [Coil](#coilButton), so you can change the sizes of the part or use Shell before the thread. Difficult parts take a minute or longer.
 
 **Solids from a 3D scan**
 
 After [Make Solid](#scanSolidButton), this is the last step from a scan to a normal part. The new sketches and features don't need the scan, and their sizes can be changed like those of any other part.
 
-- **Round sizes**: a scan never measures quite right. A size such as 7.98 mm becomes 8 mm when the errors of the scan allow it. With inches, SPARK3D uses fractions. Compare important sizes with a caliper, because the real part may not have been made with round sizes.
-- **Patterns and mirrors**: equal holes and pockets in rows or circles become one feature and a pattern. Change the first one, and the others follow. In imported parts they stay single features.
+- **Round sizes**: a scan never measures quite right. A size such as 7.98 mm becomes 8 mm when the errors of the scan allow it. With inches, Spark Designer uses fractions. Compare important sizes with a caliper, because the real part may not have been made with round sizes.
 - **How well it fits**: the panel says how far 98 % of the scan is from the new part at most. The scan stays in the document, so [Scan Deviation](#scanDeviationButton) can show the differences in color.
 - The surfaces of the scan go away, unless another step needs them. **Undo** brings them back.
 
-It works best on parts with flat and round faces, such as brackets, plates, flanges and shafts. Solids with many small flat faces, as sculpted castings have, stay a fixed shape for the most part, or nothing is found. SPARK3D doesn't try it with more than 300 faces.
+It works best on parts with flat and round faces, such as brackets, plates, flanges and shafts. Solids with many small flat faces, as sculpted castings have, stay a fixed shape for the most part, or nothing is found. Spark Designer doesn't try it with more than 300 faces.
 
 A scan has to be fine enough for small faces: ten or more points across a hole or the end of a pin. If a small face is missing, correct the regions in [Find Regions](#findRegionsButton) and fit the surfaces again.
 
@@ -2163,7 +2181,7 @@ Adds springy arms to one shell that snap into the other one, at the points of a 
 3. Choose **Hook and groove**, or **Loop and hook**, where a window in the arm slips over a hook on the wall.
 4. Set the sizes of the arm and the hook.
 
-**Angle that holds** decides if the parts come apart again. At 90 degrees they stay shut. With 45 degrees they open when you pull. A thinner or longer arm bends more easily. SPARK3D does not check if the plastic survives the bending.
+**Angle that holds** decides if the parts come apart again. At 90 degrees they stay shut. With 45 degrees they open when you pull. A thinner or longer arm bends more easily. Spark Designer does not check if the plastic survives the bending.
 
 #### Lip {#lipButton model.lip icon=lip}
 
@@ -2270,7 +2288,7 @@ Cuts a grip into the outside of a knob, a cap or a handle.
 2. Choose **Diamonds** or **Straight grooves**.
 3. Set the distance **From groove to groove** and the **Depth**.
 
-The diameter stays the same at the tips. A fine grip on a large part has thousands of small faces and takes some seconds. SPARK3D refuses a grip with more than 4,000 tips. Add the knurl last, because later changes to the part cut it again.
+The diameter stays the same at the tips. A fine grip on a large part has thousands of small faces and takes some seconds. Spark Designer refuses a grip with more than 4,000 tips. Add the knurl last, because later changes to the part cut it again.
 
 #### Edge Joint {#edgeJointButton model.edge_joint icon=edge-joint}
 
@@ -2579,7 +2597,7 @@ The face follows a point only part of the way, as with a stretched cloth, and ev
 Repairs surfaces and joins them, to a solid if they close. Use it for imported files that arrive as loose faces.
 
 1. Select the bodies. Without a selection, all surfaces are taken. The panel counts their faults.
-2. Set the widest gap that may be closed. SPARK3D closes small gaps first and only goes on to wider ones where edges stay open.
+2. Set the widest gap that may be closed. Spark Designer closes small gaps first and only goes on to wider ones where edges stay open.
 3. Press **OK**. The status bar says whether the result is a solid, or how many edges are still open.
 
 - **Remove details smaller than:** shorter edges and narrower faces go away, and their neighbors meet instead. 0 keeps them.
@@ -2594,14 +2612,14 @@ Makes a surface between two circles, without a solid.
 
 ## Changing the history {#history}
 
-The model browser lists every feature in the order it was made. SPARK3D rebuilds the model from this list, so you can change an early step and the later steps follow.
+The model browser lists every feature in the order it was made. Spark Designer rebuilds the model from this list, so you can change an early step and the later steps follow.
 
 | To do this | Do this |
 | --- | --- |
 | Change a feature | Double-click it. The panel opens with its values |
 | Rename it | Select it and press **F2** |
 | Turn it off for now | Right-click it and choose **Suppress Feature**. Choose it again to bring the feature back |
-| Delete it | Select it and press **Delete**. SPARK3D asks before it deletes other features that need it |
+| Delete it | Select it and press **Delete**. Spark Designer asks before it deletes other features that need it |
 | Change the order | Drag it to another place in the list |
 | Go back to an earlier state | Drag **End of Part** up. New features go in at that place |
 | Return to the full model | Right-click **End of Part** and choose **Move to the End** |
@@ -2610,7 +2628,7 @@ To remove a body, delete the feature that made it.
 
 ![The model browser with End of Part placed after Extrusion1. Fillet1 and Hole1 are grey below it, and the 3D view shows the plate without them.](images/history-rolled-back.png)
 
-If later features no longer fit after a change, SPARK3D asks whether to keep the change anyway. Features that fail get a warning sign. Point at one to see the reason.
+If later features no longer fit after a change, Spark Designer asks whether to keep the change anyway. Features that fail get a warning sign. Point at one to see the reason.
 
 #### Edit Feature {#mini.model.edit_feature model.edit_feature icon=edit-feature}
 
@@ -2666,7 +2684,7 @@ Leaves rows out of the model browser: the origin, sketches, work features or sup
 
 ## Environments tab {#environments}
 
-This tab opens the parts of SPARK3D that you need only now and then. Each one has a tab of its own, which stays until you click **Finish** in it.
+This tab opens the parts of Spark Designer that you need only now and then. Each one has a tab of its own, which stays until you click **Finish** in it.
 
 #### Simulate {#openSimulateButton icon=simulate}
 
@@ -2777,7 +2795,7 @@ The page **Parts** of the Parameters window lists every parameter and every size
 - Type a formula with names of other parts or of the assembly, such as `Plate_width / 2`. The assembly keeps the formula, shown in bold, and the part follows the other part from now on. The part itself only gets the number, so it still opens on its own. Type a number to end this.
 - A formula that goes in a circle is refused, and the message names the parameters.
 
-The files of the parts change when you save the assembly. When such a part is also open in a tab, it changes there too, and SPARK3D asks before it saves it. **Undo** in the assembly takes back the formula, but not the number that a part has already got. Type the old number to go back.
+The files of the parts change when you save the assembly. When such a part is also open in a tab, it changes there too, and Spark Designer asks before it saves it. **Undo** in the assembly takes back the formula, but not the number that a part has already got. Type the old number to go back.
 
 Changes in the tab of a part don't have to be saved first: the bolt of [Local Update](#localUpdateButton) lights up in the assembly and takes them over.
 
@@ -2797,7 +2815,7 @@ Takes the [parameters](#parametersButton) from an Excel or CSV file. When you sa
 | hole | width / 4 | |
 
 - The units are mm, cm, m, in, ft, deg and rad. Without a unit, lengths are in millimeters and angles in degrees.
-- In an Excel file, SPARK3D takes the sheet named "Parameters", or the first sheet. Excel formulas work too: SPARK3D uses their results.
+- In an Excel file, Spark Designer takes the sheet named "Parameters", or the first sheet. Excel formulas work too: Spark Designer uses their results.
 - Each update is one undo step. If a value is wrong, nothing changes, and the message says which row or parameter to look at.
 - The values of the sheet can only be changed in the sheet. Your other parameters stay as they are.
 - Keep the spreadsheet in the folder of the document, or in a folder inside it. Then the document finds it again when you open it, also on another computer.
@@ -2816,7 +2834,7 @@ Keeps several versions of a part in one document, such as its sizes. Each row of
 - **Material** and **Appearance** can be columns too, so that one version is made of brass and another one of steel. When you choose another material for the document, it goes into the row that the model shows.
 - Under **Properties** you give each version its own texts, such as a part number.
 - In an assembly you choose which version to [place](#placeButton). An assembly can have a table too: **Versions of Parts** says which version of each part it takes.
-- **Check All** builds every version and shows its size and volume, or why it does not work. **Export All** writes each one to its own STEP, STL, 3MF or SPARK3D file.
+- **Check All** builds every version and shows its size and volume, or why it does not work. **Export All** writes each one to its own STEP, STL, 3MF or Spark Designer file.
 - **Save as Spreadsheet** writes the table to an Excel or CSV file, and **Read Spreadsheet** replaces the table by the one in a file.
 
 | Configuration | width | hole | Include Fillet1 |
@@ -2952,7 +2970,7 @@ The panel shows each step while the AI works, and the features appear in the bro
 - **New Chat** starts again. The AI forgets what was said, and the document stays as it is.
 - The AI has the same tools and limits as programs that connect through the [AI Assistant](#assistantButton). It writes files only into the folders that are allowed there, and it waits while a sketch, a command or a window is open.
 - What you write, and what the AI looks at in the document, goes to the service that you have chosen. Check its terms before you use it for confidential parts.
-- Your key is kept in the password store of the system and never in a file. If the computer has none, SPARK3D forgets the key when it closes.
+- Your key is kept in the password store of the system and never in a file. If the computer has none, Spark Designer forgets the key when it closes.
 - For another service that works like OpenAI, choose **OpenAI, or a service like it** and enter its **Address**. A key is only sent to addresses with https, or to your own computer.
 - An AI makes mistakes. Check sizes and strength before you make a part.
 
@@ -2960,15 +2978,15 @@ The panel shows each step while the AI works, and the features appear in the bro
 
 Lets an AI program on your computer build parts, rebuild imported ones, plan [buildings](#building), make drawings, and save and export files.
 
-For an AI inside SPARK3D itself, use [AI Chat](#chatButton). The AI Assistant is for programs of their own. It takes any program that supports the Model Context Protocol (MCP), such as Claude or Google Antigravity. What that program does with your part, and what it costs, is up to its maker.
+For an AI inside Spark Designer itself, use [AI Chat](#chatButton). The AI Assistant is for programs of their own. It takes any program that supports the Model Context Protocol (MCP), such as Claude or Google Antigravity. What that program does with your part, and what it costs, is up to its maker.
 
 1. Click **AI Assistant** and then **Turn On**.
 2. Connect your AI program. This is needed only once:
-   - **Claude desktop app**: Click **Add to Claude...** and then **Install** in the window that Claude opens. If nothing opens, start Claude, go to its settings for extensions, and drag the file `SPARK3D.mcpb` from the SPARK3D folder into them.
+   - **Claude desktop app**: Click **Add to Claude...** and then **Install** in the window that Claude opens. If nothing opens, start Claude, go to its settings for extensions, and drag the file `Spark-Designer.mcpb` from the Spark Designer folder into them.
    - **Claude Code**: Run `claude mcp add --transport http spark3d http://localhost:8765/mcp`.
-   - **Google Antigravity**: Open the file `.gemini/config/mcp_config.json` in your user folder, add `"spark3d": { "serverUrl": "http://127.0.0.1:8765/mcp" }` inside `mcpServers`, and start Antigravity again. After a new version of SPARK3D, start it again too, so that it sees new tools.
+   - **Google Antigravity**: Open the file `.gemini/config/mcp_config.json` in your user folder, add `"spark3d": { "serverUrl": "http://127.0.0.1:8765/mcp" }` inside `mcpServers`, and start Antigravity again. After a new version of Spark Designer, start it again too, so that it sees new tools.
    - **Other programs**: Add the address as an MCP server of the type HTTP.
-3. Ask for what you need in your AI program, such as "Build a 60 mm wide L bracket with two 6 mm holes in each leg" or "Add a 6 mm hole in each corner of the plate". The part grows in SPARK3D while the assistant works. It can also start new parts and assemblies, place saved parts in an assembly, and import STEP, IGES and BREP files.
+3. Ask for what you need in your AI program, such as "Build a 60 mm wide L bracket with two 6 mm holes in each leg" or "Add a 6 mm hole in each corner of the plate". The part grows in Spark Designer while the assistant works. It can also start new parts and assemblies, place saved parts in an assembly, and import STEP, IGES and BREP files.
 
 To turn an imported STEP part into features that you can edit, open it and ask the assistant to rebuild it. AI programs that show the prompts of a server have one called `remodel_part` for this. The assistant first tries [Find Features](#findFeaturesButton), which replaces the import when it explains the whole shape. Otherwise it measures the part, makes a second body beside it, and compares both until they match. In that case the original stays, so check the result against it before you delete it.
 
@@ -2976,7 +2994,7 @@ The assistant can also finish the job, for example "Save the plate, make an A3 d
 
 | It can | Files |
 | --- | --- |
-| Save the part, assembly or drawing that is shown | SPARK3D's own files |
+| Save the part, assembly or drawing that is shown | Spark Designer's own files |
 | Export all bodies or some of them | STEP, IGES, BREP, STL, 3MF, OBJ, PLY and GLB |
 | Make a drawing with views, dimensions, hole notes, parts list, title block and general notes, and look at it | A drawing in a tab of its own |
 | Export the sheets of a drawing | PDF, DXF and DWG |
@@ -2989,10 +3007,10 @@ The assistant can also finish the job, for example "Save the plate, make an A3 d
 - When the assistant has finished a job, one **Undo** takes back all of it. The same is true after **Stop**. Its changes stay separate steps when you changed the document yourself in between, or when the AI program does not say where a job begins. The list in the window shows everything that the assistant did.
 - With **Only look, change nothing**, the assistant can measure and see the part but not change it, and it cannot write files.
 - While the connection is on, the status bar at the bottom shows the name of the AI program and whether it is working. **Stop** ends what it is doing, such as a script that runs too long. After that it can look at the part but change nothing, until you click **Continue**. What was finished before stays, and **Undo** takes it back.
-- Select a face, an edge or a body and say "this face" or "the edges that I selected". The assistant can ask SPARK3D what you mean.
+- Select a face, an edge or a body and say "this face" or "the edges that I selected". The assistant can ask Spark Designer what you mean.
 - While you are connected to a [vault](#pdm), you can ask about it: "Which brackets are in review?", "What does the pump cost, and which parts have no supplier?" or "Open the shaft from the vault". The assistant sees what you may see. It can also write a comment there, but it never checks in, approves or releases anything.
 - The assistant has to wait while you have a sketch, a command or a window open.
-- Only programs on this computer can connect, and not web pages. Any of them can work on the open part while the connection is on, so turn it off when you are done. It is off when SPARK3D starts, unless **Turn on when SPARK3D starts** is set.
+- Only programs on this computer can connect, and not web pages. Any of them can work on the open part while the connection is on, so turn it off when you are done. It is off when Spark Designer starts, unless **Turn on when Spark Designer starts** is set.
 - If another program uses the port, choose another number.
 
 #### Voice Control {#voiceButton icon=voice}
@@ -3076,7 +3094,7 @@ Turns an imported mesh into a solid that you can model with.
 
 Triangles that lie in one plane become one flat face. Facets of holes, shafts, cones, balls, rings and rounded edges become round faces with their exact size. Scans and other free shapes keep their facets.
 
-SPARK3D closes small gaps in the mesh and says how many there were and how wide the largest was. A gap wider than about a quarter of the mesh stays open, and then the mesh stays a mesh. A solid can have up to 20,000 faces, and commands get slow above about 5,000. To make a detailed scan fit, use **Simplify**.
+Spark Designer closes small gaps in the mesh and says how many there were and how wide the largest was. A gap wider than about a quarter of the mesh stays open, and then the mesh stays a mesh. A solid can have up to 20,000 faces, and commands get slow above about 5,000. To make a detailed scan fit, use **Simplify**.
 
 #### Find Regions {#findRegionsButton icon=scan-regions}
 
@@ -3105,7 +3123,7 @@ The sizes are what fits the scan best, so a hole of 10 mm may read 9.98 mm. Chec
 
 #### Place Scan {#placeScanButton icon=scan-place}
 
-Moves and turns a scan so that its sides lie along the axes. A scanner does not know which way is up. If the scan has no regions yet, SPARK3D finds them first.
+Moves and turns a scan so that its sides lie along the axes. A scanner does not know which way is up. If the scan has no regions yet, it finds them first.
 
 1. Click a flat region of the scan, and choose which side it is, such as **Bottom**.
 2. If you like, click a second region for the direction: a flat side, or a round one with an axis. It turns to the nearest axis. **Turn it by** goes on in steps of 90°.
@@ -3118,13 +3136,13 @@ The flat side lies in an origin plane afterwards. The move is a step in the mode
 
 Puts exact flat and round surfaces on the regions of a scan, with sizes that you can change.
 
-They are planes, cylinders, cones, balls and rings. The rounding of a round edge is a piece of a ring. If the scan has no regions yet, SPARK3D finds them first.
+They are planes, cylinders, cones, balls and rings. The rounding of a round edge is a piece of a ring. If the scan has no regions yet, Spark Designer finds them first.
 
-1. Look through the list. Each line shows the size that SPARK3D suggests, and in brackets what the scan measures. A check mark means that the region gets a surface. When there are more than 100, only the largest ones, at the top of the list, are checked at first.
+1. Look through the list. Each line shows the size that Spark Designer suggests, and in brackets what the scan measures. A check mark means that the region gets a surface. When there are more than 100, only the largest ones, at the top of the list, are checked at first.
 2. Click a region on the scan or in the list to see its size and how far the scan is from the surface. Type another **Diameter** or angle if you know it better. **Back to the Suggested Size** takes that back. Another click on the same region leaves it out or adds it again.
 3. Click **OK**.
 
-A part is rarely as crooked as its scan, so SPARK3D corrects the surfaces:
+A part is rarely as crooked as its scan, so Spark Designer corrects the surfaces:
 
 - **Make parallel and square** straightens surfaces that are nearly parallel, square or along an axis.
 - **Share axes** gives round surfaces that nearly have the same axis exactly the same one.
@@ -3146,7 +3164,7 @@ Use it after [Fit Surfaces](#fitSurfacesButton), because a freeform surface can 
 2. Click a piece on the scan or in the list to try it. Green places are within the limit. Yellow and red ones lie outside of the surface, and blue ones inside. Another click on the same piece leaves it out or adds it again.
 3. Click **OK**. **Cancel** in the window that follows stops the work and changes nothing.
 
-**Stay within** is how far the scan may be from the surface. 0 follows from how rough the scan is. A larger distance gives a smoother surface that is easier to work with, and a smaller one follows more detail. Not every piece can keep the limit. SPARK3D says so when it doesn't.
+**Stay within** is how far the scan may be from the surface. 0 follows from how rough the scan is. A larger distance gives a smoother surface that is easier to work with, and a smaller one follows more detail. Not every piece can keep the limit. Spark Designer says so when it doesn't.
 
 **Meet other surfaces** says what happens where the scan has no edge between a piece and its neighbor:
 
@@ -3162,13 +3180,13 @@ Every surface is a step in the model browser. Double-click it to change the limi
 
 Joins the surfaces of a scan to one solid with sharp and rounded edges, ready for STEP files, drawings and studies.
 
-1. Choose the **Scan** and the **Surfaces**. SPARK3D offers all surfaces of the document. What has a surface is blue on the scan, and what has none is red.
-2. Click **OK**. SPARK3D extends the surfaces until they cross, cuts off what sticks out, and keeps what lies inside the scan. Large parts take a while. **Cancel** stops it.
+1. Choose the **Scan** and the **Surfaces**. Spark Designer offers all surfaces of the document. What has a surface is blue on the scan, and what has none is red.
+2. Click **OK**. Spark Designer extends the surfaces until they cross, cuts off what sticks out, and keeps what lies inside the scan. Large parts take a while. **Cancel** stops it.
 3. Read in the status bar how close the volume is to that of the scan. [Scan Deviation](#scanDeviationButton) shows the differences in color.
 
 **Rounded edges as Fillet steps** leaves out the surfaces of rounded edges and rounds the sharp edges of the solid instead. Edges with nearly the same radius share one step. Double-click it to change the radius.
 
-**Follow the scan where surfaces are missing** closes parts whose surfaces leave something open. SPARK3D then keeps your surfaces, lays smooth ones over the rest of the scan by itself, and uses small flat faces where nothing smooth fits. The status bar says how many. Such a solid has no Fillet steps: rounded edges have the shape of the scan. It needs a mesh without holes, so use [Repair Mesh](#meshRepairButton) first if necessary.
+**Follow the scan where surfaces are missing** closes parts whose surfaces leave something open. Spark Designer then keeps your surfaces, lays smooth ones over the rest of the scan by itself, and uses small flat faces where nothing smooth fits. The status bar says how many. Such a solid has no Fillet steps: rounded edges have the shape of the scan. It needs a mesh without holes, so use [Repair Mesh](#meshRepairButton) first if necessary.
 
 **Join surfaces closer than** makes one surface of pieces that differ by less, such as a floor that a rib divides. 0 follows from how rough the scan is.
 
@@ -3178,7 +3196,7 @@ To get a normal part with sketches, holes and patterns instead of surfaces, use 
 
 A solid that follows the scan can take a minute to change when the part is large. Where a changed surface no longer reaches a rounded edge beside it, small flat faces fill the way. A surface that changes too much gives an error, and the size can be set back.
 
-Without **Follow the scan where surfaces are missing**, a side without a surface keeps the part open. Go back to [Fit Surfaces](#fitSurfacesButton) and check more regions, or correct them in [Find Regions](#findRegionsButton). Sculpted places need [Fit Freeform Surface](#fitFreeformButton). A freeform surface that does not fit to the others can also keep the part from closing. SPARK3D then tries them one after the other and leaves out those that don't help, which can take some minutes.
+Without **Follow the scan where surfaces are missing**, a side without a surface keeps the part open. Go back to [Fit Surfaces](#fitSurfacesButton) and check more regions, or correct them in [Find Regions](#findRegionsButton). Sculpted places need [Fit Freeform Surface](#fitFreeformButton). A freeform surface that does not fit to the others can also keep the part from closing. Spark Designer then tries them one after the other and leaves out those that don't help, which can take some minutes.
 
 #### Scan Deviation {#scanDeviationButton icon=scan-deviation}
 
@@ -3249,7 +3267,7 @@ Saves all bodies in a format that you choose in the file window. See [Which file
 
 1. Choose the format in the list of file types, or type the ending of the file name.
 
-STEP and IGES files cannot hold a mesh. SPARK3D leaves it out and names it. Round faces become triangles in STL, 3MF, OBJ, PLY and glTF files.
+STEP and IGES files cannot hold a mesh. Spark Designer leaves it out and names it. Round faces become triangles in STL, 3MF, OBJ, PLY and glTF files.
 
 #### Export STL {#exportStlButton exportStlAction file.export_stl icon=export-stl}
 
@@ -3295,11 +3313,11 @@ The materials are metals, plastics, materials for 3D printing, rubber, composite
 
 - **New** makes a material from values that you type. Only the name and the density are needed.
 - **Copy** starts with the values of the selected material.
-- **Edit** and **Delete** work for your own materials. The ones that come with SPARK3D stay as they are.
+- **Edit** and **Delete** work for your own materials. The ones that come with Spark Designer stay as they are.
 
 **The document keeps the values**
 
-A document keeps all values of its material, not only the name. It opens the same way on another computer, and it keeps the numbers it was designed with when a later version of SPARK3D corrects a value. The list then shows the material twice, and the one of the document says **values of this document**. Use the other one to take the new values.
+A document keeps all values of its material, not only the name. It opens the same way on another computer, and it keeps the numbers it was designed with when a later version of Spark Designer corrects a value. The list then shows the material twice, and the one of the document says **values of this document**. Use the other one to take the new values.
 
 The values are typical ones for choosing a material and for first calculations. Real strengths depend on the supplier, the heat treatment and the thickness, so check the data sheet of your supplier before you build something that must hold. The source of the values is below the properties.
 
@@ -3384,7 +3402,7 @@ Colors a body by how it comes out of a 3D printer, and shows which places need s
 
 Opens a body in the program of your 3D printer, such as PrusaSlicer, OrcaSlicer, Bambu Studio or Cura.
 
-SPARK3D lists the programs that it finds, on Linux also those from Flatpak. Choose **Another program** for any other. It is in the **Inspect** tab, on the desktop only.
+Spark Designer lists the programs that it finds, on Linux also those from Flatpak. Choose **Another program** for any other. It is in the **Inspect** tab, on the desktop only.
 
 #### Model Rules {#modelRulesButton icon=model-rules}
 
@@ -3396,13 +3414,13 @@ Checks the model against your own rules, such as the hole sizes that your shop c
 
 Shows what is different between this model and another version of it from a file.
 
-Green was added and red was taken away. The panel also lists the sizes and features that changed, when both files have a history. It is in the **Inspect** tab, on the desktop only.
+Green was added and red was taken away. The panel also lists the sizes and features that changed, when both files have a history, and the annotations that are new, gone, different, or on another face. It is in the **Inspect** tab, on the desktop only.
 
 #### Cost Estimate {#costButton icon=cost-estimate}
 
 Works out roughly what a part costs to make, from its sizes and the prices and speeds of your shop.
 
-The prices have no currency, so use yours everywhere. SPARK3D remembers them. The result is a rough figure, not a quotation. It is in the **Inspect** tab, on the desktop only.
+The prices have no currency, so use yours everywhere. Spark Designer remembers them. The result is a rough figure, not a quotation. It is in the **Inspect** tab, on the desktop only.
 
 #### Zebra Stripes {#zebraButton icon=zebra-stripes}
 
@@ -3493,15 +3511,18 @@ To show the annotations on a drawing, check **Annotations of the model** in [Bas
 | Annotation | In the STEP file |
 | --- | --- |
 | Size, datum, geometric tolerance | As data that other programs can work with, and as a picture |
-| Note, surface texture, weld symbol | As a picture with a line of text. SPARK3D reads its own ones back as notes |
-| General tolerance | As a property of each part |
+| Two-row tolerances, all around, all over, datum targets | As data, and as a picture |
+| Note, surface texture, weld symbol | As a picture, with its words as text that programs can search |
+| [Annotation views](#newAnnotationViewButton) | With their camera, their annotations, and a flat section |
+| Part number, revision, title, general tolerance, standard and general notes | As data about the part. Names of people and costs are not in the file |
 
 - Hidden annotations are in the file as well.
 - A tolerance that needs more than a number, such as `0.1/100`, or a datum that is not on the model, is written as a picture only.
 - Beads that come from a weld symbol alone are not in the file. [Solid welds](#weldButton) are parts of their own and can be in it.
 - A size without a number gets the one of the model. A note without a face stands where the file puts it.
-- SPARK3D leaves out what it cannot find the face or the words of, and sizes that do not fit the model. It says how many annotations that were.
-- When a part of a file stands in several places, only the first one gets the annotations.
+- A size that does not fit the model comes in as a note with its number. Spark Designer leaves out what it cannot find the face or the words of, and says how many annotations that were.
+- In an assembly, every copy of a part has the annotations from the part's own file, also its opposite hand. Each part can have a datum A. When such a file is read as one document, the letters of the other parts change to free ones.
+- When a part of a file from another program stands in several places, only the first one gets the annotations.
 
 #### Size {#modelSizeButton icon=model-size}
 
@@ -3514,6 +3535,21 @@ Pick a round face or edge, a straight edge, or two faces or edges for the distan
 - **Fit**: a class of ISO 286, such as `H7` or `g6`. The panel shows the limits. It knows sizes up to 500 mm.
 - **Exact**: in a box. A geometric tolerance says how far the place may be off.
 - **Reference**: in brackets, for information only.
+
+**For all equal holes** counts the holes of the same body that are like the picked one, and writes their number before the size, such as `4X`.
+
+A conical face, such as a countersink, has its angle as a size.
+
+#### Hole Callout {#holeCalloutButton icon=model-hole}
+
+Writes all about a hole as one size: its diameter, depth, counterbore, countersink and thread.
+
+Pick the wall of the hole. With a counterbore or countersink, pick the narrow wall. Everything comes from the model and changes with it. The tolerance that you choose is that of the diameter.
+
+- **With depth, counterbore, countersink and thread** writes more than the diameter. Without it, the callout is a plain size.
+- **For all equal holes** is on for a new callout, and puts the number of equal holes before it, such as `4X`. A hole that gets another size later is no longer counted, and [Check Annotations](#checkAnnotationsButton) says so.
+- The [Inspection List](#inspectionListButton) has a line for the diameter and for each depth, counterbore, countersink and thread.
+- In a STEP file, other programs get the diameters and the angle as sizes of their own, and the whole callout as text.
 
 #### Note on the model {#modelNoteButton icon=model-note}
 
@@ -3561,6 +3597,44 @@ Looks for annotations that are missing, wrong or in conflict with each other.
 
 It finds, for example, a tolerance that names a datum that does not exist, an exact size without a geometric tolerance, a flatness that allows more than the size does, a tolerance on the wrong kind of face, and faces that nothing says anything about. Click a line to see where it is. It does not replace a review by someone who knows the part.
 
+#### Open Faces {#checkControlButton icon=annotation-control}
+
+Colors the faces by whether the annotations say how large they are and where they are.
+
+- **Green:** size and place are given.
+- **Yellow:** something is missing, such as the place of a hole that has only a diameter.
+- **Red:** nothing is written about the face.
+
+Spark Designer starts at the datums and follows the sizes with a tolerance, positions and profiles from there. A profile of a surface that goes **all over** holds every face, which is a quick way to cover the faces that do not matter much. Exact sizes alone count for nothing, because only a geometric tolerance says how far they may be off. Cones and freeform faces need a profile. Click a line to see its face.
+
+The check does not say whether the tolerances are good ones. [Check Annotations](#checkAnnotationsButton) looks for mistakes in them.
+
+#### New View of annotations {#newAnnotationViewButton icon=annotation-view}
+
+Keeps the camera, an open section, what is hidden, and some of the annotations under a name, such as one view for each side of a part.
+
+Turn the model the way you want it, and choose what the view shows: the annotations that can be read from there, all that are shown now, or none yet. While the view is shown, new annotations belong to it. Right-click an annotation to show it in the view or to leave it out. The views are listed in the browser below **Representations**, where a double-click shows one and **Default** shows everything. STEP files and web pages have them too.
+
+#### Choose for View {#annotationsInViewButton icon=annotation-view-edit}
+
+Lets you check which annotations the view that is shown has.
+
+#### Web Page {#modelWebPageButton icon=model-web-page}
+
+Saves the model with its annotations as one file that every web browser opens, for people who have no CAD program.
+
+The page shows the model, which they can turn, zoom and move, with all annotations, the annotation views, the general notes, and the part number and revision. A click on a face lists what is written on it, and a click on an annotation marks its faces. Nothing has to be installed, and the page works without a connection. Send it by mail or put it on a server.
+
+The page has triangles, and no exact shape, features or sketches. For making the part, send a STEP file with it. Hidden bodies are left out.
+
+#### Inspection List {#inspectionListButton icon=inspection-list}
+
+Lists everything that has to be measured, and saves it as an Excel or CSV table, or as a QIF file for the programs of measuring machines.
+
+Every size, tolerance, surface texture, weld and note gets a number. It keeps that number in later revisions, and the number of one that you delete is not used again, so old reports still fit. Datums, exact sizes and reference sizes are not measured and have none. The table says what may be measured at least and at most, with the general tolerance, and has empty columns for the results, as in a first article inspection.
+
+QIF (version 3.0) has the datums, the faces, and the tolerances as data, and no shape.
+
 #### Suggest {#suggestTolerancesButton icon=tolerance-advice}
 
 Suggests datums and geometric tolerances for a part, each with the reason for it.
@@ -3571,7 +3645,7 @@ Uncheck what you do not want, then choose **OK**. The values come from the size 
 
 Works out how far a gap or a distance can be off, through all sizes and touching parts between two faces.
 
-Pick two faces, holes or edges. SPARK3D looks for the shortest chain from one to the other. It follows the sizes on the model, exact sizes with their tolerance of position or profile, faces of two parts that touch, and pins in holes. The parts of an assembly bring the sizes from their own files. Where no size is written, it takes the distance from the model with the general tolerance.
+Pick two faces, holes or edges. Spark Designer looks for the shortest chain from one to the other. It follows the sizes on the model, exact sizes with their tolerance of position or profile, faces of two parts that touch, and pins in holes. The parts of an assembly bring the sizes from their own files. Where no size is written, it takes the distance from the model with the general tolerance.
 
 The result has three answers. **Worst case** is when every size is off to the same side. **Statistical** is what 99.73 % of all assemblies keep to, by the root of the sum of squares. **Simulated** puts 100,000 assemblies together by chance and counts, and the chart shows them. Type what the distance must keep to, and the panel says whether it does, how many of a million do not, and what would help. Cp and Cpk above 1.33 usually count as good.
 
@@ -3588,6 +3662,10 @@ Sets the standard, the general tolerance of the part and the height of the lette
 **Standard** is ASME Y14.5-2018 for new parts, or ISO. It decides how numbers and signs are written and what **Check Annotations** looks for.
 
 The general tolerance applies to every size without one of its own. The classes f, m, c and v are from ISO 2768-1, and A to D from ISO 13920 for welded parts. **By the number of decimals** is usual with ASME: a size written as 5.25 gets the tolerance for X.XX. The title block of the drawing shows these tolerances.
+
+**General notes** are about the whole part, such as how to treat edges without a size. STEP files and web pages have them.
+
+**Show what is written on the parts** is there in an assembly whose parts have annotations in their own files. It shows them in the 3D view, on every copy. Change them in the file of the part.
 
 #### Show or Hide Annotations {#showAnnotationsButton icon=annotations-show}
 
@@ -3607,8 +3685,8 @@ It is the same command as [Measure](#measureButton) in the Inspect tab.
 
 Opens a window with what you prefer in every document. **Apply** shows a change without closing the window.
 
-- **General:** the note beside the pointer, the list of commands while you type letters, how long SPARK3D waits before it starts a command or offers [Select Other](#select), how close to a line you have to click, how many files the Home page remembers, and whether SPARK3D looks for [new versions](#updates).
-- **Save:** whether and how often SPARK3D keeps [copies of unsaved changes](#automaticSavingAction).
+- **General:** the note beside the pointer, the list of commands while you type letters, how long Spark Designer waits before it starts a command or offers [Select Other](#select), how close to a line you have to click, how many files the Home page remembers, and whether Spark Designer looks for [new versions](#updates).
+- **Save:** whether and how often Spark Designer keeps [copies of unsaved changes](#automaticSavingAction).
 - **Colors:** light or dark.
 - **Display:** the visual style, the projection, smooth turns, the view cube and the direction of the mouse wheel.
 - **Sketch:** whether the view turns to a sketch when it opens, whether the signs of constraints show, and whether the first dimension scales a new sketch.
@@ -3629,7 +3707,7 @@ Gives commands your own keys, and makes your own ribbon panel and right-click me
 - **Keyboard:** select a command, press the new keys, and select **Assign**. The window says when another command already has them.
 - **Marking Menu:** choose a situation, such as a selected face, then one of the eight places, and then the command for it.
 
-**Export** saves your changes in a file, and **Import** reads them on another computer. Each page can go back to how SPARK3D comes.
+**Export** saves your changes in a file, and **Import** reads them on another computer. Each page can go back to how Spark Designer comes.
 
 #### Shortcuts {#shortcutsButton icon=shortcuts}
 
@@ -3641,7 +3719,7 @@ The most useful ones are also under [Keyboard shortcuts](#shortcuts).
 
 Sets up a 3Dconnexion SpaceMouse: its speed, the direction of each movement, what zooms, and its buttons.
 
-On Windows, a SpaceMouse moves the view while SPARK3D is the active window. The model follows the cap as if you held it in your hand:
+On Windows, a SpaceMouse moves the view while Spark Designer is the active window. The model follows the cap as if you held it in your hand:
 
 - Push the cap right or left, or pull it up and press it down, to move the model the same way.
 - Push the cap away from you to zoom out, and pull it towards you to zoom in.
@@ -3649,7 +3727,7 @@ On Windows, a SpaceMouse moves the view while SPARK3D is the active window. The 
 
 On a drawing sheet, the cap moves and zooms the sheet.
 
-The windows are laid out like those of 3Dconnexion. The picture of the cap moves with yours. Changes work at once, and SPARK3D remembers them when you select **Close**.
+The windows are laid out like those of 3Dconnexion. The picture of the cap moves with yours. Changes work at once, and Spark Designer remembers them when you select **Close**.
 
 - **Speed** sets how fast everything moves.
 - **Advanced Settings** turns moving and rotation on or off, chooses what zooms, and has a speed for each of the six movements. If a movement goes the wrong way, select **Reverse** beside it. **Dominant** follows only the strongest movement at a time. In **Fly Mode** the cap moves the camera instead of the model.
@@ -3675,7 +3753,7 @@ Save each part as its own document first. Keep the parts in the folder of the as
 
 Adds a part, or another assembly.
 
-1. Choose the part. SPARK3D offers those of [this file](#one-file) first, and **Another File** opens the file window.
+1. Choose the part. Spark Designer offers those of [this file](#one-file) first, and **Another File** opens the file window.
 2. For a part from another file, choose **Copy into This File**, or **Link** when other assemblies use it too. The part then hangs on the pointer.
 3. Click where it goes. Every click adds one more.
 4. Press **Esc** or **Enter** when you have enough.
@@ -3719,7 +3797,7 @@ Turns a body that you modeled in the assembly into a part of its own.
 
 Select the body, click **Make Part** and choose the file. The features of the body move into the part, with the parameters that they use, so the part can still be changed. The assembly keeps one placed part in the same place.
 
-When another body needs the same features, they stay in the assembly, and the part has only the finished solid. SPARK3D says which of the two it did.
+When another body needs the same features, they stay in the assembly, and the part has only the finished solid. Spark Designer says which of the two it did.
 
 #### Update Parts {#updateComponentsButton asm.update icon=update-parts}
 
@@ -3747,7 +3825,7 @@ After [Edit in Place](#editInPlaceButton) it saves the part first.
 
 Puts another part in the place of the selected one.
 
-Choose the file of the new part. When the old one is placed several times, SPARK3D asks if all of them are meant. Constraints stay, but one that was on a face or an edge of the old part may not find it on the new one. Then it has a warning sign: double-click it and pick the face again.
+Choose the file of the new part. When the old one is placed several times, Spark Designer asks if all of them are meant. Constraints stay, but one that was on a face or an edge of the old part may not find it on the new one. Then it has a warning sign: double-click it and pick the face again.
 
 #### Free Move {#freeMoveButton asm.free_move icon=free-move}
 
@@ -3808,10 +3886,10 @@ A left hand made from a right hand is another part to make. The model of the par
 
 Adds a standard part from the library, metric or in inches, such as a screw, pin, bearing, O-ring, extrusion or board.
 
-[Custom parts](#customPartsButton) that you added are there too. The library has 324 kinds of parts in about 7,100 sizes. SPARK3D builds each part from its dimensions when you place it, so there are no part files to install or to keep with the assembly.
+[Custom parts](#customPartsButton) that you added are there too. The library has 324 kinds of parts in about 7,100 sizes. Spark Designer builds each part from its dimensions when you place it, so there are no part files to install or to keep with the assembly.
 
 1. Choose **Units**, **Category** and **Type**. Each type shows its standard, such as ISO 4017 or ASME B18.2.1. Or type a few letters of a name, a standard or the model of a hobby part under **Find** and choose from the list.
-2. Under **Sits on**, click the edge of a hole, a round face or a flat face. On a hole or shaft, SPARK3D also picks the largest size that fits, and for a screw the length that the parts under its head need. Without a pick, type the place under X, Y and Z.
+2. Under **Sits on**, click the edge of a hole, a round face or a flat face. On a hole or shaft, Spark Designer also picks the largest size that fits, and for a screw the length that the parts under its head need. Without a pick, type the place under X, Y and Z.
 3. For the same part in several places, click them all, on any part of the assembly. **Select Equal Holes** adds the other holes of the same size on the same level. One **OK** puts a part in each place, and one Undo takes them all away.
 4. Change **Size** and **Length** where needed. **Turn over** puts the part in from the other side.
 5. Choose the **Material**. The first one is what the part is usually made of. The panel shows its density, stiffness and strength, and the mass of the part.
@@ -3842,7 +3920,7 @@ The categories are:
 
 Inch screws come with coarse (UNC) and fine (UNF) threads. The 3D view draws the threads of screws, rods and nuts, and the solid stays a plain cylinder as wide as the outside of the thread. That keeps large assemblies fast. Check **Cut the thread into the solid** to model the thread of one part, for example to 3D print it. The thread of a lag screw is only drawn. A bill of materials counts parts with and without a cut thread as the same part. The outer sizes of extrusions and their slots are those that makers publish. The hollows inside differ from maker to maker, so they, the insides of bearings and hardware without a standard, such as brackets, are drawn as a likeness. The mass follows from that shape. The strength of lumber depends on its grade. Check the dimensions against the standard or the maker's data before you order or build something critical.
 
-Hobby parts are real products, and the list shows them with both units. The panel says what a part does, what it weighs, and on which page of the internet its values are, so that you can check them. SPARK3D counts the weight of the maker in the mass, the center of gravity and the bill of materials, which also gets the maker and the order number. Without a published weight, the mass follows from the shape and the material. The parts are drawn in a simple form with the outer size of the maker. The panel names what is only drawn in the usual form, such as the height of a board or the end of a shaft. Measure that on the part itself before you make something that has to fit it. Prices are not in the library, because they change: add a column **Cost** to the bill of materials and type them there.
+Hobby parts are real products, and the list shows them with both units. The panel says what a part does, what it weighs, and on which page of the internet its values are, so that you can check them. Spark Designer counts the weight of the maker in the mass, the center of gravity and the bill of materials, which also gets the maker and the order number. Without a published weight, the mass follows from the shape and the material. The parts are drawn in a simple form with the outer size of the maker. The panel names what is only drawn in the usual form, such as the height of a board or the end of a shaft. Measure that on the part itself before you make something that has to fit it. Prices are not in the library, because they change: add a column **Cost** to the bill of materials and type them there.
 
 To put a washer under a bolt, place the washer on the hole first, then place the bolt on the edge of the hole in the washer. A part stays where it was placed when the body under it changes later.
 
@@ -3855,13 +3933,13 @@ See it done step by step: [Content Center - steel beam](#example-001), [Content 
 Adds your own parts to the Content Center, for example castings, bent sheet metal, special extrusions or parts from a supplier.
 
 1. Open or model the part. Files of other programs, such as STEP, can be opened too. Model it so that it sits on the XY plane at the origin, because that point goes onto the hole or face that you pick when you place it.
-2. Click **Custom Parts**, then **Add Open Part**. **Add Files** takes several SPARK3D files at once.
+2. Click **Custom Parts**, then **Add Open Part**. **Add Files** takes several Spark Designer files at once.
 3. Type a name, and choose the **Process** that makes the part or type your own. Part number, supplier, material and notes are optional. A bill of materials shows the part number, the material and the notes.
 4. Choose **OK**.
 
 The part is now in the [Content Center](#fastenerButton) under the category **Custom parts**, sorted by process. **Place** in this window goes there right away.
 
-The Content Center keeps a copy, so later changes to your own file don't reach it. To change the part, choose **Open**, change it and save it. Or add it again with the same name: SPARK3D asks before it replaces the part. Assemblies that use the part can take over the change with **Update Parts**.
+The Content Center keeps a copy, so later changes to your own file don't reach it. To change the part, choose **Open**, change it and save it. Or add it again with the same name: Spark Designer asks before it replaces the part. Assemblies that use the part can take over the change with **Update Parts**.
 
 **Edit** changes the texts and the material. **Remove** takes the part off the list. Its file stays in the folder, because assemblies can use it.
 
@@ -3869,14 +3947,14 @@ The Content Center keeps a copy, so later changes to your own file don't reach i
 
 #### Assemble {#assembleButton asm.assemble assembleFlip assembleApply assembleOk assembleCancel icon=assemble}
 
-Holds two parts together with two clicks. SPARK3D picks the constraint that fits, and a small box beside the pointer changes it.
+Holds two parts together with two clicks. Spark Designer picks the constraint that fits, and a small box beside the pointer changes it.
 
 1. Click **Assemble**, then a face, an edge or a corner of a part.
 2. Click the place on the other part. The parts move together at once.
 3. If you need something else, choose another constraint or joint in the box, type a distance or an angle, or turn it round with **Flip**.
 4. Click the next two places, or press Enter to end.
 
-| You click | SPARK3D chooses |
+| You click | Spark Designer chooses |
 | --- | --- |
 | Two round edges | Insert |
 | Two flat faces that look the same way | Flush |
@@ -3906,7 +3984,7 @@ Holds two parts together at their faces, axes or edges, and keeps them so when t
 
 You can also use the planes, axes and center of a part, its work features, and those of the assembly. Click them in the browser while the panel asks for a place. Those of a part are in the **Origin** folder below it.
 
-The part that is not grounded moves. Each constraint is a step in the browser: double-click it to change it, or delete it to let go. Point at a part in the browser to see in how many ways it can still move. When a new constraint contradicts the others, SPARK3D says so and leaves it out.
+The part that is not grounded moves. Each constraint is a step in the browser: double-click it to change it, or delete it to let go. Point at a part in the browser to see in how many ways it can still move. When a new constraint contradicts the others, Spark Designer says so and leaves it out.
 
 With **+**, the next constraint starts with the same type.
 
@@ -4125,15 +4203,16 @@ Select a face of the first part beside the weld, then the face of the second par
 
 - **Leg** is the size of a fillet along the parts. Check **The size is the throat (a)** when your drawing gives the thickness from the root to the face instead.
 - **Outward curve** makes the weld round to the outside, and a negative value makes it hollow.
-- **Angle of the groove**, **Root gap**, **Root face** and **Depth** are those of the groove. SPARK3D cuts the groove into both parts. Uncheck **Cut the groove into the parts** when they must stay as they are. A groove that is there already is filled.
+- **Angle of the groove**, **Root gap**, **Root face** and **Depth** are those of the groove. Spark Designer cuts the groove into both parts. Uncheck **Cut the groove into the parts** when they must stay as they are. A groove that is there already is filled.
 - **All around** goes around the whole part. **On both sides** also welds the back of the wall.
 - **Length of a piece** makes a weld in pieces. **From middle to middle** is their distance, and **Staggered** shifts those on the other side by half of it.
 - **At corners**, a fillet is mitered or rounded.
+- Fillets and grooves end at the edges of flat faces, also when an edge runs at a slant or is round. Where a face is narrower than a leg, the fillet is only as large as the face, and the panel says so.
 - **Largest gap** is how far apart the parts may be. The weld fills the gap. Further apart, there is no weld.
 - **Filler** is the wire or electrode, such as `ER70S-6`. The bill of materials adds up the weld metal of each filler in one line, and does not list the welds as parts to buy.
 - **Show the weld symbol** writes the [weld symbol](#modelWeldButton) on the model. It always says what the weld is. Drag it to another place, or double-click it to change the weld.
 
-A cut groove also changes the drawings and the weight of the parts, so draw the parts after the welds. Placed parts keep their own files as they are. When you export the whole model, SPARK3D asks whether the welds go into the file.
+A cut groove also changes the drawings and the weight of the parts, so draw the parts after the welds. Placed parts keep their own files as they are. When you export the whole model, Spark Designer asks whether the welds go into the file.
 
 The ripples on fillets and grooves are only a picture on the bead. The solid is smooth, and so are files and photorealistic pictures. Heat, warping and cracks from welding are not calculated. [Studies](#studyWelds) say whether the welds hold and how long they last.
 
@@ -4223,7 +4302,7 @@ Keeps what is visible, the colors and the camera under a name, so that you can c
 
 Views are listed in the browser below **Representations**. Double-click one to show it. **Default** shows every part. While a view is active, parts that you hide and colors that you choose belong to it. Right-click a view for more:
 
-- **Save Camera** lets the view look from where you look now.
+- **Save Camera and Section** lets the view look from where you look now, with the section that is open.
 - **Lock** keeps the view as it is, whatever you hide.
 - **Rename** and **Delete** do what they say.
 
@@ -4294,7 +4373,7 @@ Adds bolts with nuts and washers, and drills the holes for them through every bo
 1. Click the place for the bolt on the flat face under its head. To measure from edges, click one or two of them and type the distances. Click a round edge to put the bolt in its center.
 2. Check the **Other bodies** that the bolts go through. The bodies below the bolt are filled in for you.
 3. Choose the bolt, and whether a nut or a threaded hole in the last body holds it.
-4. For several bolts, draw a sketch with points first and choose it under **Place**.
+4. For several bolts, draw a sketch with points first and choose it under **Place**. The heads lie on the face that the sketch was drawn on. For a sketch on a plane, click the flat face under the heads.
 
 For holes that are there already, choose **In holes that are there** under **Place** and click all of them, by their edges under the heads or by their walls. They can be on several faces and bodies. **Select Equal Holes** adds the other holes of the same size on the same level. The size of the bolts follows the narrowest hole, each bolt holds the bodies that lie on each other at its hole, and holes that have a screw already are left out. Each face with heads on it becomes one Bolted Joint in the browser, and one Undo takes them all away. If you select the walls or edges of holes first, the command starts this way.
 
@@ -4373,7 +4452,7 @@ A bent tube also shows its **Bends**, in the order in which a bending machine ta
 3. The first table says how many bars of each section to buy. The second one shows which pieces come from each bar, and what is left over. The numbers in the drawings are the items of the cut list.
 4. **Save as CSV** writes the plan for the workshop.
 
-A piece with slanted ends takes its full length on the bar. Pieces that are longer than a bar are named below the tables, because they need a longer bar or a joint. SPARK3D remembers the lengths for the next time. The plan is a good one, but with many different lengths there can be one that saves a bar more.
+A piece with slanted ends takes its full length on the bar. Pieces that are longer than a bar are named below the tables, because they need a longer bar or a joint. Spark Designer remembers the lengths for the next time. The plan is a good one, but with many different lengths there can be one that saves a bar more.
 
 See it done step by step: [Cut List - lengths, angles and mass](#example-024).
 
@@ -4397,8 +4476,8 @@ A welded pipe has more settings:
 
 A **Hose** runs smoothly from one place to another, or through the corners of a sketch.
 
-- **Bend radius** is the tightest that the hose may bend, from its data sheet. SPARK3D takes the shortest way that respects it, and refuses a way that is tighter.
-- **Length** sets how long the hose is, with its ends. What it has to spare hangs down. SPARK3D does not calculate how the weight or the pressure moves the hose.
+- **Bend radius** is the tightest that the hose may bend, from its data sheet. Spark Designer takes the shortest way that respects it, and refuses a way that is tighter.
+- **Length** sets how long the hose is, with its ends. What it has to spare hangs down. Spark Designer does not calculate how the weight or the pressure moves the hose.
 - **Straight ends** is the length for the fittings. With 0 it is 1.5 times the diameter. **Crimped sleeves** puts a sleeve around each end.
 
 To connect two parts, set **Along** to **From one part to another** and select where the pipe starts and ends under **Places**: the round edge of an opening, or a flat face. The pipe leaves each place straight and finds a way with few bends.
@@ -4451,12 +4530,12 @@ The parting line follows the outline of the part, and through holes are shut off
 
 Drills channels for cooling water into the cavity or the core of a mold.
 
-1. Select the piece. For a piece that [Mold](#moldButton) made, SPARK3D knows on which side the part lies. Otherwise set the direction in which the mold opens, and turn on **The part is on the lower side** for the piece above the part.
+1. Select the piece. For a piece that [Mold](#moldButton) made, Spark Designer knows on which side the part lies. Otherwise set the direction in which the mold opens, and turn on **The part is on the lower side** for the piece above the part.
 2. Set the number of bores, their direction, their diameter and the **Steel to the part**. They run straight through the piece behind the part, spread over its width. Where the sprue or an ejector pin is in the way, a bore moves aside.
 3. For another way, draw the bores as straight lines in a sketch inside the piece, and choose **Lines of a sketch**. Each line has to reach the outside at one end. Lines that meet inside form one channel.
 4. **Thread for fittings** widens the open ends to the hole that is tapped for a pipe thread.
 
-Use the command once for each piece, or again for a second set of bores. It is geometry only: SPARK3D doesn't compute how fast the part cools. Plugs, baffles and hoses are not made.
+Use the command once for each piece, or again for a second set of bores. It is geometry only: Spark Designer doesn't compute how fast the part cools. Plugs, baffles and hoses are not made.
 
 #### Ejector Pins {#ejectorPinsButton design.ejector_pins icon=ejector-pins}
 
@@ -4478,11 +4557,11 @@ The base has clamping plates, plates around both halves, a support plate, spacer
 1. Finish the two halves first, with their cooling and ejector pins. The base needs a flat parting line and halves with the same outline, which [Mold](#moldButton) makes. It can't hold slides.
 2. Select the core. The cavity half and the ejector pins are filled in.
 3. Choose the **Size**. **Smallest that fits** also keeps the guides and screws clear of the cooling. The guides stand on the two sides across the width. **Guides on the other two sides** turns the base.
-4. Set the thickness of the plates. With ejector pins, their length sets the stroke. If they are too short, SPARK3D says how long they have to be: set that as **Length behind the core** in Ejector Pins.
+4. Set the thickness of the plates. With ejector pins, their length sets the stroke. If they are too short, Spark Designer says how long they have to be: set that as **Length behind the core** in Ejector Pins.
 
 Holes for the cooling fittings, the sprue and the pins are added. One guide pillar stands 3 mm farther in, so that the mold only closes one way.
 
-The plate sizes are common ones that makers of mold bases list. The thickness of the plates, the guides, and the places of the screws differ from maker to maker. SPARK3D works them out itself, so compare them with the catalog before you order. The screws that hold the cavity and the core in their plates are not added, because only you know where the steel has room for them. Use [Bolted Joint](#boltedJointButton) for those.
+The plate sizes are common ones that makers of mold bases list. The thickness of the plates, the guides, and the places of the screws differ from maker to maker. Spark Designer works them out itself, so compare them with the catalog before you order. The screws that hold the cavity and the core in their plates are not added, because only you know where the steel has room for them. Use [Bolted Joint](#boltedJointButton) for those.
 
 #### Gears {#gearsButton design.gears icon=gear-pair}
 
@@ -4538,7 +4617,7 @@ Set the lift, and over how many degrees the follower rises, stays up and falls. 
 
 Cuts the teeth of a splined shaft into a round face, or those of its hub into a hole.
 
-SPARK3D offers the size of ISO 14 that fits the face best. Involute splines take a module and a number of teeth. **Play between the sides** makes the gaps of the hub wider.
+Spark Designer offers the size of ISO 14 that fits the face best. Involute splines take a module and a number of teeth. **Play between the sides** makes the gaps of the hub wider.
 
 #### O-Ring {#oRingButton design.o_ring icon=o-ring}
 
@@ -4566,15 +4645,15 @@ Every part has a material, which gives its weight. If you have weighed the real 
 
 **Choose Ready Part** fills in the sizes and the weight of a part that is sold, from the OpenRocket parts database. It is in the panels of nose cones, tubes, transitions, launch lugs and parachutes. Search for a maker, a number or a tube size such as `BT-50`.
 
-**File > Open** also reads designs made in OpenRocket (`.ork`), with their parts, stages, weights, launch site and motors. A message lists what SPARK3D can't take over:
+**File > Open** also reads designs made in OpenRocket (`.ork`), with their parts, stages, weights, launch site and motors. A message lists what Spark Designer can't take over:
 
 - A stage without a motor stays with the stage next to it. Each stage has one motor, or one group of up to seven equal motors.
 - Pods and side boosters need a nose cone and at least two of them. Others count with their weight only.
 - Fins made of tubes, streamers and rail buttons count with their weight only.
 - Tilted fins become straight.
-- A motor that is not in the list of SPARK3D has to be chosen again.
+- A motor that is not in the list of Spark Designer has to be chosen again.
 
-Simulation results are not read. Saving makes a SPARK3D document and leaves the design as it is.
+Simulation results are not read. Saving makes a Spark Designer document and leaves the design as it is.
 
 ### Body
 
@@ -4658,7 +4737,7 @@ High flights often use two parachutes: a small one (drogue) at the top, and a la
 
 Opens a panel with the weight, the stability and the expected flight. It follows every change of the rocket.
 
-**Choose** lists the motors that come with SPARK3D and fit the rocket. Their data is from ThrustCurve.org. **Look Up Online** searches ThrustCurve.org, which knows most motors. Type a motor such as `C6` or a class such as `H`, and the maker if you like, then pick a motor. Only what you type is sent. **Read File** takes the thrust of another motor from a RASP (`.eng`) or RockSim (`.rse`) file. The motor and the launch site are saved with the document.
+**Choose** lists the motors that come with Spark Designer and fit the rocket. Their data is from ThrustCurve.org. **Look Up Online** searches ThrustCurve.org, which knows most motors. Type a motor such as `C6` or a class such as `H`, and the maker if you like, then pick a motor. Only what you type is sent. **Read File** takes the thrust of another motor from a RASP (`.eng`) or RockSim (`.rse`) file. The motor and the launch site are saved with the document.
 
 In a document in inches, heights, distances and the rail are in feet, and the wind and speeds are in miles per hour. The speed off the rail and the landing speed are also in feet per second. Weights stay in grams, and motors in newton seconds, as their makers name them.
 
@@ -4725,7 +4804,7 @@ Select edges of the sheet, or of another flange. The wall goes to the side of th
 - **Bend** says where the bend lies. *Starts at the edge* adds the bend to the sheet. *Keeps the outer size* puts the outside of the wall where the edge was. *Keeps the inner size* puts its inside there.
 - **Width** can be the whole edge, a part in the middle, or all but an offset at each end.
 - **Relief** is the slot beside a bend that ends before its edge does. It keeps the sheet from tearing.
-- **Corner gap** is left between two walls that meet at a corner. SPARK3D cuts both at an angle there.
+- **Corner gap** is left between two walls that meet at a corner. Spark Designer cuts both at an angle there.
 - **Corner relief** cuts a round or square hole where two bends meet at a corner, so that the sheet does not bulge there.
 
 #### Hem {#sheetHemButton sheet.hem icon=sheet-hem}
@@ -4746,7 +4825,7 @@ The length is measured from the outside of the fold.
 
 Turns a solid with flat faces into a folded sheet that covers it.
 
-Select the face that stays in place, then the edges to bend. Without edges, SPARK3D chooses bends that reach every face. Edges between two covered faces that are not bent are cut open, with the gap you type. Faces that no bend leads to stay open.
+Select the face that stays in place, then the edges to bend. Without edges, Spark Designer chooses bends that reach every face. Edges between two covered faces that are not bent are cut open, with the gap you type. Faces that no bend leads to stay open.
 
 The sheet lies inside the solid, or around it with **Put the sheet around the solid**. Round faces are not covered.
 
@@ -4754,7 +4833,7 @@ The sheet lies inside the solid, or around it with **Put the sheet around the so
 
 Makes a folded duct between two closed sketches, such as a rectangle and a circle, or an open chute between two open ones.
 
-Draw the two ends on parallel planes, for example with a work plane. Both must bulge outwards everywhere. SPARK3D joins them with flat pieces and a bend between each two, so the duct can be unfolded and made on a press brake. More **Flat pieces** follow a round end more closely. Sharp corners get a small radius for the bends.
+Draw the two ends on parallel planes, for example with a work plane. Both must bulge outwards everywhere. Spark Designer joins them with flat pieces and a bend between each two, so the duct can be unfolded and made on a press brake. More **Flat pieces** follow a round end more closely. Sharp corners get a small radius for the bends.
 
 Open sketches, such as a U and an arc, must turn one way only, and their ends must point the same way.
 
@@ -4788,7 +4867,7 @@ Cuts the areas of a sketch out of a sheet, also across its bends.
 
 Draw a closed outline on a flat face. The cut goes through the thickness of the sheet, a distance you type, or through everything behind the face.
 
-With **Cut across bends**, SPARK3D unfolds the sheet around the selected face, cuts it and folds it again. Draw the outline as it is to look in the flat pattern: a slot that leaves the face goes over the bend and up the wall.
+With **Cut across bends**, Spark Designer unfolds the sheet around the selected face, cuts it and folds it again. Draw the outline as it is to look in the flat pattern: a slot that leaves the face goes over the bend and up the wall.
 
 #### Rip {#sheetRipButton sheet.rip icon=sheet-rip}
 
@@ -4851,7 +4930,7 @@ The part opens step by step, then the view turns to look at the flat sheet from 
 
 The part itself does not change. Other bodies are hidden until you fold it back.
 
-It works on every body that is a sheet of one thickness with plain bends, also an imported one. For a part that was not made as sheet metal, SPARK3D uses a K-factor of 0.44.
+It works on every body that is a sheet of one thickness with plain bends, also an imported one. For a part that was not made as sheet metal, Spark Designer uses a K-factor of 0.44.
 
 #### Export DXF {#flatPatternDxfButton icon=export-dxf}
 
@@ -4902,7 +4981,7 @@ The values are also in the table of [parameters](#parametersButton), with names 
 
 ## Simulate tab {#simulate}
 
-This tab calculates how a body behaves: how it bends and where it is stressed, how it vibrates, when it buckles, and how warm it gets. It also calculates how air or a liquid flows around a body or through it. The calculation runs on your own computer. Most studies use the free program [CalculiX](#calculix), which comes with SPARK3D. Flows use OpenFOAM, which you install yourself.
+This tab calculates how a body behaves: how it bends and where it is stressed, how it vibrates, when it buckles, and how warm it gets. It also calculates how air or a liquid flows around a body or through it. The calculation runs on your own computer. Most studies use the free program [CalculiX](#calculix), which comes with Spark Designer. Flows use OpenFOAM, which you install yourself.
 
 Click **Simulate** in the [Environments tab](#environments) to open it. To check a part:
 
@@ -4922,10 +5001,10 @@ A simulation is only as good as its loads and supports. Check important parts wi
 
 ### CalculiX {#calculix}
 
-CalculiX is a free program that solves most studies. SPARK3D starts it by itself, so you never open it.
+CalculiX is a free program that solves most studies. Spark Designer starts it by itself, so you never open it.
 
-- **On Windows**, it is part of SPARK3D, in the folder `toolchains`. If it is missing, run the SPARK3D setup again.
-- **On Linux**, it is part of SPARK3D too. If it is missing, install SPARK3D again, or install the package of your system that has the program `ccx`.
+- **On Windows**, it is part of Spark Designer, in the folder `toolchains`. If it is missing, run the Spark Designer setup again.
+- **On Linux**, it is part of Spark Designer too. If it is missing, install Spark Designer again, or install the package of your system that has the program `ccx`.
 
 ### Set up and solve a study
 
@@ -4969,14 +5048,14 @@ Select the parts in [New Study](#newStudyButton) and leave **Take the welds betw
 | Check welds by | How |
 |---|---|
 | EN 1993-1-8 (Europe) | The directional method, with the tensile strength of the weaker part and a safety factor of 1.25 |
-| AISC 360 (USA) | Load and resistance factors, with **Strength of the filler**: 482 MPa for E70. SPARK3D reads it from fillers such as `E7018` or `ER70S-6`. **Welds are stronger across their length** allows up to 1.5 times as much for fillets that are pulled across. Not for the ends of rectangular tubes, or when some welds of a joint carry the load along and others across it |
+| AISC 360 (USA) | Load and resistance factors, with **Strength of the filler**: 482 MPa for E70. Spark Designer reads it from fillers such as `E7018` or `ER70S-6`. **Welds are stronger across their length** allows up to 1.5 times as much for fillets that are pulled across. Not for the ends of rectangular tubes, or when some welds of a joint carry the load along and others across it |
 
 After [Simulate](#solveButton), the browser says how much of its strength each weld uses, and [Welds](#weldStrengthButton), among the results in the ribbon, lists the numbers.
 
 - The force and the moment of a joint spread over all welds between the same two parts, as in a calculation by hand. When one spot carries much more than its share, the list says so.
 - Grooves that go through the whole thickness are as strong as the part and are compared with its yield strength.
 - For plug, slot, spot, seam, flare, back, edge and surfacing welds, the list has only the force.
-- A fillet on one side only opens at its root when the joint bends. SPARK3D does not check this. Weld both sides, or hold the parts so that they can't bend.
+- A fillet on one side only opens at its root when the joint bends. Spark Designer does not check this. Weld both sides, or hold the parts so that they can't bend.
 - Right beside a weld, the model has a sharper corner than a real part, and the stress in the colors grows with smaller elements. Go by the list for the welds.
 
 Welds need small elements, so such a study takes longer.
@@ -4993,7 +5072,7 @@ A part can break under a load that it holds easily once, if the load comes and g
 | Steady part of the load | How a pull that never goes away counts. **Goodman** is usual, **Gerber** fits tests of tough metals best, and **Soderberg** is the most careful one |
 | Has to be true for | How many of 100 parts have to last that long |
 
-All loads come and go together. In a load history, SPARK3D finds the single swings with the rainflow method of ASTM E1049 and adds up their damage with Miner's rule.
+All loads come and go together. In a load history, Spark Designer finds the single swings with the rainflow method of ASTM E1049 and adds up their damage with Miner's rule.
 
 **Welds.** A fatigue study with solid [welds](#studyWelds) also finds how long each weld lasts, and [Welds](#weldStrengthButton) lists it. It uses the methods of the International Institute of Welding:
 
@@ -5002,7 +5081,7 @@ All loads come and go together. In a load history, SPARK3D finds the single swin
 
 The surface and the steady part of the load do not count at welds, because the stress that welding leaves behind is high anyway. Shear along a weld is not checked. More than 95 of 100 good welds last longer than the result.
 
-Some aluminum alloys and stainless steels in the materials library have values from fatigue tests. For all others, SPARK3D estimates the life from the strength, which can be off by ten times and more. Large parts last a little less than small test samples, which is not included. Do not use the result as the only proof for a part on which safety depends.
+Some aluminum alloys and stainless steels in the materials library have values from fatigue tests. For all others, Spark Designer estimates the life from the strength, which can be off by ten times and more. Large parts last a little less than small test samples, which is not included. Do not use the result as the only proof for a part on which safety depends.
 
 #### Study Guide {#studyGuideButton icon=study-guide}
 
@@ -5032,7 +5111,7 @@ A new study takes the [material of the document](#materialChoice). If none was c
 
 Choose another one from the list, or click in the field and type a part of its name. The list has your own materials and all of the [Materials](#materialsButton) window. **My own values** takes the numbers from a data sheet.
 
-Some values are not known for every material. Those fields stay open, so that you can type them. SPARK3D says so if a study needs a value that is missing: stiffness for stress, vibration and buckling, heat conduction for temperatures, and growth for thermal stress.
+Some values are not known for every material. Those fields stay open, so that you can type them. Spark Designer says so if a study needs a value that is missing: stiffness for stress, vibration and buckling, heat conduction for temperatures, and growth for thermal stress.
 
 The strength of materials that break before they yield, such as glass and gray cast iron, is their tensile strength.
 
@@ -5057,9 +5136,9 @@ Says how the body is 3D printed, so that the study counts with its layers, its i
 
 A printed part is weaker between its layers than along them, and most of its inside is air. Studies of stress, vibration and buckling take this into account:
 
-1. Choose a plastic with **Study Material**. The ones for this have names that begin with 3D Printed. Type the values that SPARK3D does not know from the data sheet of the filament.
+1. Choose a plastic with **Study Material**. The ones for this have names that begin with 3D Printed. Type the values that Spark Designer does not know from the data sheet of the filament.
 2. Click **3D Printing** and choose which way is **Upward** while the part is printed.
-3. **Between the layers** says how much of the stiffness and the strength is left there. SPARK3D has measured values for PLA, PLA+, ABS and polycarbonate. For another plastic, print a few bars standing and lying, break them, and type how the two compare.
+3. **Between the layers** says how much of the stiffness and the strength is left there. Spark Designer has measured values for PLA, PLA+, ABS and polycarbonate. For another plastic, print a few bars standing and lying, break them, and type how the two compare.
 4. Enter the **Infill** and its pattern, the **Wall thickness** and the thickness of **Top and bottom** as in your slicer. The wall thickness is the number of walls times the width of a line. The infill angle counts from the X axis.
 
 The stress is the one in the plastic itself, in the most loaded wall of the infill. **Load between layers** in the list of results shows how close the layers are to coming apart: at 100 %, they do. The safety factor takes the worse of the two.
@@ -5068,7 +5147,7 @@ The results are estimates. The printer, the temperature, the speed and the brand
 
 **Warping.** Hot plastic shrinks as it cools. Each new layer pulls on the ones below, so the corners of a part lift. To see by how much, start a study of the kind **Warping in 3D printing**, choose the plastic, and set the temperatures in **3D Printing**:
 
-- **Plastic sets at**: Below this temperature, the plastic is stiff and pulls. For most plastics, it is the glass transition in the data sheet. SPARK3D fills in common values for PLA, PETG, ABS, ASA, HIPS, nylon and polycarbonate.
+- **Plastic sets at**: Below this temperature, the plastic is stiff and pulls. For most plastics, it is the glass transition in the data sheet. Spark Designer fills in common values for PLA, PETG, ABS, ASA, HIPS, nylon and polycarbonate.
 - **Print bed** and **Air around the part**: In a closed printer, the air gets warm, which is the best help against warping.
 - **Bed lets go at**: How hard the part has to pull before it comes off the bed. **Never** holds it to the end. PLA on glass held about 0.4 MPa with a bed of 60 °C and more than 3 MPa at 70 °C in a test where strands were pushed off sideways.
 
@@ -5086,7 +5165,7 @@ Simulate the study first. The list has every direction in which a flat face of t
 
 Adds infill where it helps most, and walls, until the printed part is strong enough.
 
-Enter the safety factor that the part should have and how dense the infill may get. SPARK3D solves the study, tries denser infill and one more line of wall, keeps the one that gains more for its weight, and goes on until the part is strong enough. The study then has the new walls and the denser regions, and the message says how much more the part weighs.
+Enter the safety factor that the part should have and how dense the infill may get. Spark Designer solves the study, tries denser infill and one more line of wall, keeps the one that gains more for its weight, and goes on until the part is strong enough. The study then has the new walls and the denser regions, and the message says how much more the part weighs.
 
 Thicker walls often help more than infill, above all when the part bends. Clear **Make the walls thicker where that helps more** to change the infill only. At the edge of a fixed face, the calculated stress has no limit, so the most loaded 0.5 % of the places does not count. To remove the denser regions, open **3D Printing** and clear **Keep the denser infill where the load is high**.
 
@@ -5146,7 +5225,7 @@ Tightens a bolt with a force in newtons. It needs a study of the kind **Contact 
 
 1. Pick the round shank of the bolt, between its head and the nut or the thread.
 2. Enter the force. A steel bolt M8 of class 8.8 is usually tightened with about 17,000 N.
-3. Glue the thread with [Contacts](#contactsButton), because SPARK3D does not calculate the threads.
+3. Glue the thread with [Contacts](#contactsButton), because Spark Designer does not calculate the threads.
 
 The bolts are tightened first, and then the other loads come. The results say how much each bolt pulls under the load, and whether friction is enough to keep the parts from slipping.
 
@@ -5154,7 +5233,7 @@ The bolts are tightened first, and then the other loads come. The results say ho
 
 Says how fast bodies hit a hard floor, another part, or their own supports. It needs a study of the kind Impact.
 
-Type the height of a fall or a speed. For a part that hits another one, add both to the study, and hold the second one with a support if it cannot fly away. SPARK3D moves the parts to where they first touch, so the way there takes no time. Very small parts and small elements make the calculation longer. A part that falls on a corner tumbles and hits again, which can take minutes. **Stop Here** ends the calculation and shows what was found until then.
+Type the height of a fall or a speed. For a part that hits another one, add both to the study, and hold the second one with a support if it cannot fly away. Spark Designer moves the parts to where they first touch, so the way there takes no time. Very small parts and small elements make the calculation longer. A part that falls on a corner tumbles and hits again, which can take minutes. **Stop Here** ends the calculation and shows what was found until then.
 
 #### Fan {#fanButton icon=cooling-fan}
 
@@ -5196,7 +5275,7 @@ For a circuit board, [Simulate Circuit](#simulateCircuitButton) can add a spot f
 
 Lets a gas or a liquid flow around the bodies. For studies of flow and of cooling with air.
 
-Type the speed far away from the body, and the direction that the fluid flows to. SPARK3D adds the space around the body by itself. The report gives the force on the body and its drag coefficient.
+Type the speed far away from the body, and the direction that the fluid flows to. Spark Designer adds the space around the body by itself. The report gives the force on the body and its drag coefficient.
 
 ![Lines show the air that flows around a bracket, colored by speed: green where it is slow behind the bracket, red where it is fast beside it. A scale at the left gives the speeds.](images/flow-lines.png)
 
@@ -5206,7 +5285,7 @@ To find how air flows through a body instead, leave out the wind and give each h
 
 Sets how fast the fluid comes in through a hole, in m/s. A negative size lets it out.
 
-Pick the flat face around the hole. SPARK3D closes the hole there and fills the space inside with the fluid. If the faces have no holes, the body itself is taken as the fluid.
+Pick the flat face around the hole. Spark Designer closes the hole there and fills the space inside with the fluid. If the faces have no holes, the body itself is taken as the fluid.
 
 #### Flow Volume {#flowVolumeButton icon=flow-volume}
 
@@ -5232,7 +5311,7 @@ In a study of cooling with air, the button is called **Surroundings**. It sets h
 
 Sets the size of the small elements that the body is divided into.
 
-SPARK3D chooses one that fits the body. Smaller elements give more exact results and take longer.
+Spark Designer chooses one that fits the body. Smaller elements give more exact results and take longer.
 
 To see whether the elements are small enough, halve their size and simulate again. When the result hardly changes, they are.
 
@@ -5264,9 +5343,9 @@ A study of fatigue shows the **Life** as powers of ten, so that 6 stands for a m
 
 For a flow, the lists choose the speed or the pressure, and where it is shown: as **Flow lines** that follow the fluid, on the **Walls**, or on a **Cut** through the fluid. The slider moves the cut.
 
-Flows are steady and at most about 100 m/s fast in a gas. Behind a blunt body, a real flow often swings back and forth, and SPARK3D then shows a message. Drag and pressure loss are usually off by some percent, and more in narrow or short passages, so use them to compare shapes.
+Flows are steady and at most about 100 m/s fast in a gas. Behind a blunt body, a real flow often swings back and forth, and Spark Designer then shows a message. Drag and pressure loss are usually off by some percent, and more in narrow or short passages, so use them to compare shapes.
 
-Around a body in the wind, SPARK3D makes the elements smaller by itself at thin edges, such as those of fins, and behind the body. Behind blunt edges and a flat tail the drag still comes out too high, and falls with smaller elements, which take longer. In trials, model rockets with fins came out a tenth to a third above the quick estimate of the Rocket tab, most with thick fins.
+Around a body in the wind, Spark Designer makes the elements smaller by itself at thin edges, such as those of fins, and behind the body. Behind blunt edges and a flat tail the drag still comes out too high, and falls with smaller elements, which take longer. In trials, model rockets with fins came out a tenth to a third above the quick estimate of the Rocket tab, most with thick fins.
 
 For cooling with air, the lists show the temperature of the parts, or the way, the speed and the temperature of the air. The message names the hottest part. Such a study takes about half a minute at the usual size. It counts round and slanted surfaces as small steps, so their results are less exact.
 
@@ -5332,11 +5411,11 @@ Set the element size, then choose an INP file for CalculiX or an MSH file for Op
 
 An electronic device is a circuit board with its components, as a 3D model that also knows its connectors and connections. You draw the circuit and the board in KiCad, a free program with windows of its own, and open the board here. A PLC can be made without it, with [New PLC](#newPlcButton).
 
-KiCad 10 comes with SPARK3D for Windows and Linux, with its libraries of symbols, footprints and 3D models. They have thousands of parts, among them resistors, connectors, voltage regulators, ESP32 modules and other microcontrollers. KiCad does not run on Android, but finished devices open there.
+KiCad 10 comes with Spark Designer for Windows and Linux, with its libraries of symbols, footprints and 3D models. They have thousands of parts, among them resistors, connectors, voltage regulators, ESP32 modules and other microcontrollers. KiCad does not run on Android, but finished devices open there.
 
 - **At its first start**, KiCad asks a few questions. The answers that it suggests are fine.
-- **On Windows**, KiCad is a choice in the setup of SPARK3D. If you left it out, start the setup again and choose it, or install KiCad 7 or newer yourself. KiCad's add-ons that need the Python package numpy do not run in the KiCad of SPARK3D. Install KiCad from [kicad.org](https://www.kicad.org) for them.
-- **On Linux**, KiCad needs the system's package `fuse3`. The packages of SPARK3D install it. With the AppImage or the `.tar.gz` file, install it yourself if KiCad does not start.
+- **On Windows**, KiCad is a choice in the setup of Spark Designer. If you left it out, start the setup again and choose it, or install KiCad 7 or newer yourself. KiCad's add-ons that need the Python package numpy do not run in the KiCad of Spark Designer. Install KiCad from [kicad.org](https://www.kicad.org) for them.
+- **On Linux**, KiCad needs the system's package `fuse3`. The packages of Spark Designer install it. With the AppImage or the `.tar.gz` file, install it yourself if KiCad does not start.
 
 Click **Electronics** in the [Environments tab](#environments) to open it.
 
@@ -5349,7 +5428,7 @@ Starts a schematic and a circuit board in KiCad.
 3. KiCad opens with the new project. Double-click the schematic, the file that ends in `.kicad_sch`.
 4. Press **A** to choose a component from the libraries, such as `ESP32-WROOM-32E`, and click where it belongs. Press **W** to draw a wire between two pins.
 5. Save, then choose **Tools > Update PCB from Schematic**. Place the components on the board and draw the tracks between them.
-6. Save the board. SPARK3D notices it, and [Open Board](#openKicadBoardButton) makes a 3D device from it.
+6. Save the board. Spark Designer notices it, and [Open Board](#openKicadBoardButton) makes a 3D device from it.
 
 #### Edit Circuit {#editCircuitButton icon=circuit-edit}
 
@@ -5367,7 +5446,7 @@ Makes a 3D device from a KiCad board, with the board and every component as a bo
 
 The middle of the board lies at the origin, with its bottom side on the XY plane. Components without a 3D model in KiCad are not shown, and a message names them. **File > Import into This Document** adds only the shape of a board to the document that is open.
 
-SPARK3D does not follow later changes in KiCad by itself. [Update Board](#updateBoardButton) brings them in.
+Spark Designer does not follow later changes in KiCad by itself. [Update Board](#updateBoardButton) brings them in.
 
 #### Update Board {#updateBoardButton icon=circuit-board-update}
 
@@ -5393,17 +5472,17 @@ KiCad's start window opens: click **Footprint Editor** there. KiCad loads the li
 
 #### KiCad Libraries {#kicadLibrariesButton icon=kicad-libraries}
 
-Brings more symbols and footprints into KiCad than it has itself: the libraries of SparkFun and Espressif, which come with SPARK3D, and your own from a folder.
+Brings more symbols and footprints into KiCad than it has itself: those of SparkFun and Espressif, which come with Spark Designer, and your own from a folder.
 
-1. Choose the folder with your libraries. SPARK3D finds the symbols (`.kicad_sym`) and footprints (`.pretty`) in it and in the folders below it.
+1. Choose the folder with your libraries. Spark Designer finds the symbols (`.kicad_sym`) and footprints (`.pretty`) in it and in the folders below it.
 2. Click **OK**. KiCad shows the libraries at its next start.
 
-SPARK3D looks through the folder again each time it starts KiCad, so new libraries appear by themselves. It adds one line with the name SPARK3D to KiCad's list of libraries and leaves the others as they are. This needs KiCad 10, which comes with SPARK3D.
+Spark Designer looks through the folder again each time it starts KiCad, so new libraries appear by themselves. It adds one line with the name Spark Designer to KiCad's list of libraries and leaves the others as they are. This needs KiCad 10, which comes with Spark Designer.
 
 - **On several computers**, keep the folder in [Spark Vault](#pdm) or on a shared drive, and choose it once on each computer. With Spark Vault, choose the folder in your copies. Use **Get Latest** to get what others have changed, and **Check Out** before you change a library.
 - **A library with the name of another one** is left out, because KiCad tells them apart by their names. A message lists it. Give the file or folder another name.
-- **3D models** of your own footprints are found on every computer if their path in the footprint starts with `${SPARK3D_LIBRARY_FOLDER}`, which is the folder that you chose. KiCad has to be started from SPARK3D for that, and for the 3D models of SparkFun and Espressif.
-- **Before you remove SPARK3D** and keep a KiCad 10 of your own, clear the folder and the check mark here. Otherwise KiCad reports that the list is missing.
+- **3D models** of your own footprints are found on every computer if their path in the footprint starts with `${SPARK3D_LIBRARY_FOLDER}`, which is the folder that you chose. KiCad has to be started from Spark Designer for that, and for the 3D models of SparkFun and Espressif.
+- **Before you remove Spark Designer** and keep a KiCad 10 of your own, clear the folder and the check mark here. Otherwise KiCad reports that the list is missing.
 
 Libraries that you download elsewhere, such as from the maker of a part, work too: save them in your folder.
 
@@ -5421,7 +5500,7 @@ Calculates values for circuits, such as the width of a track for a current, resi
 
 #### Drawing Sheet Editor {#circuitSheetButton icon=kicad-sheet}
 
-Changes the frame and the title block around a schematic or a board in KiCad. [Drawings](#drawings) of SPARK3D do not use it.
+Changes the frame and the title block around a schematic or a board in KiCad. [Drawings](#drawings) of Spark Designer do not use it.
 
 #### New PLC {#newPlcButton icon=plc}
 
@@ -5441,13 +5520,13 @@ Lists the connectors with their pins, the components and the connections of the 
 
 Applies voltages to the board and calculates the voltage of every connection over time.
 
-1. Check the ground and the voltages that are applied from outside. SPARK3D suggests them from names such as `GND` and `+5V`.
+1. Check the ground and the voltages that are applied from outside. Spark Designer suggests them from names such as `GND` and `+5V`.
 2. Enter the time to simulate. The voltages are switched on at its start.
 3. Click **Simulate**, and check the connections to see in the graph. Point at the graph to read the values.
 
 **Components** shows the voltage, current and power of each component, and what it does, such as "Lit 40 % of the time" for a lamp or "Turns at 2950 rpm" for a motor. One that gets more than its limit is red and at the top. The limits come from the size of a resistor, the kind of a diode or transistor, and a voltage in the value of a capacitor, such as `10uF/25V`.
 
-These components are simulated: resistors, capacitors, inductors, diodes, LEDs, Zener diodes, common transistors, linear voltage regulators, common operational amplifiers, potentiometers, batteries, fuses, switches, jumpers, relays, lamps, DC motors, servos, buzzers, speakers and displays. **What is simulated** names the components that are left out, such as chips without a model, and what SPARK3D had to assume. The models are typical for their kind and not the data of a manufacturer, so check important values against the data sheet.
+These components are simulated: resistors, capacitors, inductors, diodes, LEDs, Zener diodes, common transistors, linear voltage regulators, common operational amplifiers, potentiometers, batteries, fuses, switches, jumpers, relays, lamps, DC motors, servos, buzzers, speakers and displays. **What is simulated** names the components that are left out, such as chips without a model, and what Spark Designer had to assume. The models are typical for their kind and not the data of a manufacturer, so check important values against the data sheet.
 
 **Switches and potentiometers** can be moved before the simulation starts. A switch is not pressed, pressed, or pressed **For a time**, between two moments that you enter. A potentiometer is turned to a percentage of its way. Contacts close cleanly and don't bounce. Rotary switches and encoders are left out.
 
@@ -5465,7 +5544,7 @@ A servo turns to the angle that the length of its pulses asks for. The current i
 
 **Displays** appears when the board has a display. Choose one, and move the slider to see what it showed at each moment:
 
-- Displays of digits with seven segments, with one or more digits. SPARK3D reads them from the current in each segment.
+- Displays of digits with seven segments, with one or more digits. Spark Designer reads them from the current in each segment.
 - Text displays with an HD44780 or a compatible chip, on wires or behind an I2C adapter with "I2C" and "LCD" in its value. The size comes from the value, such as `LCD2004`.
 - OLED displays with an SSD1306 or SH1106 on I2C, with 128 × 64 or 128 × 32 dots.
 
@@ -5486,23 +5565,23 @@ The Raspberry Pi Pico 2 and the ESP32-S2, C2, H2 and P4 can't run a program.
 
 1. Make the compiled program, a `.hex`, `.elf`, `.uf2` or `.bin` file. In the Arduino IDE, use **Sketch > Export Compiled Binary**, and take the file without `with_bootloader` in its name. STM32CubeIDE and PlatformIO put an `.elf` file into the folder of the build. For a Pico, take the `.uf2` file that you would copy to it. For an ESP32, see below.
 2. Click **Choose…** beside the chip and choose the file.
-3. Check the clock of the chip. SPARK3D takes it from the crystal on the board, and otherwise suggests 8 MHz.
+3. Check the clock of the chip. Spark Designer takes it from the crystal on the board, and otherwise suggests 8 MHz.
 4. Click **Simulate**. **Serial output** shows the text that the program sends over its first serial port.
 
 The digital pins, PWM, analog inputs and pull-up resistors of the chip act on the circuit and the circuit acts on them. A program starts from an empty EEPROM each time. Text can't be sent to the program, and other chips on the board, such as sensors and wireless modules, are not simulated. Times over 0.2 s are calculated in longer steps, which makes fast PWM less exact.
 
-**Renode** is a free program that runs the programs of ARM and RISC-V chips. When a board needs it and SPARK3D can't find it, the window says so:
+**Renode** is a free program that runs the programs of ARM and RISC-V chips. When a board needs it and Spark Designer can't find it, the window says so:
 
 1. Click **Download Renode**. Take the file with `windows-portable` or `linux-portable` in its name, and unpack it.
-2. Click **Choose Folder…** and choose the unpacked folder. SPARK3D remembers it.
+2. Click **Choose Folder…** and choose the unpacked folder. Spark Designer remembers it.
 
-These simulations are slow: a hundredth of a second of the circuit takes some seconds. The clock beside the chip must be the one that the program sets, for example 72 MHz for most programs of a Blue Pill. SPARK3D and the chip exchange the state of their pins up to 10,000 times in one simulation and never more often than every 5 microseconds, so shorter pulses are lost. Simulate a shorter time to see fast signals better. Conversions of analog values with DMA or interrupts don't work on the F1, F4 and F7.
+These simulations are slow: a hundredth of a second of the circuit takes some seconds. The clock beside the chip must be the one that the program sets, for example 72 MHz for most programs of a Blue Pill. Spark Designer and the chip exchange the state of their pins up to 10,000 times in one simulation and never more often than every 5 microseconds, so shorter pulses are lost. Simulate a shorter time to see fast signals better. Conversions of analog values with DMA or interrupts don't work on the F1, F4 and F7.
 
-**Node.js** is a free program that SPARK3D uses for the RP2040, the chip of the Raspberry Pi Pico. When it is missing, click **Download Node.js** in the window and install it, version 18 or later. If you unpacked it instead, click **Choose Folder…**.
+**Node.js** is a free program that Spark Designer uses for the RP2040, the chip of the Raspberry Pi Pico. When it is missing, click **Download Node.js** in the window and install it, version 18 or later. If you unpacked it instead, click **Choose Folder…**.
 
 These simulations are much faster than those with Renode, and the pins are exchanged up to 50,000 times and never more often than every 2 microseconds. The clock of the chip is the one that the program sets. Some things are different from a real Pico:
 
-- Only the first of the two cores is simulated. SPARK3D says so when the program starts the second one.
+- Only the first of the two cores is simulated. Spark Designer says so when the program starts the second one.
 - The LED, Wi-Fi and Bluetooth of a Pico W hang on another chip, which is not simulated.
 - Text that the program sends over USB in its first hundredths of a second is lost, as with a real one, because the computer has not opened the connection yet. A serial port on pins shows it.
 - MicroPython and CircuitPython programs can't be loaded, only compiled ones.
@@ -5513,17 +5592,17 @@ These simulations are much faster than those with Renode, and the pins are excha
 - The signals of I2C, SPI, addressable LEDs and additional serial ports don't reach the pins, so displays and sensors on them don't work.
 - The S3, C3 and C6 always run at their highest clock. If the program sets a lower one, short waits that count clock cycles end too early.
 - Boards whose pins have other names than `GPIO4`, `IO4` or `D4` of the chip, such as the XIAO and Nano ESP32, are not recognized.
-- If BOOT (GPIO0, or GPIO9 on the C3 and C6) is low at the start, the chip waits for a new program, as a real one does. SPARK3D says so.
+- If BOOT (GPIO0, or GPIO9 on the C3 and C6) is low at the start, the chip waits for a new program, as a real one does. Spark Designer says so.
 
 **For a Raspberry Pi computer**, choose a program in Python, a `.py` file. A component is recognized by its value, such as `Raspberry Pi 5`, and its 40 pins, as KiCad's library has it. The program is not simulated: it really runs on your computer, with simulated pins and a simulated clock.
 
-1. Install [Python](https://www.python.org/downloads/), version 3.9 or later. SPARK3D says so when it is missing. If your program uses GPIO Zero, also enter `py -m pip install gpiozero` in a terminal, or `python3 -m pip install gpiozero` on Linux.
+1. Install [Python](https://www.python.org/downloads/), version 3.9 or later. Spark Designer says so when it is missing. If your program uses GPIO Zero, also enter `py -m pip install gpiozero` in a terminal, or `python3 -m pip install gpiozero` on Linux.
 2. Choose the program. Read it with **Show Program…** if it is not your own, because it can do what any other program on your computer can, such as change files.
-3. Turn on **Allow this program**. SPARK3D remembers this for exactly this text, on this computer only. Without it, the simulation does not start.
+3. Turn on **Allow this program**. Spark Designer remembers this for exactly this text, on this computer only. Without it, the simulation does not start.
 
 Programs can use GPIO Zero, RPi.GPIO, spidev, smbus, smbus2 and serial. A Raspberry Pi has no analog inputs, so programs often read an MCP3008. That chip and the MCP3004, MCP3204 and MCP3208 work on the SPI pins GPIO9, GPIO10 and GPIO11, with GPIO8 or GPIO7 at CS. Text and OLED displays work too. Some things are different from a real Raspberry Pi:
 
-- Only the time that the program waits passes in the circuit, because the speed of the computer is not simulated. A program that calculates for more than 3 seconds without a pause gets out of step, and SPARK3D says so.
+- Only the time that the program waits passes in the circuit, because the speed of the computer is not simulated. A program that calculates for more than 3 seconds without a pause gets out of step, and Spark Designer says so.
 - The program starts at once when the power comes on. A real one takes many seconds to start Linux.
 - Linux itself, the camera, the screen, sound, and the libraries pigpio, lgpio and Blinka are not there. Other sensors on I2C don't answer.
 - The network and the files that the program uses are those of your computer.
@@ -5531,12 +5610,12 @@ Programs can use GPIO Zero, RPi.GPIO, spidev, smbus, smbus2 and serial. A Raspbe
 
 **Programs of PLCs:** a PLC from [New PLC](#newPlcButton), or a component of a board with "PLC" in its value and terminals such as `24V`, `GND`, `I0.0` and `Q0.0`, runs a program in Structured Text, one of the languages of the standard IEC 61131-3. Nothing else has to be installed to run it. The free [OpenPLC Editor](https://github.com/Autonomy-Logic/openplc-editor) also draws ladder diagrams and function blocks, and turns them into Structured Text.
 
-To write a program in SPARK3D:
+To write a program in Spark Designer:
 
 1. Click **Edit Program of PLC1…** below the list of programs.
 2. Choose an example under **Start from an Example**, such as a blinking lamp, a motor with start and stop buttons, a part counter, a traffic light or a thermostat. Or change the program that is there.
 3. The list at the right has the terminals of this PLC and their places in the program. Double-click one to write its place at the cursor.
-4. SPARK3D checks the program while you type, and says what is wrong and in which line. **Go to the Mistake** takes you there.
+4. Spark Designer checks the program while you type, and says what is wrong and in which line. **Go to the Mistake** takes you there.
 5. Click **Use Program**. **Save As…** also keeps it as an `.st` file, which the OpenPLC Editor and other programs can read.
 
 To use a program from the OpenPLC Editor or another one:
@@ -5573,7 +5652,7 @@ CONFIGURATION Config
 END_CONFIGURATION
 ```
 
-SPARK3D runs each task at its interval, with the standard timers, counters and functions. The time that a real PLC needs for its calculations is not simulated. Classes, methods, references, tasks that start with an event, and communication such as Modbus are not supported. Project files of Siemens, Allen-Bradley and other makers can't be opened: write the program again in the OpenPLC Editor, or export its Structured Text and adapt it. Test a program on the real machine with all its safety devices before you rely on it.
+Spark Designer runs each task at its interval, with the standard timers, counters and functions. The time that a real PLC needs for its calculations is not simulated. Classes, methods, references, tasks that start with an event, and communication such as Modbus are not supported. Project files of Siemens, Allen-Bradley and other makers can't be opened: write the program again in the OpenPLC Editor, or export its Structured Text and adapt it. Test a program on the real machine with all its safety devices before you rely on it.
 
 **How warm the board gets:** after a simulation, click **Board Heat…** to make a study of the board, with the average power that each component turned into heat.
 
@@ -5581,7 +5660,7 @@ SPARK3D runs each task at its interval, with the standard timers, counters and f
 2. Enter how many copper layers the board has and how much of it they cover. Click **OK**, then **Simulate** in the Simulate tab.
 3. The colors show the temperatures, and the model browser lists them. Double-click a component there to change its power.
 
-The heat of a chip is what the other parts leave of the power from the supplies. If there are several such chips, SPARK3D shares that heat equally among them and says so. With **A fixed number**, all heat goes into the board and the air does not cool the components themselves, so the real board is usually a little cooler. The inside of a component is hotter than the board below it: its data sheet says by how much for each watt. The copper is spread evenly over the board, so wide copper areas below a hot part cool better than shown. With **A fixed number**, holes of up to 2 mm are left out, which [Mesh Settings](#meshSettingsButton) can change. The heat of motors is left out, and so are devices in an assembly. Simulate a time that is typical for the device, because the study uses the average power and shows the temperatures after they have settled.
+The heat of a chip is what the other parts leave of the power from the supplies. If there are several such chips, Spark Designer shares that heat equally among them and says so. With **A fixed number**, all heat goes into the board and the air does not cool the components themselves, so the real board is usually a little cooler. The inside of a component is hotter than the board below it: its data sheet says by how much for each watt. The copper is spread evenly over the board, so wide copper areas below a hot part cool better than shown. With **A fixed number**, holes of up to 2 mm are left out, which [Mesh Settings](#meshSettingsButton) can change. The heat of motors is left out, and so are devices in an assembly. Simulate a time that is typical for the device, because the study uses the average power and shows the temperatures after they have settled.
 
 The ground, the voltages, the switches, the time and the programs are saved in the document. Anyone who gets the document also gets the programs, those in Python as readable text.
 
@@ -5591,7 +5670,7 @@ Connects the electronic devices of an assembly with wires, so that they can be s
 
 1. Save each device in a document of its own, and place them in an assembly with [Place](#placeButton).
 2. Click **Wiring**, then **Add Wire**, and choose the two pins. **Connect Pin by Pin** joins two plugs with one wire for each pin number.
-3. Choose the cross-section of the copper and enter the length. SPARK3D suggests a length from the distance between the plugs. If the wire runs in a [Harness](#harnessButton), choose it under **Runs in**, and the length and the cross-section come from there.
+3. Choose the cross-section of the copper and enter the length. Spark Designer suggests a length from the distance between the plugs. If the wire runs in a [Harness](#harnessButton), choose it under **Runs in**, and the length and the cross-section come from there.
 4. Click **OK**, then **Simulate Circuit**.
 
 **Save Wire List…** writes a table (`.csv`) for making the wires: the two ends of each one, its copper and its length, and how much wire of each size is needed.
@@ -5621,11 +5700,11 @@ Makes a drone from your own dimensions, with motors that can lift it.
 3. Read the line below, which shows the weight, the time it hovers and the motor that fits. It changes with every number. **Kv** is how many turns per minute a motor makes for each volt.
 4. Click **OK**.
 
-The propeller has three numbers, as in shops: its diameter, its pitch and its blades. The line below them shows its name in inches, such as 7×3.5×3. The **pitch** is how far it would move in one turn without slip. More pitch is for fast flight, less pitch lifts more with the same power. SPARK3D estimates the thrust from these numbers. Most propellers with two blades give up to 15% more or less, and those with more blades can differ further.
+The propeller has three numbers, as in shops: its diameter, its pitch and its blades. The line below them shows its name in inches, such as 7×3.5×3. The **pitch** is how far it would move in one turn without slip. More pitch is for fast flight, less pitch lifts more with the same power. Spark Designer estimates the thrust from these numbers. Most propellers with two blades give up to 15% more or less, and those with more blades can differ further.
 
 **Battery type** is LiPo, Li-ion, LiFe (also called LiFePO4) or NiMH. A Li-ion battery is much lighter for the same energy, but its voltage drops more under a strong load.
 
-SPARK3D works out the frame, the motors and all weights. The new document has the unit of the one before, and its bodies are named. The weights are estimates. Enter the values of the parts that you buy in **Aircraft Data**.
+Spark Designer works out the frame, the motors and all weights. The new document has the unit of the one before, and its bodies are named. The weights are estimates. Enter the values of the parts that you buy in **Aircraft Data**.
 
 **Change the dimensions later:** click **New Drone** again while the drone is open. The panel then starts with its numbers. OK makes a new document, so changes to the 3D model and to the aircraft data are not in it.
 
@@ -5638,7 +5717,7 @@ Makes an airplane from your own dimensions, with a tail, motor and balance that 
 3. Read the line below, which shows the weight, the usual speed and the motor that fits.
 4. Click **OK**.
 
-SPARK3D works out the size of the tail and fin, and puts the battery where the airplane is in balance. When the tail is too heavy for that, it adds a weight in the nose. The weights are estimates, as for a drone, and the dimensions are changed later in the same way.
+Spark Designer works out the size of the tail and fin, and puts the battery where the airplane is in balance. When the tail is too heavy for that, it adds a weight in the nose. The weights are estimates, as for a drone, and the dimensions are changed later in the same way.
 
 ![A drone and the New Drone panel, with fields for the motors, size, propeller and battery. The line below them shows its weight and how long it hovers.](images/new-drone.png)
 
@@ -5660,7 +5739,7 @@ Changes the weights, battery, motors and propeller that the flight is calculated
 - **Type** of the battery fills in the usual voltage of a cell, resistance and usable part. Change them if you know better values.
 - **Usable part** is how much of the battery a flight may use. Emptying it further harms the battery.
 - **Camera and electronics** is the power that everything except the motors takes from the battery. It shortens the flight, most of all that of an airplane that needs little power.
-- **Diameter**, **Pitch** and **Blades** are the numbers of the propeller. If you change one, SPARK3D estimates the thrust and power for the new shape. If the pitch is not known, the values of the old propeller stay.
+- **Diameter**, **Pitch** and **Blades** are the numbers of the propeller. If you change one, Spark Designer estimates the thrust and power for the new shape. If the pitch is not known, the values of the old propeller stay.
 - **Usual speed** is the speed of an airplane in calm level flight.
 
 The data is saved in the document, and Undo takes a change back.
@@ -5669,7 +5748,7 @@ The data is saved in the document, and Undo takes a change back.
 
 Shows how long and how fast the aircraft flies, how much it can carry, and whether it is stable.
 
-For an airplane, SPARK3D first calculates the air around the wings with flow5. This takes about a minute, and only happens again after a change that needs it. The body of the airplane is not part of that calculation.
+For an airplane, Spark Designer first calculates the air around the wings with flow5. This takes about a minute, and only happens again after a change that needs it. The body of the airplane is not part of that calculation.
 
 - **Thrust compared with the weight** should be 2 or more for a drone.
 - **Center of gravity ahead of the neutral point** says how stable an airplane is. Below 0% it turns over, and about 5 to 35% flies well.
@@ -5703,7 +5782,7 @@ The **CAM** tab makes programs for machines that cut: 3-axis mills and routers, 
 
 Open it with [CAM](#openCamButton) in the Environments tab. The **CAM** panel lists the setups of the document. A setup is one job: a body or some flat parts, a machine, tools, and how to cut. Setups are saved with the document, and Undo takes back each change.
 
-**Before the first cut:** SPARK3D checks every program, but it knows only the block, the tools and the machine that you entered. It cannot see clamps, a wrong zero point, or a tool that differs from the tool table. Run a new program above the material first, stay at the machine, and keep a hand near its emergency stop.
+**Before the first cut:** Spark Designer checks every program, but it knows only the block, the tools and the machine that you entered. It cannot see clamps, a wrong zero point, or a tool that differs from the tool table. Run a new program above the material first, stay at the machine, and keep a hand near its emergency stop.
 
 ### The CAM panel {#cam-panel}
 
@@ -5742,7 +5821,7 @@ To mill the other side, add a setup for the opposite side and turn on **Go on wi
 4. Click **Simulate** to see how the parts lie on the sheets.
 5. Click **Save Program**, or **Save Sheets as DXF** in the simulation for another program.
 
-SPARK3D turns the parts and lays them close together. Holes are cut before the outline around them, and the path is moved to the side by half the width of the cut, so that the parts keep their size.
+Spark Designer turns the parts and lays them close together. Holes are cut before the outline around them, and the path is moved to the side by half the width of the cut, so that the parts keep their size.
 
 ### Setup
 
@@ -5759,7 +5838,7 @@ Mills a body from one side with a router or a 3-axis mill.
 
 Lays flat parts on sheets and cuts them with a laser, a plasma torch or a router.
 
-Each part must be flat, with the same thickness everywhere. Clear **May turn** for material with a grain, such as plywood. **Between the parts** has to be at least as wide as the cut. SPARK3D widens it when you choose a cutter that does not fit.
+Each part must be flat, with the same thickness everywhere. Clear **May turn** for material with a grain, such as plywood. **Between the parts** has to be at least as wide as the cut. Spark Designer widens it when you choose a cutter that does not fit.
 
 ### Machine and tools
 
@@ -5768,12 +5847,12 @@ Each part must be flat, with the same thickness everywhere. Clear **May turn** f
 Sets the controller, the travel and the speeds of the machine for the selected setup.
 
 - **Popular machine** fills in what the makers of popular hobby routers, small mills and lasers publish: controller, travel and speeds. A speed of 0 is one that the maker doesn't state. Compare the values with your own machine, because makers change them.
-- **Controller** is what reads the program. For **Other**, SPARK3D writes only the commands that nearly all controllers know.
+- **Controller** is what reads the program. For **Other**, Spark Designer writes only the commands that nearly all controllers know.
 - **Travel** is how far each axis can move. With it, the check finds programs that are too large for the machine.
 - **Changes tools within a program** is for machines with M6. Without it, each tool gets a file of its own, and you change the tool between them.
 - **Number after S for full power** is for lasers. In GRBL it is the setting `$30`, usually 1000.
 
-When the machine can't reach the speeds of the setup, SPARK3D lowers them. A slower spindle also gets a slower feed. Small machines bend easily, so start with a small **Down for each level**.
+When the machine can't reach the speeds of the setup, Spark Designer lowers them. A slower spindle also gets a slower feed. Small machines bend easily, so start with a small **Down for each level**.
 
 These machines are not in the list, because their controllers need other commands or have not been checked: Onefinity, xTool, Tormach and Langmuir. For a plasma table with its own software, choose **Save Sheets as DXF** in the simulation and open that file there.
 
@@ -5860,7 +5939,7 @@ The check marks in the panel show what is done and what comes next.
 
 ### The Motion panel {#motion-panel}
 
-Each study has two folders: **Joints** and **Motors and Loads**. Clear a check mark to leave a motor or a load out. A joint without a check mark only says where the parts are at the beginning. SPARK3D clears it by itself for angles and for joints that are held at a value.
+Each study has two folders: **Joints** and **Motors and Loads**. Clear a check mark to leave a motor or a load out. A joint without a check mark only says where the parts are at the beginning. Spark Designer clears it by itself for angles and for joints that are held at a value.
 
 #### Edit {#motionEdit icon=edit-feature}
 
@@ -6000,7 +6079,7 @@ Starts a building with as many levels as you want, or with an example. A buildin
 
 #### Open Building {#openBuildingButton bim.open icon=open-building}
 
-Reads an IFC file (IFC2x3, IFC4 or IFC4.3), or the walls of a floor plan in a DXF or DWG file. SPARK3D says what it could not read.
+Reads an IFC file (IFC2x3, IFC4 or IFC4.3), or the walls of a floor plan in a DXF or DWG file. Spark Designer says what it could not read.
 
 **File > Open** opens an IFC file in a document of its own.
 
@@ -6090,7 +6169,7 @@ Adds a railing along a line, or on both sides of a stair. You choose its height,
 
 #### Glass Wall {#glassWallButton bim.glasswall icon=building-glass-wall}
 
-Adds a wall of glass panes in frames. You give the largest size of a pane, and SPARK3D divides the wall evenly. Rooms end at glass walls as at other walls.
+Adds a wall of glass panes in frames. You give the largest size of a pane, and the wall is divided evenly. Rooms end at glass walls as at other walls.
 
 #### Duct or Pipe {#ductButton bim.duct icon=building-duct}
 
@@ -6098,11 +6177,11 @@ Adds a duct or a pipe between two points at a height above the level.
 
 Click several points for a run with corners. **Falls by** lowers it on its way, for example by 1 % for a waste pipe. Ducts can be **Round**, and pipes always are.
 
-Where ducts or pipes meet, SPARK3D adds the bends, the branches and the reducers, and lists them with their weight. When you drag one of them, the ones that are joined to it get longer or shorter and keep their direction, and the devices at them go along.
+Where ducts or pipes meet, Spark Designer adds the bends, the branches and the reducers, and lists them with their weight. When you drag one of them, the ones that are joined to it get longer or shorter and keep their direction, and the devices at them go along.
 
 #### Place Part {#placedPartButton bim.part icon=building-place-part}
 
-Puts a part from a SPARK3D file or a STEP file into the building, for example a railing or a special column that you designed.
+Puts a part from a Spark Designer file or a STEP file into the building, for example a railing or a special column that you designed.
 
 Choose what kind of building part it is, click its places, and turn it by an angle. The building keeps the shape. When you change the file later, place the part again.
 
@@ -6163,7 +6242,7 @@ Chooses which levels, trades and phase are in the picture, and whether collision
 
 Calculates the forces, the bending and the use of all beams and columns as one frame.
 
-Type the load on the floors and the wind, and say whether the feet of the columns and the ends of the beams can turn. SPARK3D adds the weight of the beams, the columns and the floors, and gives each floor to the beams below it.
+Type the load on the floors and the wind, and say whether the feet of the columns and the ends of the beams can turn. Spark Designer adds the weight of the beams, the columns and the floors, and gives each floor to the beams below it.
 
 - **Use** compares each part of steel or wood with what it can carry, with buckling. More than 100 % is red. For concrete, it says about how much steel the bending needs.
 - **Sag** is how far a beam bends down, beside a usual limit. For a column, it is how far its top moves to the side.
@@ -6197,7 +6276,7 @@ Air needs an air handling unit or a fan, heating needs a boiler or a heat pump, 
 
 Finds the sizes of ducts and pipes from what flows through them to the devices.
 
-SPARK3D adds up the devices behind each duct and pipe and takes the next standard size that keeps the speed and the friction below your limits. For drinking water, it counts how much flows at a time in a home, after DIN 1988-300. Rectangular ducts keep their height and get wider. The note says how much pressure is lost on the way to the least favorable device.
+Spark Designer adds up the devices behind each duct and pipe and takes the next standard size that keeps the speed and the friction below your limits. For drinking water, it counts how much flows at a time in a home, after DIN 1988-300. Rectangular ducts keep their height and get wider. The note says how much pressure is lost on the way to the least favorable device.
 
 **OK** gives the ducts and pipes the new sizes. Runs that form a ring and waste pipes cannot be calculated.
 
@@ -6216,7 +6295,7 @@ The result is a first plan for mains with 230 and 400 V or with 120 and 240 V. A
 Shows the ground around the building. It is dug out by itself where floors and walls lie in it.
 
 - **Around the building, with four heights** makes a sloping piece of ground. Type the height at each corner.
-- **Measured points** takes one point in each line: X, Y and the height in meters. **Read Points** reads them from a CSV or text file of a survey. When a survey counts from far away, SPARK3D fills in the zero of the building, which you can correct. From large surveys, it uses up to 600 points that are spread evenly.
+- **Measured points** takes one point in each line: X, Y and the height in meters. **Read Points** reads them from a CSV or text file of a survey. When a survey counts from far away, Spark Designer fills in the zero of the building, which you can correct. From large surveys, it uses up to 600 points that are spread evenly.
 
 Schedules say how much earth is dug out. In a drawing, check **Ground and property line** in a view of the building to show the ground. There is one terrain in a building, and Terrain changes it again.
 
@@ -6247,9 +6326,9 @@ Lists parts that run into each other or are closer than your rules allow, also t
 
 Shows the buildings of other files beside yours, such as the plan of the structural engineer.
 
-**Add File** takes IFC files, SPARK3D files with a building, and DXF or DWG plans. Move and turn a linked building until it fits. It appears in the 3D view and in the list of collisions, but not in drawings and lists. Only its own file can change it.
+**Add File** takes IFC files, Spark Designer files with a building, and DXF or DWG plans. Move and turn a linked building until it fits. It appears in the 3D view and in the list of collisions, but not in drawings and lists. Only its own file can change it.
 
-SPARK3D reads the files when you open the document. **Read Again** takes over newer versions. Keep the files in the folder of the document or below it, so that they are found when you move the folder.
+Spark Designer reads the files when you open the document. **Read Again** takes over newer versions. Keep the files in the folder of the document or below it, so that they are found when you move the folder.
 
 #### Design Options {#designOptionsButton bim.options icon=building-options}
 
@@ -6269,7 +6348,7 @@ Several people change one building at the same time. It is shared through [Spark
 2. The others open a new document, choose **Join a building in the vault** and select it.
 3. Everyone works in a copy of their own. **Synchronize** brings the changes of the others and gives them yours.
 
-Changes of different parts never get in each other's way, and neither do different values of one part, such as its place and its material. When two people have changed the same value, SPARK3D asks whose counts. Undo takes back what Synchronize did in your copy, but not in the vault.
+Changes of different parts never get in each other's way, and neither do different values of one part, such as its place and its material. When two people have changed the same value, Spark Designer asks whose counts. Undo takes back what Synchronize did in your copy, but not in the vault.
 
 **Take** reserves a level or a work area for you. Others cannot change its parts until you choose **Give Back**. What they changed there before still arrives. For a work area, type a name such as Facade, choose **Add Work Area** and put selected parts in.
 
@@ -6279,11 +6358,11 @@ Don't check the IFC file out by hand, because nobody can synchronize during that
 
 #### Compare {#compareBuildingButton bim.compare icon=building-compare}
 
-Compares the building with an older version in an IFC or SPARK3D file, and shows what is different.
+Compares the building with an older version in an IFC or Spark Designer file, and shows what is different.
 
 Added parts are green, changed ones orange, and removed ones red. The list says what changed, such as the place, the shape or the material. Click a row to select its part.
 
-Only parts that come from the same building can be compared, because SPARK3D finds them by their IDs.
+Only parts that come from the same building can be compared, because Spark Designer finds them by their IDs.
 
 #### Issues {#buildingIssuesButton bim.issues icon=building-issues}
 
@@ -6302,7 +6381,7 @@ Checks the building with an IDS file and lists the parts that do not fit.
 
 Customers and authorities use such files to say what they want to know about the parts, such as the fire rating of each wall.
 
-Click a requirement to select the parts that do not fit, or open it to see why. **Make Issue** keeps them as an [issue](#buildingIssuesButton). SPARK3D says so when it cannot check a requirement, for example one about classifications.
+Click a requirement to select the parts that do not fit, or open it to see why. **Make Issue** keeps them as an [issue](#buildingIssuesButton). Spark Designer says so when it cannot check a requirement, for example one about classifications.
 
 #### Schedules {#schedulesButton bim.schedules icon=building-schedules}
 
@@ -6318,7 +6397,7 @@ Double-click a name, a mark, a material, a size or a cost to change it. The chan
 
 Makes a [drawing](#drawings) of the building: a plan of each level with its dimensions, the four sides and two sections.
 
-Ceiling plans are a choice too. Pick the paper and the scale, or leave the scale to SPARK3D.
+Ceiling plans are a choice too. Pick the paper and the scale, or leave the scale to Spark Designer.
 
 Save the building first. The drawing opens in a tab of its own and is saved in the file of the building. To open it again later, use [File Contents](#fileContentsAction). Its views and dimensions follow the building.
 
@@ -6346,11 +6425,11 @@ Shows how much heat each room needs, how much daylight it gets, and how much the
 - **Daylight** says how much of the light outside arrives in the room under a cloudy sky.
 - **Heat of the sun** shows the hottest hour of a clear day. It needs the [Location](#locationButton).
 
-The materials and layers come from [Types](#buildingTypesButton). The note under the table lists every value that SPARK3D had to assume. The results are first estimates and no proof for an energy certificate.
+The materials and layers come from [Types](#buildingTypesButton). The note under the table lists every value that Spark Designer had to assume. The results are first estimates and no proof for an energy certificate.
 
 ### The building in other programs {#building-programs}
 
-Spark Build is a program of its own for buildings. It shares the Building tab with {designer}, and both keep buildings in the same files, so you can go on in either of them. Instructor makes work instructions, for example for the order in which a building goes up.
+Spark Build is a program of its own for buildings. It shares the Building tab with {designer}, and both keep buildings in the same files, so you can go on in either of them. {instructor} makes work instructions, for example for the order in which a building goes up.
 
 #### Open in another program {#openInOtherButton bim.open_other icon=building}
 
@@ -6358,9 +6437,9 @@ Saves the document and opens it in Spark Build, or from Spark Build in {designer
 
 Close it in one of them before you change it in the other. Both programs warn when a file was changed on the disk.
 
-#### Open in Instructor {#openBuildingInInstructorButton bim.open_instructor icon=presentation}
+#### Open in {instructor} {#openBuildingInInstructorButton bim.open_instructor icon=presentation}
 
-Saves the building as a STEP file beside the document and opens that file in Instructor, for work instructions.
+Saves the building as a STEP file beside the document and opens that file in {instructor}, for work instructions.
 
 After a change of the building, click it again. It asks before it replaces the file.
 
@@ -6370,7 +6449,7 @@ After a change of the building, click it again. It asks before it replaces the f
 
 - Replace an architect, a structural engineer or a building permit. All checks and calculations are first estimates.
 - Round walls, round stairs and dormers.
-- Read every shape of an IFC file. Shapes that are turned or swept along a curve are left out, and SPARK3D lists them.
+- Read every shape of an IFC file. Shapes that are turned or swept along a curve are left out, and Spark Designer lists them.
 - Make bodies from the building. Save it as STEP and import that instead.
 
 ## Drawing tab {#drawings}
@@ -6916,7 +6995,7 @@ Choose **ISO** for numbers along the lines and the style of ISO drawings. Drawin
 
 Third angle projection is usual in North America, first angle in Europe and Asia. It applies to all sheets, and so does the title block.
 
-Gray texts come from the document and are used while the field is empty. SPARK3D never fills in **Drawn by**.
+Gray texts come from the document and are used while the field is empty. Spark Designer never fills in **Drawn by**.
 
 #### Open Template {#openTemplateButton icon=open-template}
 
@@ -7103,7 +7182,7 @@ Opens the part or assembly that the presentation shows, in a tab of its own.
 
 Reads the model again, after it or one of its parts was changed and saved.
 
-SPARK3D also does this when you come back to the tab of the presentation. The views stay, but the steps before the update can no longer be undone.
+Spark Designer also does this when you come back to the tab of the presentation. The views stay, but the steps before the update can no longer be undone.
 
 #### New View {#newViewButton icon=new-view}
 
@@ -7145,7 +7224,7 @@ Moves the model over time, and saves that as a video.
 
 Makes a PDF file with pictures that show how the parts go together, step by step.
 
-1. Click **Assembly Manual**. SPARK3D finds an order in which no part is in the way of the next one, and in which screws come after the parts that they hold.
+1. Click **Assembly Manual**. Spark Designer finds an order in which no part is in the way of the next one, and in which screws come after the parts that they hold.
 2. Change the steps when you know a better way: **Earlier** and **Later** move a step, **Join with Previous** makes one of two, and **Split** gives each kind of part a step of its own. **Suggest Again** goes back to the first proposal.
 3. Give a step a title when the picture alone does not say enough, such as "Tighten to 10 Nm".
 4. Choose the paper, how many steps go on a page, and whether the pictures are shaded, then click **Save PDF**.
@@ -7164,15 +7243,15 @@ Saves the assembly instructions as a PDF file.
 
 ## Addons tab {#addons}
 
-Add-ons bring new commands, panels and windows into SPARK3D without a new version of it. The **Addons** tab is always there, and has the commands of the add-ons that you switched on.
+Add-ons bring new commands, panels and windows into Spark Designer without a new version of it. The **Addons** tab is always there, and has the commands of the add-ons that you switched on.
 
-Some add-ons [come with SPARK3D](#addon-bundled). You only switch them on. Of the others, there are two kinds:
+Some add-ons [come with Spark Designer](#addon-bundled). You only switch them on. Of the others, there are two kinds:
 
 | | With scripts | With a program of its own |
 | --- | --- | --- |
 | Can reach | The open part, and nothing else | Everything that you can reach on this computer |
 | Can show | A panel that asks for values, with a preview | Panels beside the 3D view, and windows of its own |
-| When it has a fault | It is stopped, and the part stays as it was | The same, because it runs beside SPARK3D and not inside it |
+| When it has a fault | It is stopped, and the part stays as it was | The same, because it runs beside Spark Designer and not inside it |
 | Is made with | JavaScript | C++, Python or any other language |
 | Is safe from people you don't know | Yes | No |
 
@@ -7182,21 +7261,21 @@ Some add-ons [come with SPARK3D](#addon-bundled). You only switch them on. Of th
 
 Adds add-ons that you or other people made, switches them on and off, and removes them.
 
-1. Click **Add-On Manager**. For an add-on that comes with SPARK3D, go on with step 3. For another one, click **Add** and choose a ZIP file, a folder, or one of the two samples.
+1. Click **Add-On Manager**. For an add-on that comes with Spark Designer, go on with step 3. For another one, click **Add** and choose a ZIP file, a folder, or one of the two samples.
 2. Read on the right what the add-on says about itself, and whether it runs a program of its own.
-3. Check its box. SPARK3D asks whether you trust the author when the add-on is a program. Its commands are now in the **Addons** tab.
+3. Check its box. Spark Designer asks whether you trust the author when the add-on is a program. Its commands are now in the **Addons** tab.
 4. Click a command and fill in its panel, if it has one. One **Undo** takes back all that a command did.
 
 - An add-on is off until you check its box, also when it replaces an older version of itself.
 - What an add-on makes are ordinary features. They stay in the document and can be edited when the add-on is gone, also by people who never had it.
 - Add-ons with scripts work on parts, not on assemblies or drawings, and one run ends after two minutes or when you click **Stop**. The others say where each command works.
-- An add-on with a program starts with its first command, and ends when you uncheck its box or close SPARK3D.
+- An add-on with a program starts with its first command, and ends when you uncheck its box or close Spark Designer.
 - When such an add-on works for long, a window with **Stop** appears. Stopping it changes nothing in the document.
-- An add-on that is written in Python needs Python on your computer. SPARK3D tells you when it is missing.
+- An add-on that is written in Python needs Python on your computer. Spark Designer tells you when it is missing.
 - An [AI program](#assistantButton) can use the add-ons with scripts that are on. It cannot use those with a program, add one or switch one on.
 - Add-ons with a program work on Windows and Linux, not on tablets and phones.
 
-### Add-ons that come with SPARK3D {#addon-bundled}
+### Add-ons that come with Spark Designer {#addon-bundled}
 
 They are in the list of the **Add-On Manager**, and off until you check their box. They have no program of their own and are safe to use.
 
@@ -7238,7 +7317,7 @@ They make shapes only. Whether a connection holds has to be [calculated](#simula
 
 ### Write an add-on with scripts {#addon-scripts}
 
-Click **New Add-On** in the Add-On Manager and type a name. SPARK3D writes a small add-on that makes a plate, and switches it on. Click **Show Files** to see its folder. Change the files, click **Reload**, and try the command again.
+Click **New Add-On** in the Add-On Manager and type a name. Spark Designer writes a small add-on that makes a plate, and switches it on. Click **Show Files** to see its folder. Change the files, click **Reload**, and try the command again.
 
 The samples under **Add** show more. An add-on is a folder with a file `addon.json`, a [script](#scriptsButton) for each command, and an icon if you like, a PNG picture. For a ZIP file, put the files at its top and not in a folder.
 
@@ -7275,7 +7354,7 @@ model.cylinder(values.size / 2, values.thick, { name: "Round plate" });
 
 ### Write an add-on with a program {#addon-programs}
 
-SPARK3D starts such an add-on as a program, and the two exchange messages. The folder `addon-kit` beside SPARK3D has all that you need: a small file for Python, two header files for C++, and a sample for each. Its `README.md` describes the messages for other languages. The folder is under the MIT license, so you can use its files in an add-on with any license, also in one that you sell.
+Spark Designer starts such an add-on as a program, and the two exchange messages. The folder `addon-kit` beside Spark Designer has all that you need: a small file for Python, two header files for C++, and a sample for each. Its `README.md` describes the messages for other languages. The folder is under the MIT license, so you can use its files in an add-on with any license, also in one that you sell.
 
 This is a whole add-on in Python:
 
@@ -7308,11 +7387,11 @@ SPARK3D_ADDON(Plates)
 
 | Entry | Meaning |
 | --- | --- |
-| `"program": { "windows": "plates.exe", "linux": "plates" }` | The program for each system. One is enough, and SPARK3D asks only for the file of the system it runs on. `"program": "plates.py"` is the same file for both |
+| `"program": { "windows": "plates.exe", "linux": "plates" }` | The program for each system. One is enough, and Spark Designer asks only for the file of the system it runs on. `"program": "plates.py"` is the same file for both |
 | `"runs_with": "python"` | What starts the file, when it cannot start by itself. Everybody who uses the add-on needs it installed |
 | `"where": "part"` | In each command: `part`, `assembly` or `anywhere` |
 
-The add-on calls these functions of SPARK3D:
+The add-on calls these functions of Spark Designer:
 
 | Function | What it does |
 | --- | --- |
@@ -7328,14 +7407,14 @@ The add-on calls these functions of SPARK3D:
 | `ui.ask` | Asks for `fields` as in `addon.json`, and gives back `answers`, or `null` after Cancel |
 | `ui.choose_file` | Asks for a file. The `kind` is `open`, `save` or `folder` |
 
-SPARK3D draws the items of a panel, one below the other:
+Spark Designer draws the items of a panel, one below the other:
 
 | Item | What it is |
 | --- | --- |
 | `{ "kind": "note", "text": "..." }` | A text |
 | `{ "kind": "length", "name": "size", "label": "Size", "value": 5 }` | A field, as in `addon.json`, of each kind but `pick` |
 | `{ "kind": "table", "name": "list", "columns": ["Body"], "rows": [["Solid1"]] }` | A table. Its value is the number of the chosen row, from 0 |
-| `{ "kind": "button", "name": "save", "label": "Save" }` | A button. SPARK3D calls `pressed` with its name and the values of the panel |
+| `{ "kind": "button", "name": "save", "label": "Save" }` | A button. Spark Designer calls `pressed` with its name and the values of the panel |
 
 - An error that leaves `run` or `pressed` shows its text, and the document stays as it was.
 - `changed` tells the add-on that the document or the selection is another one.
@@ -7344,11 +7423,11 @@ SPARK3D draws the items of a panel, one below the other:
 
 ## Spark Vault tab {#pdm}
 
-Spark Vault is the product data management (PDM) of SPARK3D. Earlier versions called this tab **PDM**, and vaults and servers from then keep working. It is also a [program of its own](#spark-vault-app). A **vault** keeps every version of every model, with who changed it, when and why. It also makes sure that two people never change the same file at the same time.
+Spark Vault is the product data management (PDM) of Spark Designer. Earlier versions called this tab **PDM**, and vaults and servers from then keep working. It is also a [program of its own](#spark-vault-app). A **vault** keeps every version of every model, with who changed it, when and why. It also makes sure that two people never change the same file at the same time.
 
 ![A vault in the Spark Vault tab. The folders of the vault are at the left and the files in the middle. The properties and a preview of the selected file are below them.](images/pdm-tab.png)
 
-The vault is in your **Google Drive**, or on a **Spark Vault server**: this computer, or another one in your network. You choose it when you connect. You never work in the vault itself. SPARK3D puts copies of the files into a folder on your computer, and stores them as new versions when you check them in.
+The vault is in your **Google Drive**, or on a **Spark Vault server**: this computer, or another one in your network. You choose it when you connect. You never work in the vault itself. Spark Designer puts copies of the files into a folder on your computer, and stores them as new versions when you check them in.
 
 **A new model** goes straight into the vault: save it, choose **In the Vault** and type a name. [Add This Document](#pdmAddDocumentButton) does the same.
 
@@ -7358,13 +7437,13 @@ The vault is in your **Google Drive**, or on a **Spark Vault server**: this comp
 2. Click [Open](#pdmOpenButton), change the model and save it as usual, as often as you like.
 3. Click [Check In](#pdmCheckInButton) and write what is new. The vault now has one more version, and others can change the file again.
 
-If you save a copy that is not checked out, SPARK3D offers to check it out first.
+If you save a copy that is not checked out, Spark Designer offers to check it out first.
 
 **Type** in the list tells parts, assemblies, drawings and presentations apart. All of them end in `.SPARK`. Files that are in the vault keep the endings of older versions. A file with [several documents](#one-file) is checked in and out as a whole.
 
 **Small pictures** beside the names show what each file looks like. A file that an older version checked in gets its picture when you see it in the list. **Pictures** beside the search field turns them off, which makes room for more files. **Part number** is a column of its own as soon as a file in the list has one, see [Vault Settings](#pdmVaultSettingsButton).
 
-**The preview** at the lower right shows the selected file without opening it. On a computer, rest the pointer on another file in the list to see that one instead. It shows models, the first sheet of a drawing, pictures, and the first page of guides: PDF files, web pages (`.html`), Markdown and texts. A [work instruction](#work-instructions) from Instructor shows its model and the list of its steps. Drag its left edge to make it larger.
+**The preview** at the lower right shows the selected file without opening it. On a computer, rest the pointer on another file in the list to see that one instead. It shows models, the first sheet of a drawing, pictures, and the first page of guides: PDF files, web pages (`.html`), Markdown and texts. A [work instruction](#work-instructions) from {instructor} shows its model and the list of its steps. Drag its left edge to make it larger.
 
 A web page shows only the pictures that are in the file itself, and a PDF file with a password shows none. To see the other pages, or each step of an instruction with the parts that it adds, open **Comments** on the file and choose the page there.
 
@@ -7381,7 +7460,7 @@ First choose where the vault is. The rest works the same way in both, and you ca
 | Away from your network | Works anywhere with internet | Needs a VPN |
 | Without internet | Only with files that are already on the device | Works in your own network |
 | Users and what they may do | Whoever can open the Google account can do everything | [Users](#pdmUsersButton) with roles |
-| [Share View](#pdmShareViewButton){either:| in SPARK3D} | Not possible | Possible |
+| [Share View](#pdmShareViewButton){either:| in Spark Designer} | Not possible | Possible |
 | Where the models are | At Google, not encrypted by {app}, and every version counts toward your storage | On your computer |
 
 **In Google Drive:** go on with [Set up a vault in Google Drive](#pdm-drive).
@@ -7418,7 +7497,7 @@ The names of the files start with `client_secret`. They work like a key, so do n
 2. At **The vault is**, choose **In Google Drive**.
 3. **Google client file:** choose the file for computers. {app} remembers it.
 4. **Your name** is shown beside your changes. Use the same one on all your devices.
-5. **Folder for the copies:** choose a folder on this computer, such as `C:\SPARK3D Copies`. It must not be a folder that Google Drive or another cloud service copies.
+5. **Folder for the copies:** choose a folder on this computer, such as `C:\Spark Designer Copies`. It must not be a folder that Google Drive or another cloud service copies.
 6. Click **Connect**. Your web browser opens. Choose your Google account and allow {app} to use its files. Then go back to {app}.
 7. Choose **A new vault**, give it a name and click **Open**.
 8. Put your first models into it with [Add Files](#pdmAddFilesButton){either:, or with [Add This Document](#pdmAddDocumentButton) for the one that is open|}.
@@ -7448,10 +7527,10 @@ Then [work on the files](#pdm-tablet) as with a server.
 
 **On a phone:**
 
-1. {either:On the start screen of SPARK3D, tap **Open from Spark Vault**, then|Open Spark Vault and tap} **Google Drive**.
+1. {either:On the start screen of Spark Designer, tap **Open from Spark Vault**, then|Open Spark Vault and tap} **Google Drive**.
 2. Tap **Choose the Google Client File** and choose the file for Android. Then tap **Connect**.
 3. Tap **Open Google's Page**, sign in with the same Google account, and give the code that {app} shows.
-4. Go back to {app}. If you have several vaults, choose one. Tap a model or a drawing to look at it{either:| in SPARK3D}.
+4. Go back to {app}. If you have several vaults, choose one. Tap a model or a drawing to look at it{either:| in Spark Designer}.
 
 ![Three screens of a phone: choosing Google Drive, the code for Google's page, and the files of the vault.](images/pdm-drive-phone.png)
 
@@ -7460,7 +7539,7 @@ Then [work on the files](#pdm-tablet) as with a server.
 - **Check in when you stop.** Other devices only see what is checked in.
 - **Check out while you have internet.** You can then work without it, and check in when you are back.
 - **Leave the folder of the vault in Google Drive alone.** Do not rename, move or delete anything in it, not even the folder. Use {app} for that.
-- **Use the same version of SPARK3D and Spark Vault on all devices.**
+- **Use the same version of Spark Designer and Spark Vault on all devices.**
 - **Keep a second copy elsewhere.** From time to time, select all files in each folder of the vault, click [Get Latest](#pdmGetLatestButton), and copy the folder for the copies to another disk. It holds the newest versions, not the older ones.
 - **When you give a device away**, click [Server Info](#pdmServerInfoButton), then **Sign Out of Google**. On a phone, tap **Sign Out**. If a device is lost, take its access back in your Google account, under the programs that are connected to it.
 
@@ -7472,8 +7551,8 @@ If a part was changed on two devices, only the one that had it checked out can c
 2. Click [Connect](#pdmConnectButton).
 3. Click **Set Up a Server on This Computer**.
 4. Give the vault a name, such as `Workshop`. It cannot be changed later.
-5. **Folder of the vault:** choose a new, empty folder on a disk of this computer, such as `C:\SPARK3D Vault`. Do not use a folder that OneDrive or another cloud service copies, or a network drive. On many Windows computers the suggested folder, **Documents**, belongs to OneDrive. A cloud or a green check mark beside the files there shows it.
-6. **Folder for the copies:** choose another folder for the files that you work on, such as `C:\SPARK3D Copies`.
+5. **Folder of the vault:** choose a new, empty folder on a disk of this computer, such as `C:\Spark Designer Vault`. Do not use a folder that OneDrive or another cloud service copies, or a network drive. On many Windows computers the suggested folder, **Documents**, belongs to OneDrive. A cloud or a green check mark beside the files there shows it.
+6. **Folder for the copies:** choose another folder for the files that you work on, such as `C:\Spark Designer Copies`.
 7. Choose your user name and a password with at least 8 characters. You are the first administrator. {app} cannot tell you the password later, so write it down in a safe place.
 8. Turn on **Let other computers in the network connect** if other computers, tablets or phones will use the vault.
 9. Click **Set Up**.
@@ -7550,7 +7629,7 @@ On Android, the copies are inside the app. Removing the app deletes them, so che
 A phone shows models and drawings from the vault. It cannot check files out or change them. An administrator can give the user the role **View and get files** under [Users](#pdmUsersButton).
 
 1. Put the phone into the same Wi-Fi as the computer with the vault, or connect it through your VPN.
-2. On the start screen of SPARK3D, tap **Open from Spark Vault**.
+2. On the start screen of Spark Designer, tap **Open from Spark Vault**.
 3. Type the number of the computer with the vault, such as `192.168.1.20`, then your user name and password, and tap **Connect**.
 4. The first time, compare the fingerprint and tap **Trust This Server**.
 5. Tap a folder to open it, or type a name into the search field. Tap a model or a drawing to look at it. The parts of an assembly come with it.
@@ -7561,7 +7640,7 @@ A phone shows models and drawings from the vault. It cannot check files out or c
 
 [Play the video: open an assembly and a drawing on a phone](videos/pdm-phone.gif)
 
-The phone does not store your password, so it asks again after each start. It keeps the last models for a while, so that they also open without a connection. See [SPARK3D on a phone](#phone) for the tools.
+The phone does not store your password, so it asks again after each start. It keeps the last models for a while, so that they also open without a connection. See [Spark Designer on a phone](#phone) for the tools.
 
 **Without the app**, or for someone who has no name in the vault, use [Share View](#pdmShareViewButton). It makes a link that shows one model in the web browser of any phone, tablet or computer in your network.
 
@@ -7576,7 +7655,7 @@ Everyone with a user name can open the vault in a web browser, also on an iPhone
 
 You see the folders, files and their pictures, properties, versions, parts lists and [files for production](#pdmProductionButton), and can download them. You can write comments, send files to review, and approve or release files and [change orders](#pdmOrdersButton), as far as your rights go. **My Tasks** shows what waits for you.
 
-Checking files in and out, settings and users need SPARK3D or Spark Vault. The PDF, DXF and STEP files of a release are made once the person who released it opens the vault there. A vault in Google Drive has no server, so it does not open in a browser.
+Checking files in and out, settings and users need Spark Designer or Spark Vault. The PDF, DXF and STEP files of a release are made once the person who released it opens the vault there. A vault in Google Drive has no server, so it does not open in a browser.
 
 Click **Sign Out** on a computer that others use. Closing the tab signs you out too.
 
@@ -7584,7 +7663,7 @@ Click **Sign Out** on a computer that others use. Closing the tab signs you out 
 
 A program for purchasing, stock or planning (ERP) can read the vault: released files, parts lists, suppliers, costs, and the PDF, DXF and STEP files. It can also store suppliers and costs in the [items](#pdmItemsButton) of the vault. This needs a Spark Vault server.
 
-The folder `addon-kit/vault` beside SPARK3D has a description of all commands for the person who writes the connection, a file for Python, and a sample that writes a table of what was released since the last time.
+The folder `addon-kit/vault` beside Spark Designer has a description of all commands for the person who writes the connection, a file for Python, and a sample that writes a table of what was released since the last time.
 
 Give the program a user name of its own under [Users](#pdmUsersButton), so that you see what it did and can turn it off. Such a program needs no web page and no change in your router.
 
@@ -7600,7 +7679,7 @@ The server for others runs until the computer is turned off. It starts again whe
 2. Open **Task Scheduler** from the Start menu and click **Create Task**.
 3. **General:** give it a name, and choose **Run whether user is logged on or not**.
 4. **Triggers:** click **New** and choose **At startup**.
-5. **Actions:** click **New**. Under **Program/script**, browse to `spark3d-pdm-server.exe` in the folder of {app}. Under **Add arguments**, type `--vault "C:\SPARK3D Vault" --network` with your folder.
+5. **Actions:** click **New**. Under **Program/script**, browse to `spark3d-pdm-server.exe` in the folder of {app}. Under **Add arguments**, type `--vault "C:\Spark Designer Vault" --network` with your folder.
 6. **Conditions:** turn off **Start the task only if the computer is on AC power** on a laptop.
 7. **Settings:** turn off **Stop the task if it runs longer than**.
 8. Click **OK**, then right-click the task and choose **Run**.
@@ -7609,12 +7688,12 @@ The server for others runs until the computer is turned off. It starts again whe
 
 ```
 [Unit]
-Description=SPARK3D vault
+Description=Spark Designer vault
 After=network.target
 
 [Service]
 User=owner
-ExecStart=/opt/{either:spark3d|spark-vault}/bin/spark3d-pdm-server --vault "/srv/SPARK3D Vault" --network
+ExecStart=/opt/{either:spark-designer|spark-vault}/bin/spark3d-pdm-server --vault "/srv/Spark Designer Vault" --network
 Restart=on-failure
 
 [Install]
@@ -7625,7 +7704,7 @@ Then type `sudo systemctl enable --now spark3d-pdm`. If the firewall `ufw` is on
 
 **A computer without a screen** can keep the vault too. Make it with this command, which asks for the password of the administrator:
 
-`spark3d-pdm-server --vault "/srv/SPARK3D Vault" --create "Workshop" --administrator anna`
+`spark3d-pdm-server --vault "/srv/Spark Designer Vault" --create "Workshop" --administrator anna`
 
 **From outside your network:** connect through a VPN, for example the one that many routers have. Never open port 47820 to the internet in the router. The server is made for a network where you know the people.
 
@@ -7634,7 +7713,7 @@ Then type `sudo systemctl enable --now spark3d-pdm`. If the firewall `ufw` is on
 A backup is a complete copy of the vault, with every version of every file. Making one works while others use the vault. The folder of a cloud service is a good place, because the copy then also survives a fire, a theft or a broken computer.
 
 1. Install the program of your cloud service on the computer with the vault, and sign in. It makes a folder that it copies to the cloud, such as **OneDrive**, **Google Drive** or **Dropbox**.
-2. Make a folder in it, such as `SPARK3D Backups`.
+2. Make a folder in it, such as `Spark Designer Backups`.
 3. In {app} on the computer with the vault, click [Server Info](#pdmServerInfoButton), then **Back Up**.
 4. Choose the folder from step 2. {app} makes a folder in it with the name of the vault, the day and the time.
 5. Wait until the cloud service has copied everything before you turn the computer off.
@@ -7647,11 +7726,11 @@ A backup is a complete copy of the vault, with every version of every file. Maki
 
 The backup is not locked with a password. Whoever can open your cloud folder can read the models in it. Do not share that folder.
 
-**Every night by itself, on Windows:** make a second task in **Task Scheduler**, as in [Keep the server running](#pdm-keep-running), with these differences. The trigger is **Daily**. The arguments are `--vault "C:\SPARK3D Vault" --backup "D:\OneDrive\SPARK3D Backups\Nightly"` with your folders. Choose **Run only when user is logged on**, because most cloud services only work then. The first time, the folder must be new or empty. After that, the same folder is brought up to date, which only copies what is new.
+**Every night by itself, on Windows:** make a second task in **Task Scheduler**, as in [Keep the server running](#pdm-keep-running), with these differences. The trigger is **Daily**. The arguments are `--vault "C:\Spark Designer Vault" --backup "D:\OneDrive\Spark Designer Backups\Nightly"` with your folders. Choose **Run only when user is logged on**, because most cloud services only work then. The first time, the folder must be new or empty. After that, the same folder is brought up to date, which only copies what is new.
 
 **On Linux**, type `crontab -e` and add a line, here for 2 o'clock each night:
 
-`0 2 * * * /opt/{either:spark3d|spark-vault}/bin/spark3d-pdm-server --vault "/srv/SPARK3D Vault" --backup "$HOME/Dropbox/SPARK3D Backups/Nightly"`
+`0 2 * * * /opt/{either:spark-designer|spark-vault}/bin/spark3d-pdm-server --vault "/srv/Spark Designer Vault" --backup "$HOME/Dropbox/Spark Designer Backups/Nightly"`
 
 If it says that the backup is not complete, the cloud service was just reading the old one. The next run finishes it.
 
@@ -7661,10 +7740,10 @@ Try this once before you need it. You then know that your backup works.
 
 1. Let the cloud service bring the whole backup folder to the computer. In OneDrive, right-click it and choose **Always keep on this device**.
 2. Stop the server if it still runs, with **Server Info**, then **Stop Server**. Move the damaged vault away.
-3. **Copy** the backup folder to the place where the vault was, with the same name as before, such as `C:\SPARK3D Vault`. Never use the folder in the cloud itself.
+3. **Copy** the backup folder to the place where the vault was, with the same name as before, such as `C:\Spark Designer Vault`. Never use the folder in the cloud itself.
 4. Click [Connect](#pdmConnectButton). **This computer** is still filled in under **Server**. Sign in as before.
 
-**On a new computer**, install {app}, copy the backup to a folder such as `C:\SPARK3D Vault`, and start the server as in [Keep the server running](#pdm-keep-running). Then connect to `localhost`.
+**On a new computer**, install {app}, copy the backup to a folder such as `C:\Spark Designer Vault`, and start the server as in [Keep the server running](#pdm-keep-running). Then connect to `localhost`.
 
 The server then has a new fingerprint. Everyone sees **This is not the server that you used before** once. Tell them the new fingerprint from **Server Info**, and that they can trust it. What was checked in after the backup is missing, but the files are still in the folders for the copies. Copy them to another place before you connect.
 
@@ -7677,10 +7756,10 @@ The server then has a new fingerprint. Everyone sees **This is not the server th
 | It works on the computer with the vault, but nowhere else | Allow `spark3d-pdm-server` through the firewall, and check that **Let other computers in the network connect** was on. If it was not, start the server with `--network` as in [Keep the server running](#pdm-keep-running) |
 | “This is not the server that you used before” | The vault was brought back from a backup, or the address now belongs to another computer. Compare the fingerprint before you trust it |
 | The password is refused again and again | After five wrong tries, wait a minute. An administrator can set a new one under [Users](#pdmUsersButton) |
-| The administrator lost the password | On the computer with the vault, run `spark3d-pdm-server --vault "C:\SPARK3D Vault" --reset-password name` |
+| The administrator lost the password | On the computer with the vault, run `spark3d-pdm-server --vault "C:\Spark Designer Vault" --reset-password name` |
 | “Google gives this client no code” | On Android, choose the file of the client with the type **TVs and Limited Input devices** |
 | “The Google Drive API is not turned on” | Turn it on, as in step 4 of [Set up a vault in Google Drive](#pdm-drive), and wait a few minutes |
-| “SPARK3D was not allowed to keep files in Google Drive” | Connect again, and leave the tick for Google Drive on Google's page |
+| “Spark Designer was not allowed to keep files in Google Drive” | Connect again, and leave the tick for Google Drive on Google's page |
 | “The sign-in at Google has ended” | Connect again. Google ends it when you take the access back, for example |
 | There is no vault in the list, but you made one | Sign in with the same Google account, with client files from the same Google project |
 | “Your Google Drive is full” | Make room in it. The bin of Google Drive counts too |
@@ -7738,7 +7817,7 @@ Sets what holds for everyone in the vault.
 
 - **Give each new part and assembly a part number** turns on numbers that the vault counts itself. In the pattern, each `#` stands for a digit: `P-#####` makes P-00001, P-00002 and so on. **Next number** is where it goes on. A new file gets its number when you add it or check it in, also for the parts inside it. A part that has a number keeps it, and no number is given twice.
 - **Files that each release makes** chooses the [files for production](#pdmProductionButton).
-- **Whose computer makes them** can name one user in place of the person who releases. Sign in with that name on a computer of its own and leave SPARK3D or Spark Vault open there. It makes the files of all releases a short time after each one. The user needs the right to release files. If the name can no longer sign in, each computer makes the files of its own releases again.
+- **Whose computer makes them** can name one user in place of the person who releases. Sign in with that name on a computer of its own and leave Spark Designer or Spark Vault open there. It makes the files of all releases a short time after each one. The user needs the right to release files. If the name can no longer sign in, each computer makes the files of its own releases again.
 - **Someone else approves** stops people from approving their own work. Nobody can approve a file whose latest version they made, or a [change order](#pdmOrdersButton) that they started or sent to review. This needs at least two people who may release files. In a Google Drive vault, it goes by the name that each person signs in with.
 - **All comments on the files are marked as done** refuses a release while a [comment](#pdmCommentsButton) is open.
 - **Users may open the vault in a web browser** turns on the [pages of the vault](#pdm-browser). It is only there with a Spark Vault server.
@@ -7746,7 +7825,7 @@ Sets what holds for everyone in the vault.
   - **Patterns for some files only**, for example `A-#####` for assemblies, or `M-####` for the parts in one folder. The first line that fits a new file counts. All other files get the usual pattern.
   - **States with names of your own**, such as "Waiting for a Quote". Choose the usual state that each one works like, and who may set it. [Own State](#pdmOwnStateButton) gives them to files.
 
-Only administrators can use it. In a Google Drive vault, everyone can. After someone changes a Google Drive vault with this version of SPARK3D, everyone needs this version or a newer one to open it.
+Only administrators can use it. In a Google Drive vault, everyone can. After someone changes a Google Drive vault with this version of Spark Designer, everyone needs this version or a newer one to open it.
 
 #### Folder Rights {#pdmFolderRightsButton icon=pdm-folder-rights}
 
@@ -7772,7 +7851,7 @@ A folder cannot be archived while a file in it is checked out or in an open [cha
 
 Makes a link that shows the open model in a web browser, as the 3D view shows it now.
 
-Others can turn it, hide parts, draw on it and write comments, without SPARK3D and without a password. The link works for everyone who reaches your Spark Vault server.
+Others can turn it, hide parts, draw on it and write comments, without Spark Designer and without a password. The link works for everyone who reaches your Spark Vault server.
 
 #### Shared Views {#pdmSharedViewsButton icon=pdm-shared-views}
 
@@ -7796,7 +7875,7 @@ A new assembly that uses parts from outside the vault is saved in a folder of yo
 
 Puts files from this computer into the vault, with all parts that they use.
 
-Any kind of file can be added, such as a PDF or a STEP file. {either:SPARK3D only knows the parts of its own documents|Spark Vault only knows the parts of files from SPARK3D, and the model of a work instruction from Instructor}.
+Any kind of file can be added, such as a PDF or a STEP file. {either:Spark Designer only knows the parts of its own documents|Spark Vault only knows the parts of files from Spark Designer, and the model of a work instruction from {instructor}}.
 
 #### New Folder {#pdmNewFolderButton icon=pdm-new-folder}
 
@@ -7834,9 +7913,9 @@ The vault does not change. **Get Latest** brings the newest version back.
 
 #### Open {#pdmOpenButton pdmTouchOpen icon=pdm-open}
 
-Gets the newest version of the file and opens it{either:| in SPARK3D or Instructor}. You can also double-click the file.
+Gets the newest version of the file and opens it{either:| in Spark Designer or {instructor}}. You can also double-click the file.
 
-For a file that {either:SPARK3D cannot read|neither of them can read}, its folder opens instead.
+For a file that {either:Spark Designer cannot read|neither of them can read}, its folder opens instead.
 
 #### Place in Assembly {#pdmPlaceButton icon=pdm-place}
 
@@ -7848,7 +7927,7 @@ Lists all parts of the selected assembly at all levels, with how many it needs o
 
 **Levels** shows what is inside each assembly. **Totals** has each part once, with its quantity in the whole assembly, and **Export** saves it for Excel or another spreadsheet. Standard parts, such as screws, are listed too. Suppressed parts count as 0.
 
-A question mark stands for a file that an older version of SPARK3D checked in. {app} counts its parts when someone who may change files opens its **Parts List**.
+A question mark stands for a file that an older version of Spark Designer checked in. {app} counts its parts when someone who may change files opens its **Parts List**.
 
 **Compare Versions** shows which parts are new, gone, or there in another quantity or version. Choose the two versions of the assembly at the top. It starts with the last released version and the newest one.
 
@@ -8137,71 +8216,71 @@ Closes the vault in Tablet mode and shows the model again. You stay connected.
 
 ### Work instructions in the vault {#work-instructions}
 
-A work instruction made with Instructor (`.winst`) stays a file of its own in the vault, and {app} knows which model it was made from.
+A work instruction made with {instructor} (`.winst`) stays a file of its own in the vault, and {app} knows which model it was made from.
 
 - **When you add an instruction,** its assembly goes into the vault with it, unless it is there already.
-- **Select the assembly** and open the tab **Instructions** below the list of files. It lists every instruction for it. Double-click one to {either:get it. Spark Vault as a [program of its own](#spark-vault-app) opens it in Instructor|open it in Instructor}.
+- **Select the assembly** and open the tab **Instructions** below the list of files. It lists every instruction for it. Double-click one to {either:get it. Spark Vault as a [program of its own](#spark-vault-app) opens it in {instructor}|open it in {instructor}}.
 - **Made from version** says which version of the assembly the instruction shows. When the assembly has a newer one, the number is bold: look whether the instruction is still right.
 - **Rename or move** either file as you like. The instruction still finds its assembly.
 
 An instruction holds its own copy of the model, so it also opens when the assembly is missing. The vault treats it like a drawing of the assembly: to release it, release the assembly first or together with it, and an assembly that an instruction uses cannot be deleted.
 
-Use this version of SPARK3D and Spark Vault on all devices. An older one does not see the link when it checks an instruction in.
+Use this version of Spark Designer and Spark Vault on all devices. An older one does not see the link when it checks an instruction in.
 
 ### Spark Vault as a program of its own {#spark-vault-app}
 
-Spark Vault is also a program of its own, for people who work with files from a vault without SPARK3D open. It opens each file in SPARK3D or in Instructor, the program for work instructions.
+Spark Vault is also a program of its own, for people who work with files from a vault without Spark Designer open. It opens each file in Spark Designer or in {instructor}, the program for work instructions.
 
-It has the same commands and works with the same vaults as the **Spark Vault** tab, which stays in SPARK3D. On one computer both use the same connection and the same folder with copies. A file that you check out in one of them is checked out in the other too.
+It has the same commands and works with the same vaults as the **Spark Vault** tab, which stays in Spark Designer. On one computer both use the same connection and the same folder with copies. A file that you check out in one of them is checked out in the other too.
 
 It has a manual of its own: click **Manual** on its **View** tab. **About** beside it lists the open source software in it.
 
 **Install it:** it has a download of its own.
 
 - **Windows:** open the file that starts with `Spark-Vault` and ends in `-setup.exe`. It needs no administrator rights.
-- **Linux:** install the file that starts with `Spark-Vault` [in the same way as SPARK3D](#start-program), then start Spark Vault from the menu.
-- **Android:** open the `.apk` file that starts with `Spark-Vault`. SPARK3D has to be on the device too, because it shows the files.
+- **Linux:** install the file that starts with `Spark-Vault` [in the same way as Spark Designer](#start-program), then start Spark Vault from the menu.
+- **Android:** open the `.apk` file that starts with `Spark-Vault`. Spark Designer has to be on the device too, because it shows the files.
 
 **Open a file:**
 
 1. Click [Connect](#pdmConnectButton). Next time, Spark Vault connects by itself.
 2. To change a file, select it and click [Check Out](#pdmCheckOutButton).
-3. Double-click the file, or click [Open](#pdmOpenButton). Work instructions (`.winst`) open in Instructor and all others in SPARK3D. If only one of the two programs is installed, models open in that one.
+3. Double-click the file, or click [Open](#pdmOpenButton). Work instructions (`.winst`) open in {instructor} and all others in Spark Designer. If only one of the two programs is installed, models open in that one.
 4. Save the file there and close it. Then click [Check In](#pdmCheckInButton) in Spark Vault.
 
 **Save and close first:** Spark Vault cannot see changes that are not saved yet in the window of another program. A file that you opened without checking it out is read-only, so save changes to it under another name.
 
 **If a program is not found:** Spark Vault asks where it is and remembers the answer. The **View** tab changes it later.
 
-**On a tablet:** a part that you checked out can be changed in SPARK3D and saved, and then checked in here. An assembly goes to SPARK3D as a copy with all its parts, to look at. To change it, use the vault [inside SPARK3D](#pdm-tablet). **On a phone,** you can find and look at files, but not change them. There is no Android app of Instructor yet.
+**On a tablet:** a part that you checked out can be changed in Spark Designer and saved, and then checked in here. An assembly goes to Spark Designer as a copy with all its parts, to look at. To change it, use the vault [inside Spark Designer](#pdm-tablet). **On a phone,** you can find and look at files, but not change them. There is no Android app of {instructor} yet.
 
-**Light or dark:** on a computer, open the **View** tab and click **Light** or **Dark**. SPARK3D on the same computer has the same colors after its next start. On a tablet, tap **More**, then **Dark Colors**. On a phone, tap the moon at the top right, and the sun to go back.
+**Light or dark:** on a computer, open the **View** tab and click **Light** or **Dark**. Spark Designer on the same computer has the same colors after its next start. On a tablet, tap **More**, then **Dark Colors**. On a phone, tap the moon at the top right, and the sun to go back.
 
 #### Dark Colors {#vaultDarkButton icon=dark-theme}
 
 Shows Spark Vault in dark colors on a tablet or phone. Choose it again to go back to light colors. Spark Vault remembers the choice.
 
-#### Open in SPARK3D {#openInSpark3dButton icon=part}
+#### Open in Spark Designer {#openInSpark3dButton icon=part}
 
-Gets the selected file with its parts from the vault and opens it in SPARK3D.
+Gets the selected file with its parts from the vault and opens it in Spark Designer.
 
-SPARK3D opens parts, assemblies, drawings, presentations and models of other programs, such as STEP. On a computer, the file gets a tab in the window of SPARK3D that is open. A new window opens when there is none, or when it waits for an answer.
+Spark Designer opens parts, assemblies, drawings, presentations and models of other programs, such as STEP. On a computer, the file gets a tab in the window of Spark Designer that is open. A new window opens when there is none, or when it waits for an answer.
 
-#### Open in Instructor {#openInInstructorButton icon=presentation}
+#### Open in {instructor} {#openInInstructorButton icon=presentation}
 
-Gets the selected file with its parts from the vault and opens it in Instructor.
+Gets the selected file with its parts from the vault and opens it in {instructor}.
 
-Instructor makes work instructions. It opens its own files (`.winst`), and parts, assemblies, presentations, STEP, IGES and BREP files. It does not open drawings.
+{instructor} makes work instructions. It was called Instructor before. It opens its own files (`.winst`), and parts, assemblies, presentations, STEP, IGES and BREP files. It does not open drawings.
 
 #### Open in Spark Build {#openInSparkBuildButton icon=building}
 
 Gets the selected file with its parts from the vault and opens it in Spark Build, the program for buildings.
 
-Spark Build opens the same files as SPARK3D, and buildings of other programs as IFC.
+Spark Build opens the same files as Spark Designer, and buildings of other programs as IFC.
 
-#### Where SPARK3D is {#chooseSpark3dButton icon=part}
+#### Where Spark Designer is {#chooseSpark3dButton icon=part}
 
-Sets which SPARK3D on this computer opens the files of the vault.
+Sets which Spark Designer on this computer opens the files of the vault.
 
 You need this only when Spark Vault does not find it, or to use another version.
 
@@ -8211,21 +8290,21 @@ Sets which Spark Build on this computer opens the files of the vault.
 
 You need this only when Spark Vault does not find it, or to use another version.
 
-#### Where Instructor is {#chooseInstructorButton icon=presentation}
+#### Where {instructor} is {#chooseInstructorButton icon=presentation}
 
-Sets which Instructor on this computer opens the files of the vault.
+Sets which {instructor} on this computer opens the files of the vault.
 
-You need this only when Spark Vault does not find it, for example because Instructor was unpacked into a folder and not installed.
+You need this only when Spark Vault does not find it, for example because {instructor} was unpacked into a folder and not installed.
 
 ## Files {#files}
 
-All files of SPARK3D end in `.SPARK`. They keep everything you make in SPARK3D: the feature history, sketches, parameters, material, drawing, annotations, studies, circuit settings and the settings of the picture. Results of simulations are not saved. [Several documents](#documentTab) can be open at once.
+All files of Spark Designer end in `.SPARK`. They keep everything you make in Spark Designer: the feature history, sketches, parameters, material, drawing, annotations, studies, circuit settings and the settings of the picture. Results of simulations are not saved. [Several documents](#documentTab) can be open at once.
 
-A document also holds the finished bodies. A large part opens faster that way, because SPARK3D does not have to calculate every step of its history again. Assemblies take the bodies from their parts.
+A document also holds the finished bodies. A large part opens faster that way, because Spark Designer does not have to calculate every step of its history again. Assemblies take the bodies from their parts.
 
-The file is packed to save space. It is an ordinary ZIP file: rename a copy to `.zip` to look inside. The document is readable text, and each body is a BREP file that programs such as FreeCAD open. Files from older versions of SPARK3D open as before, and the next save packs them. Older versions of SPARK3D cannot open the files of this one, so update all your devices together.
+The file is packed to save space. It is an ordinary ZIP file: rename a copy to `.zip` to look inside. The document is readable text, and each body is a BREP file that programs such as FreeCAD open. Files from older versions of Spark Designer open as before, and the next save packs them. Older versions of Spark Designer cannot open the files of this one, so update all your devices together.
 
-Saving never leaves half a file behind, even when the computer goes off in the middle. The first time that SPARK3D saves over a file with several documents, it keeps the file from before with `.bak` at the end of its name. Every part of the file has a checksum, so SPARK3D notices damage when it opens it.
+Saving never leaves half a file behind, even when the computer goes off in the middle. The first time that Spark Designer saves over a file with several documents, it keeps the file from before with `.bak` at the end of its name. Every part of the file has a checksum, so Spark Designer notices damage when it opens it.
 
 ### One file for parts, assembly and drawings {#one-file}
 
@@ -8325,21 +8404,21 @@ Makes a presentation of the current model, as with [Save as Presentation](#saveP
 
 #### Open {#openButton openAction homeOpen file.open icon=open}
 
-Opens a SPARK3D document, drawing or presentation, or a file from another program: a SolidWorks or Inventor part, STEP, IGES, BREP, STL, 3MF, OBJ, PLY or glTF.
+Opens a document, drawing or presentation, or a file from another program: a SolidWorks or Inventor part, STEP, IGES, BREP, STL, 3MF, OBJ, PLY or glTF.
 
-All files of SPARK3D end in `.SPARK`, in capital or small letters. What is inside says whether it is a part, an assembly, a drawing or a presentation.
+All files of Spark Designer end in `.SPARK`, in capital or small letters. What is inside says whether it is a part, an assembly, a drawing or a presentation.
 
-Files from older versions end in `.SPARKS`, `.SPARKD`, `.SPARKP`, `.spark3d`, `.spark3ddraw` or `.spark3dshow`. SPARK3D opens them and gives them the new ending: `bracket.spark3d` becomes `bracket.SPARK`. When a model has that name already, a drawing becomes `bracket Drawing.SPARK`, and a presentation `bracket Presentation.SPARK`. Assemblies, drawings and presentations that use the file still find it. A file keeps its old ending when it cannot be renamed, when there is a file with the new name already, when it is in a Spark Vault, and on tablets when it is outside the app. Older versions of SPARK3D do not open the new endings.
+Files from older versions end in `.SPARKS`, `.SPARKD`, `.SPARKP`, `.spark3d`, `.spark3ddraw` or `.spark3dshow`. Spark Designer opens them and gives them the new ending: `bracket.spark3d` becomes `bracket.SPARK`. When a model has that name already, a drawing becomes `bracket Drawing.SPARK`, and a presentation `bracket Presentation.SPARK`. Assemblies, drawings and presentations that use the file still find it. A file keeps its old ending when it cannot be renamed, when there is a file with the new name already, when it is in a Spark Vault, and on tablets when it is outside the app. Older versions of Spark Designer do not open the new endings.
 
-A SolidWorks or Inventor part opens with its steps when SPARK3D can rebuild all of them, see [Parts from SolidWorks and Inventor](#native-parts). Any other file opens without its history. For a mesh, a panel asks how to use it, as in [Import](#importButton). Saving creates a new `.SPARK` file and leaves the original alone.
+A SolidWorks or Inventor part opens with its steps when Spark Designer can rebuild all of them, see [Parts from SolidWorks and Inventor](#native-parts). Any other file opens without its history. For a mesh, a panel asks how to use it, as in [Import](#importButton). Saving creates a new `.SPARK` file and leaves the original alone.
 
 #### Save {#saveButton saveAction file.save icon=save}
 
 Saves the document. An open sketch is finished first.
 
-If you use a [vault](#pdm), SPARK3D asks where a new document goes. **In the Vault** asks for a name and a folder of the vault, and stores it there as version 1. **In a Folder** saves it anywhere else on your computer.
+If you use a [vault](#pdm), Spark Designer asks where a new document goes. **In the Vault** asks for a name and a folder of the vault, and stores it there as version 1. **In a Folder** saves it anywhere else on your computer.
 
-If the vault is not connected yet, SPARK3D connects first and asks for your password. If the document uses files from outside the vault, choose a folder for it first. SPARK3D then puts it into the vault together with those files.
+If the vault is not connected yet, Spark Designer connects first and asks for your password. If the document uses files from outside the vault, choose a folder for it first. Spark Designer then puts it into the vault together with those files.
 
 #### Save As {#saveAsAction file.save_as icon=save-as}
 
@@ -8370,15 +8449,15 @@ In Tablet mode, only the document that was shown last is available. New and Open
 
 Closes the document and asks about unsaved changes first.
 
-You can also click the **×** on its tab. When you leave SPARK3D, it asks about every document with unsaved changes.
+You can also click the **×** on its tab. When you leave Spark Designer, it asks about every document with unsaved changes.
 
 #### Automatic Saving {#automaticSavingAction icon=automatic-saving}
 
 Keeps copies of unsaved changes, so that a crash or a power cut costs only about a minute of work.
 
-SPARK3D makes a copy every minute while the document has unsaved changes, also of an open sketch. Under **File > Automatic Saving** you choose another time or turn it off. The copy is in a folder of its own on this computer. Your files only change when you save.
+Spark Designer makes a copy every minute while the document has unsaved changes, also of an open sketch. Under **File > Automatic Saving** you choose another time or turn it off. The copy is in a folder of its own on this computer. Your files only change when you save.
 
-When SPARK3D starts after a crash, it shows the documents with unsaved changes:
+When Spark Designer starts after a crash, it shows the documents with unsaved changes:
 
 - Each document has a picture, the time of its copy and the place where it was saved.
 - **Restore** goes on from the copy. Save the document to keep the changes.
@@ -8386,24 +8465,25 @@ When SPARK3D starts after a crash, it shows the documents with unsaved changes:
 - **Discard** throws the changes away.
 - **Later** asks again at the next start. Such copies are deleted after 30 days, or earlier when all of them together need more than 2 GB.
 
-A copy waits until an open command panel or window is closed. When you save the document or close SPARK3D, its copy is deleted.
+A copy waits until an open command panel or window is closed. When you save the document or close Spark Designer, its copy is deleted.
 
 #### Crash Reports {#help.crash_reports crashReportsAction icon=crash-reports}
 
-Shows whether SPARK3D wrote reports about crashes on this computer, and opens their folder. You find it in the **File** menu and in the search for commands.
+Shows whether there are reports about crashes on this computer, and opens their folder. You find it in the **File** menu and in the search for commands.
 
-A report helps to find the fault that made SPARK3D stop. SPARK3D keeps the last five and never sends them. A report holds a part of the program's memory, which can include names of folders and pieces of your document, so give it only to people you trust. Tablets and phones write no reports.
+A report helps to find the fault that made Spark Designer stop. Spark Designer keeps the last five and never sends them. A report holds a part of the program's memory, which can include names of folders and pieces of your document, so give it only to people you trust. Tablets and phones write no reports.
 
-### New versions of SPARK3D {#updates}
+### New versions of Spark Designer {#updates}
 
 #### Check for Updates {#help.updates updatesAction icon=check-updates}
 
 Looks on GitHub for a newer version and shows what is new in it. You find it in the **File** menu and in the search for commands.
 
-- **Open Download Page** shows the new version on GitHub. Download the file for your system there, close SPARK3D, and install it over the old version.
-- When you use SPARK3D from a folder that you unpacked, or as an `.AppImage` file, use the new one in place of the old one.
+- **Open Download Page** shows the new version on GitHub. Download the file for your system there, close Spark Designer, and install it over the old version.
+- The number of a version is its year, its month, and the build in that month: 2027.1.1 is the first build of January 2027. Spark Designer and Spark Vault have the same number. Versions before that were called 0.8.0 and lower.
+- When you use Spark Designer from a folder that you unpacked, or as an `.AppImage` file, use the new one in place of the old one.
 - **Skip This Version** hides it until the next one comes.
-- Once a day, SPARK3D looks by itself after it has started, and a button at the bottom of the window says when there is something new. It sends nothing about you, your computer or your version. GitHub only sees that a computer with your network address asks for the list. You can turn this off in the [Application Options](#optionsButton), on the page **General**.
+- Once a day, Spark Designer looks by itself after it has started, and a button at the bottom of the window says when there is something new. It sends nothing about you, your computer or your version. GitHub only sees that a computer with your network address asks for the list. You can turn this off in the [Application Options](#optionsButton), on the page **General**.
 - **Stable versions** is the usual choice there. **Review versions too** also offers versions that are still being tried out.
 - On tablets and phones, install the new version yourself.
 
@@ -8427,10 +8507,10 @@ Looks on GitHub for a newer version and shows what is new in it. You find it in 
 
 Colors, textures and materials are not imported from mesh files.
 
-From a STEP file, SPARK3D also takes what the file says about each part:
+From a STEP file, Spark Designer also takes what the file says about each part:
 
 - **Color**: a body has one color. When the faces of a part have several, it gets the one that covers the most of it. Right-click the body in the model browser and choose **Color** to change it.
-- **Material**: a name that the [materials](#materialsButton) of SPARK3D have gets their values. Any other name becomes a material with the density of the file and no other values, so choose one from the list before a simulation. SPARK3D names the materials that it left out because the file has no density for them.
+- **Material**: a name that the [materials](#materialsButton) of Spark Designer have gets their values. Any other name becomes a material with the density of the file and no other values, so choose one from the list before a simulation. Spark Designer names the materials that it left out because the file has no density for them.
 - **Annotations**: see [Annotations in STEP files](#annotations-step).
 
 A STEP file has no sketches and features. [Find Features](#findFeaturesButton) can make some from the shape. **Export STEP** writes the colors, the materials and their densities for other programs.
@@ -8439,14 +8519,14 @@ A mesh can be shown, measured as a whole, moved, scaled and exported, and change
 
 ### Parts from SolidWorks and Inventor {#native-parts}
 
-SPARK3D opens `.sldprt` and `.ipt` files without those programs. It reads the exact shape and the steps, makes the steps again as its own sketches and features, and compares the result with the shape in the file:
+Spark Designer opens `.sldprt` and `.ipt` files without those programs. It reads the exact shape and the steps, makes the steps again as its own sketches and features, and compares the result with the shape in the file:
 
 - **Everything matches**: the part opens with all its steps in the model browser, and you can change them like your own. Steps that are switched off in the file or change nothing are left out.
-- **A step cannot be rebuilt**, or the result is not the same: the part opens with its exact shape and without steps. SPARK3D names the step and the reason. [Find Features](#findFeaturesButton) can make some features from the shape.
+- **A step cannot be rebuilt**, or the result is not the same: the part opens with its exact shape and without steps. Spark Designer names the step and the reason. [Find Features](#findFeaturesButton) can make some features from the shape.
 
-SPARK3D rebuilds extrusions, turned bodies, holes, fillets, chamfers, shells, and mirrored, round and rectangular patterns. In sheet metal parts of SolidWorks, it also rebuilds the first sheet and rectangular walls along its edges. Walls with other outlines, bends along a sketched line, hems, corners, solids converted to sheet metal, sweeps, lofts and surfaces are not rebuilt yet. The constraints in the sketches do not come along.
+Spark Designer rebuilds extrusions, turned bodies, holes, fillets, chamfers, shells, and mirrored, round and rectangular patterns. In sheet metal parts of SolidWorks, it also rebuilds the first sheet and rectangular walls along its edges. Walls with other outlines, bends along a sketched line, hems, corners, solids converted to sheet metal, sweeps, lofts and surfaces are not rebuilt yet. The constraints in the sketches do not come along.
 
-A window with a **Cancel** button shows while SPARK3D works. A large part can take more than a minute. Assemblies and drawings of these programs do not open: save them as STEP or DXF there. The program `cadmpeg`, which comes with SPARK3D, reads the files. They stay on your computer and are not changed.
+A window with a **Cancel** button shows while Spark Designer works. A large part can take more than a minute. Assemblies and drawings of these programs do not open: save them as STEP or DXF there. The program `cadmpeg`, which comes with Spark Designer, reads the files. They stay on your computer and are not changed.
 
 ### Which file to export {#export}
 
@@ -8588,7 +8668,7 @@ A box, cylinder or sphere asks for its size and position first. The menu also ha
 
 Holds the commands for buildings in Spark Build, in the order of the work: start, look, check on site, add parts, change them, and get the results.
 
-In SPARK3D, the same commands are in the **More** menu.
+In {designer}, the same commands are in the **More** menu.
 
 #### Construct menu {#tablet.construct icon=construct}
 
@@ -8642,7 +8722,7 @@ Brings back all the steps after the place where the history ends now.
 
 #### Delete step {#tablet.delete_step icon=delete}
 
-Removes the step. SPARK3D asks before it deletes other steps that need it.
+Removes the step. Spark Designer asks before it deletes other steps that need it.
 
 #### Section plane {#tablet.section_plane icon=section-view}
 
@@ -8674,14 +8754,14 @@ Tap **Show all** to bring them back.
 
 Shows every body that is hidden.
 
-## SPARK3D on a phone {#phone}
+## Spark Designer on a phone {#phone}
 
-On an Android phone or a foldable, SPARK3D is a viewer. It opens models, assemblies and drawings, but does not change them, and it has no simulation.
+On an Android phone or a foldable, Spark Designer is a viewer. It opens models, assemblies and drawings, but does not change them, and it has no simulation.
 
 ### Open a model {#phone-open}
 
-1. Tap **Open a file** and choose a SPARK3D document or drawing, or a STEP, IGES, BREP, STL, 3MF, OBJ, PLY or glTF file. You can also open a file from an email or a file manager and choose SPARK3D.
-2. If an assembly or a drawing needs parts from other files, a message names them. Tap **Choose the folder** and pick the folder that holds them. SPARK3D also looks in the folders inside it.
+1. Tap **Open a file** and choose a Spark Designer document or drawing, or a STEP, IGES, BREP, STL, 3MF, OBJ, PLY or glTF file. You can also open a file from an email or a file manager and choose Spark Designer.
+2. If an assembly or a drawing needs parts from other files, a message names them. Tap **Choose the folder** and pick the folder that holds them. Spark Designer also looks in the folders inside it.
 
 You can also choose the assembly and its part files together in **Open a file**.
 
@@ -8811,17 +8891,17 @@ Type letters one after the other, for example C and then H for Chamfer. A box be
 | New features appear in the middle of the history | Right-click **End of Part** and choose **Move to the End** |
 | “Pick a straight edge where the sheet ends” | A fold needs a straight edge between the large face of a sheet and its narrow side. An edge that already has a fold does not work |
 | “Part of the body is not a sheet of the same thickness” | Remove what is not sheet metal, such as a block or a rib, before you unfold the part |
-| “Opening a KiCad board needs KiCad 7 or newer” | KiCad comes with SPARK3D for Windows and Linux. Run the setup of SPARK3D again and choose KiCad, or install it from [kicad.org](https://www.kicad.org), then open the board again |
+| “Opening a KiCad board needs KiCad 7 or newer” | KiCad comes with Spark Designer for Windows and Linux. Run the setup of Spark Designer again and choose KiCad, or install it from [kicad.org](https://www.kicad.org), then open the board again |
 | “CalculiX, which does the calculation, is not installed” | Get it as described in [CalculiX](#calculix) |
 | “OpenFOAM, which calculates flows, is not installed” | Install it as described in [New Study](#newStudyButton) |
 | Simulate says that the body is not held | Add a **Fixed** support, or other supports that stop it from moving and turning in every direction |
 | A part of an assembly is missing | Put its file back in the folder of the assembly, then click **Update Parts**. An assembly that [keeps copies](#one-file) opens without the file |
 | An imported mesh cannot be drilled or cut | Use [Convert to Solid](#meshToSolidButton) first |
-| SPARK3D does not reach the Spark Vault server | See [When it does not connect](#pdm-problems) |
+| Spark Designer does not reach the Spark Vault server | See [When it does not connect](#pdm-problems) |
 | “No microphone was found” | Connect one, or type the command or question into the field of the window |
-| “The document is damaged” or “saved by a newer version” | Open another copy of the file, or update SPARK3D |
+| “The document is damaged” or “saved by a newer version” | Open another copy of the file, or update Spark Designer |
 
-## What SPARK3D cannot do yet {#limits}
+## What Spark Designer cannot do yet {#limits}
 
 - Turn the free curves of a mesh into exact faces, or make a solid with more than 20,000 faces. A detailed scan has to be simplified first.
 - Import colors and textures, or read compressed glTF files.

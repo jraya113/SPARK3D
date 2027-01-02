@@ -1,16 +1,19 @@
 #include "desktop_test_fixture.hpp"
 
 #include "drawing_canvas.hpp"
+#include "spark3d/document/representations.hpp"
 #include "spark3d/mbd/annotations.hpp"
 #include "spark3d/mbd/stack_up.hpp"
 
 #include <QCheckBox>
+#include <QFile>
 #include <QLabel>
 #include <QLineEdit>
 #include <QListWidget>
 #include <QPushButton>
 #include <QPlainTextEdit>
 #include <QSpinBox>
+#include <QTemporaryDir>
 #include <vtkGenericOpenGLRenderWindow.h>
 #include <vtkRenderWindowInteractor.h>
 
@@ -74,6 +77,39 @@ TEST_F(DesktopAnnotationTest, SizeBetweenTwoFacesFollowsTheModel) {
     EXPECT_TRUE(Set().items.empty());
 }
 
+TEST_F(DesktopAnnotationTest, HoleCalloutSaysAllAndCountsEqualHoles) {
+    for (const double x : {15.0, 45.0}) {
+        document::FeatureNode hole;
+        hole.type = document::FeatureType::Hole;
+        hole.targetBodyId = body;
+        hole.targetFaceId = Face(body, {0, 0, 1});
+        hole.parameters = {{"offsetV", x - 30.0}, {"kind", 1.0}, {"diameter", 6.6}, {"throughAll", 1.0}, {"headDiameter", 11.0}, {"headDepth", 6.5}};
+        ASSERT_TRUE(session.AddFeature(hole).ok);
+    }
+    workspace.RefreshFromDocument();
+    Select(Face(body, {1, 0, 0}));
+    ClickAndUse(QStringLiteral("holeCalloutButton"), [&](QDialog& panel) {
+        Accept(panel);
+        EXPECT_NE(refusal.find("wall of a hole"), std::string::npos) << refusal;
+    });
+    std::string wall;
+    const mbd::PartFeatures part(session);
+    for (const auto& face : part.Faces()) {
+        if (part.Find(face)->shape == mbd::Feature::Shape::Cylinder && part.Find(face)->radius < 4.0) {
+            wall = face.item;
+        }
+    }
+    AddOn("holeCalloutButton", wall);
+    ASSERT_EQ(Texts(), std::vector<std::string>{"2X Ø6.6 THRU ⌴Ø11 ↧6.5"}) << refusal;
+    Select(wall);
+    ClickAndUse(QStringLiteral("modelSizeButton"), [&](QDialog& panel) {
+        EXPECT_FALSE(panel.findChild<QCheckBox*>(QStringLiteral("wholeHole"))->isHidden());
+        EXPECT_FALSE(panel.findChild<QCheckBox*>(QStringLiteral("allEqual"))->isChecked());
+        Accept(panel);
+    });
+    EXPECT_EQ(Texts().back(), "Ø6.6") << "A plain size says only the diameter";
+}
+
 TEST_F(DesktopAnnotationTest, SignsUseTheInputsOfTheDrawing) {
     AddOn("modelDatumButton", Face(body, {0, 0, -1}));
     AddOn("modelDatumButton", Face(body, {-1, 0, 0}));
@@ -117,6 +153,18 @@ TEST_F(DesktopAnnotationTest, CheckListsWhatIsWrong) {
     });
 }
 
+TEST_F(DesktopAnnotationTest, TheNextDatumIsOnlyAboutItsOwnFace) {
+    workspace.AttachViewport(new viewport::ViewportWidget);
+    AddOn("modelDatumButton", Face(body, {0, 0, -1}));
+    ClickAndUse(QStringLiteral("modelDatumButton"), [&](QDialog& panel) {
+        Select(Face(body, {-1, 0, 0}), true); // As a click in the view, which adds to what is selected
+        Accept(panel, {});
+    });
+    ASSERT_EQ(Set().items.size(), 2U) << refusal;
+    ASSERT_EQ(Set().items[1].on.size(), 1U);
+    EXPECT_EQ(Set().items[1].on[0].item, Face(body, {-1, 0, 0}));
+}
+
 TEST_F(DesktopAnnotationTest, SettingsAndHiding) {
     AddOn("modelDatumButton", Face(body, {0, 0, -1}));
     ClickAndAccept(QStringLiteral("annotationSettingsButton"), {{"general", 2}, {"textHeight", 5.0}});
@@ -126,6 +174,96 @@ TEST_F(DesktopAnnotationTest, SettingsAndHiding) {
     EXPECT_FALSE(Set().shown);
     Click(QStringLiteral("showAnnotationsButton"));
     EXPECT_TRUE(Set().shown);
+}
+
+TEST_F(DesktopAnnotationTest, ViewsKeepTheirAnnotations) {
+    workspace.AttachViewport(new viewport::ViewportWidget);
+    AddOn("modelDatumButton", Face(body, {0, 0, -1}));
+    AddOn("modelDatumButton", Face(body, {1, 0, 0}));
+    ClickAndUse(QStringLiteral("newAnnotationViewButton"), [&](QDialog& panel) {
+        panel.findChild<QLineEdit*>(QStringLiteral("name"))->setText(QStringLiteral("Front"));
+        Accept(panel, {{"which", 2}});
+    });
+    auto views = document::ReadRepresentations(session);
+    ASSERT_NE(views.ActiveView(), nullptr);
+    EXPECT_EQ(views.ActiveView()->name, "Front");
+    EXPECT_TRUE(views.ActiveView()->annotations && views.ActiveView()->annotations->empty());
+    EXPECT_TRUE(views.ActiveView()->camera);
+
+    AddOn("modelDatumButton", Face(body, {0, 1, 0}));
+    EXPECT_EQ(document::ReadRepresentations(session).ActiveView()->annotations->size(), 1U) << "A new one belongs to the view that is shown";
+    ClickAndUse(QStringLiteral("annotationsInViewButton"), [&](QDialog& panel) {
+        auto* list = panel.findChild<QListWidget*>(QStringLiteral("annotations"));
+        ASSERT_EQ(list->count(), 3);
+        EXPECT_EQ(list->item(0)->checkState(), Qt::Unchecked);
+        EXPECT_EQ(list->item(2)->checkState(), Qt::Checked);
+        list->item(0)->setCheckState(Qt::Checked);
+        Accept(panel, {});
+    });
+    EXPECT_EQ(document::ReadRepresentations(session).ActiveView()->annotations->size(), 2U);
+}
+
+TEST_F(DesktopAnnotationTest, WebPageHasWhatIsWritten) {
+    AddOn("modelDatumButton", Face(body, {0, 0, -1}));
+    Select(Face(body, {0, 0, 1}));
+    ClickAndUse(QStringLiteral("modelNoteButton"), [&](QDialog& panel) {
+        panel.findChild<QPlainTextEdit*>(QStringLiteral("text"))->setPlainText(QStringLiteral("</script>{{model}}"));
+        Accept(panel, {});
+    });
+    ClickAndUse(QStringLiteral("annotationSettingsButton"), [&](QDialog& panel) {
+        panel.findChild<QPlainTextEdit*>(QStringLiteral("generalNotes"))->setPlainText(QStringLiteral("Break sharp edges"));
+        Accept(panel, {});
+    });
+    EXPECT_EQ(Set().notes, "Break sharp edges");
+    const QTemporaryDir target;
+    const QString path = target.filePath(QStringLiteral("part.html"));
+    PickFile(path);
+    Click(QStringLiteral("modelWebPageButton"));
+    QFile file(path);
+    ASSERT_TRUE(file.open(QIODevice::ReadOnly)) << refusal;
+    const QByteArray page = file.readAll();
+    if (const QString keep = qEnvironmentVariable("SPARK3D_KEEP_PAGE"); !keep.isEmpty()) { // To look at it in a browser
+        QFile::copy(path, keep);
+    }
+    EXPECT_TRUE(page.contains("\"text\":\"Datum A\""));
+    EXPECT_TRUE(page.contains("\\u003c/script>{{model}}")) << "Texts neither end the script nor get filled";
+    EXPECT_TRUE(page.contains("Break sharp edges"));
+    EXPECT_EQ(page.count("</script>"), 2);
+    EXPECT_FALSE(page.contains("http://") || page.contains("https://")) << "It works without a connection";
+    EXPECT_EQ(page.count("{{"), 1);
+}
+
+TEST_F(DesktopAnnotationTest, InspectionListNumbersAndSaves) {
+    AddOn("modelToleranceButton", Face(body, {0, 0, 1}), {{"value", "0.1"}}, {{"characteristic", 1}});
+    AddOn("modelDatumButton", Face(body, {0, 0, -1}));
+    const QTemporaryDir target;
+    for (const char* name : {"list.csv", "list.qif"}) {
+        const QString path = target.filePath(QString::fromLatin1(name));
+        ClickAndUse(QStringLiteral("inspectionListButton"), [&](QDialog& panel) {
+            auto* list = panel.findChild<QListWidget*>(QStringLiteral("characteristics"));
+            ASSERT_EQ(list->count(), 1) << "A datum is not measured";
+            EXPECT_TRUE(list->item(0)->text().startsWith(QStringLiteral("1: Flatness"))) << list->item(0)->text().toStdString();
+            list->setCurrentRow(0);
+            PickFile(path);
+            Accept(panel, {});
+        });
+        QFile file(path);
+        ASSERT_TRUE(file.open(QIODevice::ReadOnly)) << refusal;
+        EXPECT_TRUE(file.readAll().contains(path.endsWith(QStringLiteral("qif")) ? "<FlatnessCharacteristicDefinition" : "Flatness"));
+    }
+    EXPECT_EQ(Set().items[0].number, 1);
+    EXPECT_EQ(Set().items[1].number, 0);
+}
+
+TEST_F(DesktopAnnotationTest, OpenFacesAreListed) {
+    AddOn("modelDatumButton", Face(body, {0, 0, -1}));
+    ClickAndUse(QStringLiteral("checkControlButton"), [&](QDialog& panel) {
+        auto* list = panel.findChild<QListWidget*>(QStringLiteral("faces"));
+        EXPECT_EQ(list->count(), 5);
+        list->setCurrentRow(2);
+        EXPECT_TRUE(panel.findChild<QLabel*>(QStringLiteral("facts"))->text().contains(QStringLiteral("given: 1")));
+        panel.reject();
+    });
 }
 
 TEST_F(DesktopAnnotationTest, ToleranceHasASecondRowAndGoesAllAround) {

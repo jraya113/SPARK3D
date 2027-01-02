@@ -60,7 +60,7 @@ void OpenInApp(const QString& file, bool mayChange, const Say& say) {
     const QString name = QFileInfo(file).fileName();
     const auto programs = programs::ProgramsFor(file);
     if (programs.empty()) {
-        say(QApplication::translate("main", "None of SPARK3D, Spark Build and Instructor opens %1.").arg(name), true);
+        say(QApplication::translate("main", "None of Spark Designer, Spark Build and %1 opens %2.").arg(programs::NameOf(Program::Instructor), name), true);
         return;
     }
     const auto hasApp = [](Program program) { return !PackageOf(program).isEmpty(); };

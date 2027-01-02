@@ -1194,7 +1194,7 @@ TEST(TopologyIdTest, ShellKeepsOuterFacesAndRefusesUnknownFaces) {
     const auto before = doc.ListFaces("body_1");
     const auto missing = doc.ShellBody("body_1", {"body_1/face/99"}, -1.0);
     EXPECT_FALSE(missing.ok);
-    EXPECT_NE(missing.error.find("body_1/face/99"), std::string::npos) << missing.error;
+    EXPECT_NE(missing.error.find("is gone"), std::string::npos) << missing.error;
 
     const auto top = TopFaceAt(doc, 10.0);
     ASSERT_TRUE(doc.ShellBody("body_1", {top.id}, -1.0).ok);

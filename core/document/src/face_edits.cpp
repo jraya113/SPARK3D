@@ -9,6 +9,7 @@
 #include <algorithm>
 #include <cmath>
 #include <numbers>
+#include <optional>
 #include <set>
 
 namespace spark3d::document {
@@ -155,35 +156,11 @@ Outcome ResizeFillets(const Shape& body, const std::vector<int>& faces, double r
 
 } // namespace
 
-kernel::Result<FeatureOutcome> EvaluateFaceEdit(const FeatureNode& f, const FeatureContext& context) {
-    const BodyView view = context.findBody(f.targetBodyId);
-    if (!view.shape) {
-        return Fail(BodyMissing(f.targetBodyId));
-    }
-    if (f.targetFaceIds.empty()) {
-        return Fail("Select the faces to change");
-    }
-    const Shape& body = *view.shape;
-    std::vector<int> chosen;
-    for (const auto& id : f.targetFaceIds) {
-        const auto target = FindTargetFace(context, f.targetBodyId, id, false);
-        if (!target.face) {
-            return Fail(target.error);
-        }
-        chosen.push_back(target.face->currentIndex);
-    }
-    const auto related = Related(f, body, chosen);
-    if (!related) {
-        return Fail(related.error);
-    }
-    const auto& faces = related.value;
-    const int kind = GetInt(f, param::kKind, 0);
-    if (kind < 0 || kind > static_cast<int>(FaceEdit::Copy)) {
-        return Fail("Unknown change of faces");
-    }
+namespace {
 
-    FaceMotion each;
-    double radius = 0.0;
+std::optional<kernel::Result<FeatureOutcome>> ReadEdit(int kind, FaceMotion& each, const FeatureNode& f,
+                                                       const FeatureContext& context, double& radius, const Shape& body,
+                                                       std::vector<int>& chosen) {
     switch (static_cast<FaceEdit>(kind)) {
     case FaceEdit::Offset: each.offset = Get(f, param::kOffset, 0.0); break;
     case FaceEdit::Move:
@@ -213,24 +190,12 @@ kernel::Result<FeatureOutcome> EvaluateFaceEdit(const FeatureNode& f, const Feat
         break;
     }
     }
+    return std::nullopt;
+}
 
-    if (static_cast<FaceEdit>(kind) == FaceEdit::Copy) {
-        const int count = GetInt(f, param::kCount, 1);
-        if (count < 1 || count > 500) {
-            return Fail("The number of copies must be between 1 and 500");
-        }
-        std::vector<FaceMotion> places;
-        for (int i = 1; i <= count; ++i) {
-            FaceMotion place;
-            place.shift = each.shift * static_cast<double>(i);
-            places.push_back(place);
-        }
-        kernel::TopologyHistory history;
-        const auto copied = kernel::CopyFaces(body, faces.all, places, true, &history);
-        return Done(copied, std::move(history));
-    }
-
-    std::vector<FaceMotion> motions;
+std::optional<kernel::Result<FeatureOutcome>> MoveFaces(const EditedFaces& faces, const FaceMotion& each, double radius,
+                                                        const Shape& body, std::vector<FaceMotion>& motions,
+                                                        kernel::TopologyHistory& history, kernel::Result<kernel::Shape>& moved) {
     for (const int face : faces.all) {
         FaceMotion motion = each;
         motion.face = face;
@@ -251,8 +216,7 @@ kernel::Result<FeatureOutcome> EvaluateFaceEdit(const FeatureNode& f, const Feat
             motion.offset = kernel::IsHollowFace(body, motion.face) ? now - radius : radius - now;
         }
     }
-    kernel::TopologyHistory history;
-    auto moved = kernel::MoveFaces(body, motions, &history);
+    moved = kernel::MoveFaces(body, motions, &history);
     if (moved) {
         return Done(moved, std::move(history));
     }
@@ -263,6 +227,66 @@ kernel::Result<FeatureOutcome> EvaluateFaceEdit(const FeatureNode& f, const Feat
         }
         const auto resized = ResizeFillets(body, all, radius);
         return resized ? resized : Fail(moved.error);
+    }
+    return std::nullopt;
+}
+
+} // namespace
+
+kernel::Result<FeatureOutcome> EvaluateFaceEdit(const FeatureNode& f, const FeatureContext& context) {
+    const BodyView view = context.findBody(f.targetBodyId);
+    if (!view.shape) {
+        return Fail(BodyMissing(f.targetBodyId));
+    }
+    if (f.targetFaceIds.empty()) {
+        return Fail("Select the faces to change");
+    }
+    const Shape& body = *view.shape;
+    std::vector<int> chosen;
+    for (const auto& id : f.targetFaceIds) {
+        const auto target = FindTargetFace(context, f.targetBodyId, id, false);
+        if (!target.face) {
+            return Fail(target.error);
+        }
+        chosen.push_back(target.face->currentIndex);
+    }
+    const auto related = Related(f, body, chosen);
+    if (!related) {
+        return Fail(related.error);
+    }
+    const auto& faces = related.value;
+    const int kind = GetInt(f, param::kKind, 0);
+    if (kind < 0 || kind > static_cast<int>(FaceEdit::Copy)) {
+        return Fail("Unknown change of faces");
+    }
+
+    FaceMotion each;
+    double radius = 0.0;
+    if (auto early = ReadEdit(kind, each, f, context, radius, body, chosen)) {
+        return std::move(*early);
+    }
+
+    if (static_cast<FaceEdit>(kind) == FaceEdit::Copy) {
+        const int count = GetInt(f, param::kCount, 1);
+        if (count < 1 || count > 500) {
+            return Fail("The number of copies must be between 1 and 500");
+        }
+        std::vector<FaceMotion> places;
+        for (int i = 1; i <= count; ++i) {
+            FaceMotion place;
+            place.shift = each.shift * static_cast<double>(i);
+            places.push_back(place);
+        }
+        kernel::TopologyHistory history;
+        const auto copied = kernel::CopyFaces(body, faces.all, places, true, &history);
+        return Done(copied, std::move(history));
+    }
+
+    std::vector<FaceMotion> motions;
+    kernel::TopologyHistory history;
+    kernel::Result<kernel::Shape> moved;
+    if (auto early = MoveFaces(faces, each, radius, body, motions, history, moved)) {
+        return std::move(*early);
     }
     // A single flat face can still grow into others or cut through them, and a whole hole or boss can go
     // somewhere else, where its rim looks different.

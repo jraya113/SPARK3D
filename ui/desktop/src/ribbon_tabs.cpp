@@ -241,6 +241,9 @@ bool DesktopWorkspace::IsSheetTab(int tab) const {
 }
 
 void DesktopWorkspace::GoToTab(int tab) {
+    if (tab == FirstTab()) {
+        OpenEnvironment(tab); // Parts of some workspaces begin in one.
+    }
     ribbon_->setTabVisible(tab, true);
     ribbon_->setCurrentIndex(tab);
 }
@@ -254,7 +257,9 @@ void DesktopWorkspace::OpenEnvironment(int tab) {
 void DesktopWorkspace::CloseEnvironment(int tab) {
     openEnvironments_.erase(tab);
     if (ribbon_->currentIndex() == tab || (tab == drawingTabIndex_ && drawingShown_)) {
-        GoToTab(FirstTab());
+        const int first = FirstTab();
+        const auto model = std::ranges::find(tabUses_, TabUse::Model) - tabUses_.begin();
+        GoToTab(first == tab ? static_cast<int>(model) : first);
     }
     ShowUsableTabs();
     emit StatusMessage(tr("Closed the tab. Everything in it stays in the document."));

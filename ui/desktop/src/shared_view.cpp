@@ -62,7 +62,7 @@ json ToJson(const Vec3& v) { return {v.x, v.y, v.z}; }
 
 } // namespace
 
-kernel::Result<QByteArray> WriteSharedView(const std::vector<SharedPart>& parts, const viewport::CameraState& camera) {
+kernel::Result<QByteArray> WriteSharedView(const std::vector<SharedPart>& parts, const viewport::CameraState& camera, bool withFaces) {
     using Out = kernel::Result<QByteArray>;
     constexpr double kMost = std::numeric_limits<double>::max();
     Vec3 low{kMost, kMost, kMost};
@@ -109,8 +109,17 @@ kernel::Result<QByteArray> WriteSharedView(const std::vector<SharedPart>& parts,
             byColor[own == part.faces.end() ? part.color : own->second].push_back(t);
         }
         json colors = json::array();
+        json faces = json::array();
         std::size_t first = 0;
-        for (const auto& [color, triangles] : byColor) {
+        for (auto& [color, triangles] : byColor) {
+            std::ranges::stable_sort(triangles, {}, [&mesh](std::size_t t) { return mesh.faceOfTriangle[t]; });
+            for (std::size_t i = 0, start = 0; withFaces && i < triangles.size(); ++i) {
+                const int face = mesh.faceOfTriangle[triangles[i]];
+                if (i + 1 == triangles.size() || mesh.faceOfTriangle[triangles[i + 1]] != face) {
+                    faces.push_back({face, first + start * 3, (i + 1 - start) * 3});
+                    start = i + 1;
+                }
+            }
             for (const std::size_t t : triangles) {
                 for (const std::uint32_t corner : mesh.triangles[t]) {
                     numbers.Add(corner);
@@ -126,6 +135,9 @@ kernel::Result<QByteArray> WriteSharedView(const std::vector<SharedPart>& parts,
         }
         data.push_back(numbers.Block(4));
         list.push_back({{"name", part.name}, {"colors", std::move(colors)}, {"data", std::move(data)}});
+        if (withFaces) {
+            list.back()["faces"] = std::move(faces);
+        }
     }
     if (list.empty()) {
         return Out::Failure("No body is visible");
@@ -161,36 +173,37 @@ kernel::Result<QByteArray> WriteSharedView(const std::vector<SharedPart>& parts,
     return Out::Success(std::move(file));
 }
 
-QByteArray DesktopWorkspace::ViewToShare(QString& problem) const {
+std::vector<SharedPart> PartsToShare::Of(const DesktopWorkspace& workspace) {
     std::map<std::string, kernel::Plane3> motions;
-    std::set<std::string> leftOut{hiddenBodies_.begin(), hiddenBodies_.end()};
-    if (exploded_.on) {
-        for (const auto& shift : ExplodedShifts()) {
+    std::set<std::string> leftOut{workspace.hiddenBodies_.begin(), workspace.hiddenBodies_.end()};
+    if (workspace.exploded_.on) {
+        for (const auto& shift : workspace.ExplodedShifts()) {
             motions[shift.bodyId] = shift.motion;
             if (shift.hidden) {
                 leftOut.insert(shift.bodyId);
             }
         }
     } else {
-        motions = {loose_.begin(), loose_.end()};
+        motions = {workspace.loose_.begin(), workspace.loose_.end()};
     }
     std::vector<SharedPart> parts;
-    for (const auto& body : session_.ListBodies()) {
+    for (const auto& body : workspace.session_.ListBodies()) {
         if (leftOut.contains(body.id)) {
             continue;
         }
-        const auto shape = session_.GetBodyShape(body.id);
+        const auto shape = workspace.session_.GetBodyShape(body.id);
         if (!shape) {
             continue;
         }
         SharedPart part;
-        part.name = NameOfPart(body.id).toStdString();
+        part.body = body.id;
+        part.name = workspace.NameOfPart(body.id).toStdString();
         part.shape = shape.value;
         if (const auto motion = motions.find(body.id); motion != motions.end()) {
             part.motion = motion->second;
         }
-        const auto look = std::ranges::find(bodyLooks_, body.id, &viewport::BodyLook::bodyId);
-        if (look != bodyLooks_.end()) {
+        const auto look = std::ranges::find(workspace.bodyLooks_, body.id, &viewport::BodyLook::bodyId);
+        if (look != workspace.bodyLooks_.end()) {
             if (look->color) {
                 part.color = *look->color;
             } else if (const auto* finish = viewport::FindMaterialPreset(look->preset)) {
@@ -200,6 +213,11 @@ QByteArray DesktopWorkspace::ViewToShare(QString& problem) const {
         }
         parts.push_back(std::move(part));
     }
+    return parts;
+}
+
+QByteArray DesktopWorkspace::ViewToShare(QString& problem) const {
+    const auto parts = PartsToShare::Of(*this);
     if (parts.empty()) {
         problem = tr("There is nothing to share. Show at least one body in the 3D view first.");
         return {};

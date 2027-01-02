@@ -59,7 +59,7 @@ Files Building(const Folder&) {
     auto own = bim::BuildingText().Write(building);
     // Openings are cut only into the walls of other programs.
     auto others = own;
-    const std::string name = "'SPARK3D','SPARK3D'";
+    const std::string name = "'Spark Designer','Spark Designer'";
     const auto at = others.find(name);
     if (at == std::string::npos) {
         throw std::logic_error("The file doesn't name its program.");

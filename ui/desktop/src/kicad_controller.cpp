@@ -187,7 +187,7 @@ std::filesystem::path KicadController::Program() {
 #ifdef Q_OS_ANDROID
         workspace_.Refuse(tr("KiCad runs on computers with Windows or Linux, not on this device."));
 #else
-        workspace_.Refuse(tr("KiCad is missing. Install SPARK3D again, or get KiCad from www.kicad.org."));
+        workspace_.Refuse(tr("KiCad is missing. Install Spark Designer again, or get KiCad from www.kicad.org."));
 #endif
     }
     return cli;
@@ -235,7 +235,7 @@ void KicadController::Open(KicadWindow window, const QString& file) {
     connect(test, &QProcess::errorOccurred, this, [this, test](QProcess::ProcessError error) {
         if (error == QProcess::FailedToStart) {
             test->deleteLater();
-            workspace_.Refuse(tr("KiCad could not be started. Install SPARK3D again."));
+            workspace_.Refuse(tr("KiCad could not be started. Install Spark Designer again."));
         }
     });
     test->start(check.front(), check.mid(1));
@@ -243,7 +243,7 @@ void KicadController::Open(KicadWindow window, const QString& file) {
 
 void KicadController::Start(const QStringList& command, const QString& folder) {
     if (!start_(command, folder)) {
-        workspace_.Refuse(tr("KiCad could not be started. Install SPARK3D again."));
+        workspace_.Refuse(tr("KiCad could not be started. Install Spark Designer again."));
     }
 }
 

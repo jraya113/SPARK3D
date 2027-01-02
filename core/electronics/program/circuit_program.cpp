@@ -191,15 +191,8 @@ int OnExit(int, NG_BOOL, NG_BOOL, int, void*) {
     std::exit(WriteError(firstError.empty() ? "The simulator stopped" : firstError));
 }
 
-int Simulate(const std::filesystem::path& job) {
-    std::ifstream in(job, std::ios::binary);
-    const auto content = nlohmann::json::parse(in);
-    auto lines = content.at("netlist").get<std::vector<std::string>>();
-    AvrLibrary library;
-    // They use the library, so they go before it.
-    struct Clear {
-        ~Clear() { controllers.clear(); }
-    } clear;
+/// Starts a controller for each chip. False when the library for AVR chips is missing.
+bool AddControllers(const nlohmann::json& content, AvrLibrary& library) {
     bool isLoaded = false;
     for (const auto& controller : content.at("controllers")) {
         const auto addDisplays = [&content, &controller](ChipController& to) {
@@ -231,11 +224,52 @@ int Simulate(const std::filesystem::path& job) {
             continue;
         }
         if (!isLoaded && !library.Load()) {
-            return WriteError("The part that runs programs of microcontrollers is missing");
+            return false;
         }
         isLoaded = true;
         controllers.push_back(std::make_unique<AvrController>(library, controller));
         addDisplays(*controllers.back());
+    }
+    return true;
+}
+
+int WriteResult(int points, const std::vector<std::string>& names, const std::vector<const double*>& values) {
+    std::ofstream out(resultFile, std::ios::binary);
+    nlohmann::json header{{"points", points}, {"names", names}, {"serial", nlohmann::json::object()}, {"notes", nlohmann::json::array()},
+                          {"screens", nlohmann::json::array()}};
+    for (const auto& controller : controllers) {
+        controller->Finish();
+        if (!controller->Serial().empty()) {
+            header["serial"][controller->Reference()] = controller->Serial();
+        }
+        for (const auto& note : controller->Notes()) {
+            header["notes"].push_back(note);
+        }
+    }
+    for (const auto& controller : controllers) {
+        for (auto& display : controller->Displays()) {
+            header["screens"].push_back(display.Result());
+        }
+    }
+    // A program can send any byte, also ones that are no text.
+    out << header.dump(-1, ' ', false, nlohmann::json::error_handler_t::replace) << '\n';
+    for (const double* signal : values) {
+        out.write(reinterpret_cast<const char*>(signal), static_cast<std::streamsize>(points) * static_cast<std::streamsize>(sizeof(double)));
+    }
+    return out ? 0 : 1;
+}
+
+int Simulate(const std::filesystem::path& job) {
+    std::ifstream in(job, std::ios::binary);
+    const auto content = nlohmann::json::parse(in);
+    auto lines = content.at("netlist").get<std::vector<std::string>>();
+    AvrLibrary library;
+    // They use the library, so they go before it.
+    struct Clear {
+        ~Clear() { controllers.clear(); }
+    } clear;
+    if (!AddControllers(content, library)) {
+        return WriteError("The part that runs programs of microcontrollers is missing");
     }
     std::vector<char*> circuit;
     for (auto& line : lines) {
@@ -272,29 +306,7 @@ int Simulate(const std::filesystem::path& job) {
     if (points < 2 || !firstError.empty()) {
         return WriteError(firstError.empty() ? "There is no result" : firstError);
     }
-    std::ofstream out(resultFile, std::ios::binary);
-    nlohmann::json header{{"points", points}, {"names", names}, {"serial", nlohmann::json::object()}, {"notes", nlohmann::json::array()},
-                          {"screens", nlohmann::json::array()}};
-    for (const auto& controller : controllers) {
-        controller->Finish();
-        if (!controller->Serial().empty()) {
-            header["serial"][controller->Reference()] = controller->Serial();
-        }
-        for (const auto& note : controller->Notes()) {
-            header["notes"].push_back(note);
-        }
-    }
-    for (const auto& controller : controllers) {
-        for (auto& display : controller->Displays()) {
-            header["screens"].push_back(display.Result());
-        }
-    }
-    // A program can send any byte, also ones that are no text.
-    out << header.dump(-1, ' ', false, nlohmann::json::error_handler_t::replace) << '\n';
-    for (const double* signal : values) {
-        out.write(reinterpret_cast<const char*>(signal), static_cast<std::streamsize>(points) * static_cast<std::streamsize>(sizeof(double)));
-    }
-    return out ? 0 : 1;
+    return WriteResult(points, names, values);
 }
 
 int Run(const std::filesystem::path& job, const std::filesystem::path& result) {

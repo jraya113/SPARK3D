@@ -281,136 +281,186 @@ IfcFamilyType Starter(IfcElementType kind) {
 
 } // namespace
 
-bool BuildingForms::AskTypes(IfcDocument& building, const std::string& typeId) {
-    ParameterDialog panel(Tr("Types"), host_.window);
-    Prepare(panel);
-    panel.FitWidth();
+/// The panel for the types of building parts
+class TypePanel {
+public:
+    TypePanel(BuildingForms& forms, IfcDocument& building, const std::string& typeId) : forms_(forms), building_(building), typeId_(typeId) {}
+
+    bool Run();
+
+private:
+    bim::IfcFamilyType Typed();
+    void Tell();
+    void Show();
+    bim::Result<std::string> ChangeTypes(IfcDocument& made);
+
+    BuildingForms& forms_;
+    IfcDocument& building_;
+    const std::string& typeId_;
+    ParameterDialog panel_{BuildingForms::Tr("Types"), forms_.host_.window};
+    QComboBox* kinds_ = nullptr;
+    TypeFields types_{panel_, building_, BuildingForms::Tr("A new type")};
+    QLineEdit* name_ = nullptr;
+    LayerFields layers_{panel_, panel_};
+    QLineEdit* material_ = nullptr;
+    ValueBox* width_ = nullptr;
+    ValueBox* height_ = nullptr;
+    QLineEdit* fire_ = nullptr;
+    ValueBox* cost_ = nullptr;
+    ValueBox* loss_ = nullptr;
+    ValueBox* sun_ = nullptr;
+    ValueBox* light_ = nullptr;
+    std::array<std::pair<const char*, QDoubleSpinBox*>, 3> glass_;
+    QCheckBox* removes_ = nullptr;
+    IfcFamilyType old_;
+};
+
+bool TypePanel::Run() {
+    forms_.Prepare(panel_);
+    panel_.FitWidth();
     QStringList kindNames;
     for (const auto kind : kKinds) {
-        kindNames << Tr(bim::KindName(kind));
+        kindNames << BuildingForms::Tr(bim::KindName(kind));
     }
-    auto* kinds = panel.AddChoice(QStringLiteral("typeKind"), Tr("Kind:"), kindNames);
-    TypeFields types(panel, building, Tr("A new type"));
-    auto* name = panel.AddText(QStringLiteral("typeName"), Tr("Name:"), {});
-    LayerFields layers(panel, panel);
-    auto* material = AddMaterial(panel, QStringLiteral("material"), Tr("Material:"), {});
-    auto* width = panel.AddLength(QStringLiteral("width"), Tr("Width:"), 0.0, 0.0, kFar);
-    auto* height = panel.AddLength(QStringLiteral("height"), Tr("Height:"), 0.0, 0.0, kFar);
-    auto* fire = panel.AddText(QStringLiteral("fireRating"), Tr("Fire rating:"), {});
-    auto* cost = panel.AddNumber(QStringLiteral("cost"), Tr("Cost per m³:"), {}, 0.0, 0.0, 1.0e9, 2);
-    auto* loss = panel.AddNumber(QStringLiteral("heatLoss"), Tr("Heat loss (U-value):"), QStringLiteral(" W/(m² K)"), 0.0, 0.0, 10.0, 2);
-    auto* sun = panel.AddNumber(QStringLiteral("solarGain"), Tr("Heat of the sun (g-value):"), {}, 0.0, 0.0, 1.0, 2);
-    auto* light = panel.AddNumber(QStringLiteral("glassLight"), Tr("Light through it:"), {}, 0.0, 0.0, 1.0, 2);
-    const std::array<std::pair<const char*, QDoubleSpinBox*>, 3> glass{{{bim::kTransmittance, loss}, {bim::kSolarGain, sun}, {bim::kLightTransmission, light}}};
-    for (const auto& [key, box] : glass) {
-        box->setSpecialValueText(Tr("Usual"));
+    kinds_ = panel_.AddChoice(QStringLiteral("typeKind"), BuildingForms::Tr("Kind:"), kindNames);
+    name_ = panel_.AddText(QStringLiteral("typeName"), BuildingForms::Tr("Name:"), {});
+    material_ = AddMaterial(panel_, QStringLiteral("material"), BuildingForms::Tr("Material:"), {});
+    width_ = panel_.AddLength(QStringLiteral("width"), BuildingForms::Tr("Width:"), 0.0, 0.0, kFar);
+    height_ = panel_.AddLength(QStringLiteral("height"), BuildingForms::Tr("Height:"), 0.0, 0.0, kFar);
+    fire_ = panel_.AddText(QStringLiteral("fireRating"), BuildingForms::Tr("Fire rating:"), {});
+    cost_ = panel_.AddNumber(QStringLiteral("cost"), BuildingForms::Tr("Cost per m³:"), {}, 0.0, 0.0, 1.0e9, 2);
+    loss_ = panel_.AddNumber(QStringLiteral("heatLoss"), BuildingForms::Tr("Heat loss (U-value):"), QStringLiteral(" W/(m² K)"), 0.0, 0.0, 10.0, 2);
+    sun_ = panel_.AddNumber(QStringLiteral("solarGain"), BuildingForms::Tr("Heat of the sun (g-value):"), {}, 0.0, 0.0, 1.0, 2);
+    light_ = panel_.AddNumber(QStringLiteral("glassLight"), BuildingForms::Tr("Light through it:"), {}, 0.0, 0.0, 1.0, 2);
+    glass_ = std::array<std::pair<const char*, QDoubleSpinBox*>, 3>{
+        {{bim::kTransmittance, loss_}, {bim::kSolarGain, sun_}, {bim::kLightTransmission, light_}}};
+    for (const auto& [key, box] : glass_) {
+        box->setSpecialValueText(BuildingForms::Tr("Usual"));
     }
-    auto* removes = panel.AddCheck(QStringLiteral("deleteType"), Tr("Delete this type"), false);
+    removes_ = panel_.AddCheck(QStringLiteral("deleteType"), BuildingForms::Tr("Delete this type"), false);
 
-    IfcFamilyType old;
-    const auto typed = [&]() { // What is in the fields
-        IfcFamilyType type = old;
-        type.typeName = TextOf(name);
-        type.fireRating = TextOf(fire);
-        type.unitCostPerM3 = cost->value();
-        for (const auto& [key, box] : glass) {
-            if (box->value() > 0.0) {
-                type.properties[key] = QString::number(box->value(), 'g', 6).toStdString();
-            } else {
-                type.properties.erase(key);
-            }
-        }
-        if (!bim::HasLayers(type.category)) {
-            type.materialName = TextOf(material);
-            type.defaultWidthOrThicknessM = Meters(width);
-            type.defaultHeightOrDepthM = Meters(height);
-            return type;
-        }
-        bim::SetLayers(type, layers.Layers());
-        if (type.layers.size() == 1) {
-            type.layers.clear(); // One material alone is no layer.
-        }
-        return type;
-    };
-    const auto tell = [&]() {
-        const auto type = typed();
-        QStringList facts;
-        if (bim::HasLayers(type.category)) {
-            facts << Tr("%1 thick.").arg(viewport::LengthText(type.defaultWidthOrThicknessM * kMm, panel.Unit()));
-            const double resistance = bim::HeatResistanceOf(layers.Layers());
-            facts << (resistance > 0.0 ? Tr("Thermal resistance %1 m²K/W.").arg(resistance, 0, 'f', 2) : Tr("The thermal resistance is unknown, because a material has no value for it."));
-            facts << (type.category == IfcElementType::Wall ? Tr("The first layer is on the left of the wall, seen from its start.") : Tr("The first layer is on top."));
-        }
-        if (!old.typeId.empty()) {
-            facts << Tr("%1 parts have this type and change with it.").arg(bim::PartsOfType(building, old.typeId));
-        }
-        panel.SetHint(facts.join(QLatin1Char(' ')));
-    };
-    const auto show = [&]() {
-        const auto kind = kKinds[static_cast<std::size_t>(std::max(0, kinds->currentIndex()))];
-        const auto known = building.FindFamilyType(types.Id());
-        old = known ? *known : Starter(kind);
-        const bool isLayered = bim::HasLayers(kind);
-        {
-            const std::array<QSignalBlocker, 10> quiet{QSignalBlocker(loss), QSignalBlocker(sun), QSignalBlocker(light), QSignalBlocker(name), QSignalBlocker(material), QSignalBlocker(width), QSignalBlocker(height),
-                                                      QSignalBlocker(fire), QSignalBlocker(cost), QSignalBlocker(removes)};
-            name->setText(known ? QString::fromStdString(old.typeName) : Tr("%1 type %2").arg(Tr(bim::KindName(kind))).arg(types.Box()->count()));
-            material->setText(QString::fromStdString(old.materialName));
-            width->setValue(old.defaultWidthOrThicknessM * kMm);
-            height->setValue(old.defaultHeightOrDepthM * kMm);
-            fire->setText(QString::fromStdString(old.fireRating));
-            cost->setValue(old.unitCostPerM3);
-            for (const auto& [key, box] : glass) {
-                const auto own = old.properties.find(key);
-                box->setValue(own == old.properties.end() ? 0.0 : bim::NumberOr(own->second, 0.0));
-            }
-            removes->setChecked(false);
-        }
-        layers.Set(old.layers.empty() ? std::vector<TypeLayer>{{old.materialName, old.defaultWidthOrThicknessM}} : old.layers);
-        layers.SetShown(isLayered);
-        const bool isGlass = kind == IfcElementType::Window || kind == IfcElementType::CurtainWall;
-        panel.SetShown(loss, isGlass || kind == IfcElementType::Door);
-        panel.SetShown(sun, isGlass);
-        panel.SetShown(light, isGlass);
-        panel.SetShown(material, !isLayered);
-        panel.SetShown(width, !isLayered);
-        panel.SetShown(height, !isLayered);
-        panel.SetShown(removes, known && bim::PartsOfType(building, old.typeId) == 0);
-        tell();
-        panel.FitSoon();
-    };
-    QObject::connect(types.Box(), &QComboBox::currentIndexChanged, &panel, show);
-    QObject::connect(kinds, &QComboBox::currentIndexChanged, &panel, [&]() { types.SetKind(kKinds[static_cast<std::size_t>(std::max(0, kinds->currentIndex()))]); });
-    QObject::connect(&panel, &ParameterDialog::ValueChanged, &panel, tell);
-    const auto first = building.FindFamilyType(typeId);
+    QObject::connect(types_.Box(), &QComboBox::currentIndexChanged, &panel_, [this]() { Show(); });
+    QObject::connect(kinds_, &QComboBox::currentIndexChanged, &panel_,
+                     [&]() { types_.SetKind(kKinds[static_cast<std::size_t>(std::max(0, kinds_->currentIndex()))]); });
+    QObject::connect(&panel_, &ParameterDialog::ValueChanged, &panel_, [this]() { Tell(); });
+    const auto first = building_.FindFamilyType(typeId_);
     const auto at = first ? std::find(kKinds.begin(), kKinds.end(), first->category) : kKinds.end();
     if (at != kKinds.end()) {
-        const QSignalBlocker quiet(kinds);
-        kinds->setCurrentIndex(static_cast<int>(at - kKinds.begin()));
+        const QSignalBlocker quiet(kinds_);
+        kinds_->setCurrentIndex(static_cast<int>(at - kKinds.begin()));
     }
-    types.SetKind(at != kKinds.end() ? *at : kKinds.front());
-    types.Select(typeId);
-    show();
+    types_.SetKind(at != kKinds.end() ? *at : kKinds.front());
+    types_.Select(typeId_);
+    Show();
 
     std::string none;
-    return Run(panel, building, none, [&](IfcDocument& made) {
-        auto type = typed();
-        if (removes->isChecked() && !type.typeId.empty()) {
-            const auto removed = bim::RemoveType(made, type.typeId);
-            return removed ? Made::Success({}) : Made::Failure(removed.error);
+    return forms_.Run(panel_, building_, none, [this](IfcDocument& made) { return ChangeTypes(made); });
+}
+
+bim::IfcFamilyType TypePanel::Typed() {
+    // What is in the fields
+    IfcFamilyType type = old_;
+    type.typeName = TextOf(name_);
+    type.fireRating = TextOf(fire_);
+    type.unitCostPerM3 = cost_->value();
+    for (const auto& [key, box] : glass_) {
+        if (box->value() > 0.0) {
+            type.properties[key] = QString::number(box->value(), 'g', 6).toStdString();
+        } else {
+            type.properties.erase(key);
         }
-        const bool isTaken = std::any_of(made.FamilyTypes().begin(), made.FamilyTypes().end(), [&](const auto& each) {
-            return each.typeId != type.typeId && each.category == type.category && each.familyName == type.familyName && each.typeName == type.typeName;
-        });
-        if (isTaken) {
-            return Made::Failure(Tr("There is a type with this name already.").toStdString());
+    }
+    if (!bim::HasLayers(type.category)) {
+        type.materialName = TextOf(material_);
+        type.defaultWidthOrThicknessM = Meters(width_);
+        type.defaultHeightOrDepthM = Meters(height_);
+        return type;
+    }
+    bim::SetLayers(type, layers_.Layers());
+    if (type.layers.size() == 1) {
+        type.layers.clear(); // One material alone is no layer.
+    }
+    return type;
+}
+
+void TypePanel::Tell() {
+    const auto type = Typed();
+    QStringList facts;
+    if (bim::HasLayers(type.category)) {
+        facts << BuildingForms::Tr("%1 thick.").arg(viewport::LengthText(type.defaultWidthOrThicknessM * kMm, panel_.Unit()));
+        const double resistance = bim::HeatResistanceOf(layers_.Layers());
+        facts << (resistance > 0.0
+                      ? BuildingForms::Tr("Thermal resistance %1 m²K/W.").arg(resistance, 0, 'f', 2)
+                      : BuildingForms::Tr("The thermal resistance is unknown, because a material has no value for it."));
+        facts << (type.category == IfcElementType::Wall
+                      ? BuildingForms::Tr("The first layer is on the left of the wall, seen from its start.")
+                      : BuildingForms::Tr("The first layer is on top."));
+    }
+    if (!old_.typeId.empty()) {
+        facts << BuildingForms::Tr("%1 parts have this type and change with it.").arg(bim::PartsOfType(building_, old_.typeId));
+    }
+    panel_.SetHint(facts.join(QLatin1Char(' ')));
+}
+
+void TypePanel::Show() {
+    const auto kind = kKinds[static_cast<std::size_t>(std::max(0, kinds_->currentIndex()))];
+    const auto known = building_.FindFamilyType(types_.Id());
+    old_ = known ? *known : Starter(kind);
+    const bool isLayered = bim::HasLayers(kind);
+    {
+        const std::array<QSignalBlocker, 10> quiet{QSignalBlocker(loss_), QSignalBlocker(sun_), QSignalBlocker(light_),
+                                                   QSignalBlocker(name_), QSignalBlocker(material_), QSignalBlocker(width_),
+                                                   QSignalBlocker(height_), QSignalBlocker(fire_), QSignalBlocker(cost_),
+                                                   QSignalBlocker(removes_)};
+        name_->setText(
+            known ? QString::fromStdString(old_.typeName)
+                  : BuildingForms::Tr("%1 type %2").arg(BuildingForms::Tr(bim::KindName(kind))).arg(types_.Box()->count()));
+        material_->setText(QString::fromStdString(old_.materialName));
+        width_->setValue(old_.defaultWidthOrThicknessM * kMm);
+        height_->setValue(old_.defaultHeightOrDepthM * kMm);
+        fire_->setText(QString::fromStdString(old_.fireRating));
+        cost_->setValue(old_.unitCostPerM3);
+        for (const auto& [key, box] : glass_) {
+            const auto own = old_.properties.find(key);
+            box->setValue(own == old_.properties.end() ? 0.0 : bim::NumberOr(own->second, 0.0));
         }
-        if (type.typeId.empty()) {
-            type.typeId = bim::NewTypeId(made);
-        }
-        const auto stored = bim::StoreType(made, type);
-        return stored ? Made::Success(type.typeId) : Made::Failure(stored.error);
+        removes_->setChecked(false);
+    }
+    layers_.Set(old_.layers.empty() ? std::vector<TypeLayer>{{old_.materialName, old_.defaultWidthOrThicknessM}} : old_.layers);
+    layers_.SetShown(isLayered);
+    const bool isGlass = kind == IfcElementType::Window || kind == IfcElementType::CurtainWall;
+    panel_.SetShown(loss_, isGlass || kind == IfcElementType::Door);
+    panel_.SetShown(sun_, isGlass);
+    panel_.SetShown(light_, isGlass);
+    panel_.SetShown(material_, !isLayered);
+    panel_.SetShown(width_, !isLayered);
+    panel_.SetShown(height_, !isLayered);
+    panel_.SetShown(removes_, known && bim::PartsOfType(building_, old_.typeId) == 0);
+    Tell();
+    panel_.FitSoon();
+}
+
+bim::Result<std::string> TypePanel::ChangeTypes(IfcDocument& made) {
+    auto type = Typed();
+    if (removes_->isChecked() && !type.typeId.empty()) {
+        const auto removed = bim::RemoveType(made, type.typeId);
+        return removed ? Made::Success({}) : Made::Failure(removed.error);
+    }
+    const bool isTaken = std::any_of(made.FamilyTypes().begin(), made.FamilyTypes().end(), [&](const auto& each) {
+        return each.typeId != type.typeId && each.category == type.category && each.familyName == type.familyName && each.typeName == type.typeName;
     });
+    if (isTaken) {
+        return Made::Failure(BuildingForms::Tr("There is a type with this name already.").toStdString());
+    }
+    if (type.typeId.empty()) {
+        type.typeId = bim::NewTypeId(made);
+    }
+    const auto stored = bim::StoreType(made, type);
+    return stored ? Made::Success(type.typeId) : Made::Failure(stored.error);
+}
+
+bool BuildingForms::AskTypes(IfcDocument& building, const std::string& typeId) {
+    return TypePanel(*this, building, typeId).Run();
 }
 
 } // namespace spark3d::ui::desktop

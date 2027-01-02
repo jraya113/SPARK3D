@@ -83,18 +83,35 @@ TEST(VaultProgramsTest, EachFileOpensInTheProgramThatItBelongsTo) {
 }
 
 TEST(VaultProgramsTest, ReadsTheCommandOfAFileType) {
-    EXPECT_EQ(ProgramInCommand(QStringLiteral(R"("C:\My Programs\SPARK3D.exe" "%1")")), QStringLiteral(R"(C:\My Programs\SPARK3D.exe)"));
-    EXPECT_EQ(ProgramInCommand(QStringLiteral(R"(C:\SPARK3D.exe %1)")), QStringLiteral(R"(C:\SPARK3D.exe)"));
+    EXPECT_EQ(ProgramInCommand(QStringLiteral(R"("C:\My Programs\SparkDesigner.exe" "%1")")), QStringLiteral(R"(C:\My Programs\SparkDesigner.exe)"));
+    EXPECT_EQ(ProgramInCommand(QStringLiteral(R"(C:\SparkDesigner.exe %1)")), QStringLiteral(R"(C:\SparkDesigner.exe)"));
     EXPECT_TRUE(ProgramInCommand({}).isEmpty());
     EXPECT_TRUE(ProgramInCommand(QStringLiteral("\"broken")).isEmpty());
+}
+
+TEST(VaultProgramsTest, FindsTheDesignerUnderItsNameAndTheOneBefore) {
+    EXPECT_EQ(NameOf(Program::Spark3d), QStringLiteral("Spark Designer"));
+    const auto names = FileNamesOf(Program::Spark3d);
+    ASSERT_EQ(names.size(), 4);
+    EXPECT_TRUE(names[0].startsWith(QStringLiteral("SparkDesigner")));
+    EXPECT_TRUE(names[2].startsWith(QStringLiteral("SPARK") + QStringLiteral("3D")));
+}
+
+TEST(VaultProgramsTest, FindsTheProgramForInstructionsUnderItsNameAndTheOneBefore) {
+    EXPECT_EQ(NameOf(Program::Instructor), QStringLiteral("Spark Assembler"));
+    const auto names = FileNamesOf(Program::Instructor);
+    ASSERT_EQ(names.size(), 4);
+    EXPECT_TRUE(names[0].startsWith(QStringLiteral("SparkAssemblerAuthor")));
+    EXPECT_TRUE(names[1].startsWith(QStringLiteral("SparkAssemblerOperator")));
+    EXPECT_TRUE(names[2].startsWith(QStringLiteral("InstructorAuthor")));
 }
 
 #ifdef Q_OS_LINUX
 TEST(VaultProgramsTest, FindsTheAppImageThatTheMenuStarts) {
     const QTemporaryDir home;
-    const QString program = home.filePath(QStringLiteral("SPARK3D new.AppImage"));
+    const QString program = home.filePath(QStringLiteral("Spark Designer new.AppImage"));
     Write(program, "x", true);
-    Write(home.filePath(QStringLiteral("applications/spark3d.desktop")), "[Desktop Entry]\nExec=\"" + program.toUtf8() + "\" %f\n");
+    Write(home.filePath(QStringLiteral("applications/spark-designer.desktop")), "[Desktop Entry]\nExec=\"" + program.toUtf8() + "\" %f\n");
     const QByteArray before = qgetenv("XDG_DATA_HOME");
     qputenv("XDG_DATA_HOME", home.path().toUtf8());
     const QString found = FindProgram(Program::Spark3d);
@@ -102,7 +119,7 @@ TEST(VaultProgramsTest, FindsTheAppImageThatTheMenuStarts) {
     const QString afterwards = FindProgram(Program::Spark3d);
     before.isNull() ? qunsetenv("XDG_DATA_HOME") : qputenv("XDG_DATA_HOME", before);
     if (!afterwards.isEmpty()) {
-        GTEST_SKIP() << "SPARK3D is installed here, and comes first";
+        GTEST_SKIP() << "Spark Designer is installed here, and comes first";
     }
     EXPECT_EQ(found, program);
 }
@@ -253,7 +270,7 @@ TEST_F(VaultAppTest, HasAManualOfItsOwn) {
         }
     }
     const QString text = manual.Markdown();
-    EXPECT_FALSE(text.contains(QRegularExpression(QStringLiteral("\\{(app|either|include|key)"))));
+    EXPECT_FALSE(text.contains(QRegularExpression(QStringLiteral("\\{(app|instructor|either|include|key)"))));
     EXPECT_TRUE(text.contains(QStringLiteral("Spark Vault signs in to Google Drive itself.")));
     EXPECT_EQ(manual.Find(QStringLiteral("extrudeButton")), nullptr); // It is not the manual of SPARK3D.
     // Every link that was written for it leads somewhere. Those in the chapters from the other manual can become words.
@@ -319,7 +336,7 @@ TEST_F(VaultAppTest, OpensItsManualAndAbout) {
     }
     // The packages at the end are those of the whole build, and the window says so. A build without vcpkg has none.
     const qsizetype packages = text.lastIndexOf(QStringLiteral("\nAll packages\n"));
-    EXPECT_TRUE(packages < 0 || text.sliced(packages).contains(QStringLiteral("Some of them are only in SPARK3D")));
+    EXPECT_TRUE(packages < 0 || text.sliced(packages).contains(QStringLiteral("Some of them are only in Spark Designer")));
     const QString software = text.first(packages < 0 ? text.size() : packages);
     for (const auto* absent : {"whisper.cpp", "OpenFOAM", "JSBSim", "Chrono", "GoogleTest", "Peregrine", "In Spark Vault\n"}) {
         EXPECT_FALSE(software.contains(QLatin1String(absent))) << absent;
@@ -365,14 +382,14 @@ TEST_F(VaultAppTest, OpensFilesInBothPrograms) {
     EXPECT_EQ(started, (decltype(started){{instructor, copy("Pump.winst")}}));
     run("openInSpark3dButton");
     EXPECT_TRUE(started.empty());
-    EXPECT_EQ(Error(), QStringLiteral("SPARK3D cannot open Pump.winst."));
+    EXPECT_EQ(Error(), QStringLiteral("Spark Designer cannot open Pump.winst."));
 
     Select("Pump.stl");
     run("openInInstructorButton");
     EXPECT_TRUE(started.empty());
     starts = false;
     run("pdmOpenButton");
-    EXPECT_TRUE(Error().startsWith(QStringLiteral("SPARK3D did not start"))) << Error().toStdString();
+    EXPECT_TRUE(Error().startsWith(QStringLiteral("Spark Designer did not start"))) << Error().toStdString();
 }
 
 TEST_F(VaultAppTest, NeverStartsAnUnknownFile) {
@@ -397,7 +414,7 @@ TEST_F(VaultAppTest, AsksWhereAMissingProgramIs) {
     Select("Pump.winst");
     Next("programMissing", [](QDialog& box) {
         EXPECT_NE(box.findChild<QPushButton*>(QStringLiteral("findProgram")), nullptr);
-        EXPECT_TRUE(dynamic_cast<QMessageBox&>(box).text().startsWith(QStringLiteral("Instructor")));
+        EXPECT_TRUE(dynamic_cast<QMessageBox&>(box).text().startsWith(QStringLiteral("Spark Assembler")));
         box.reject();
     });
     Button("pdmOpenButton")->click();
@@ -469,7 +486,7 @@ private:
 TEST(OpenHandoverTest, AFileGoesToTheOpenWindow) {
     using ui::desktop::OpenInRunning;
     const QTemporaryDir folder;
-    const QString program = folder.filePath(QStringLiteral("SPARK3D"));
+    const QString program = folder.filePath(QStringLiteral("Spark Designer"));
     const QString other = folder.filePath(QStringLiteral("older"));
     const QString file = folder.filePath(QStringLiteral("M\u00fchle 1.SPARK"));
     for (const auto& path : {program, other, file}) {
@@ -496,6 +513,8 @@ TEST(OpenHandoverTest, AFileGoesToTheOpenWindow) {
 TEST_F(VaultAppTest, KeepsTheThemeOfSpark3d) {
     Button("darkThemeButton")->click();
     EXPECT_TRUE(spark3d::ui::desktop::Settings().value(QStringLiteral("darkTheme")).toBool());
+    Button("blueprintThemeButton")->click();
+    EXPECT_EQ(spark3d::ui::desktop::Settings().value(QStringLiteral("theme")).toString(), QStringLiteral("blueprint"));
     Button("lightThemeButton")->click();
     EXPECT_FALSE(spark3d::ui::desktop::Settings().value(QStringLiteral("darkTheme")).toBool());
 }

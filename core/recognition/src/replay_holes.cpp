@@ -74,39 +74,97 @@ double Replay::VolumeInDrill(const TopoDS_Shape& shape, const gp_Pnt& at, const 
     return shared.IsNull() ? 0.0 : VolumeOf(shared);
 }
 
-void Replay::Hole(const Json& what) {
-    const Json& shape = At(what, "shape");
-    const auto diameter = design_.Number(At(shape, "diameter"));
-    if (Kind(shape) != "bore" || !diameter || !HasBody()) {
+/// Makes the holes of a design history again
+class HoleReplay {
+public:
+    HoleReplay(Replay& replay, const Json& what) : replay_(replay), what_(what) {}
+
+    void Run();
+
+private:
+    void ReadPlaces();
+    void ReadDepth();
+
+    Replay& replay_;
+    const Json& what_;
+    const Json* shape_ = nullptr;
+    std::optional<double> diameter_;
+    std::vector<gp_Pnt> places_;
+    std::optional<gp_Dir> into_;
+    bool knowsWay_ = false;
+    PlacedSketch sketch_;
+    FeatureNode base_;
+    std::vector<Replay::Candidate> candidates_;
+    bool compare_ = false;
+};
+
+void HoleReplay::Run() {
+    shape_ = &At(what_, "shape");
+    diameter_ = replay_.design_.Number(At((*shape_), "diameter"));
+    if (Kind((*shape_)) != "bore" || !diameter_ || !replay_.HasBody()) {
         throw Problem{"holes of this shape are not supported yet"};
     }
-    Refuse(shape, {{"taper", "a taper"}, {"near_chamfer", "a bevelled end"}, {"neck_chamfer", "a bevelled end"}, {"far_chamfer", "a bevelled end"}});
+    Replay::Refuse((*shape_), {{"taper", "a taper"},
+                               {"near_chamfer", "a bevelled end"},
+                               {"neck_chamfer", "a bevelled end"},
+                               {"far_chamfer", "a bevelled end"}});
 
+    ReadPlaces();
+
+    base_ = replay_.Step(FeatureType::Hole, "Hole");
+    base_.referenceFeatureId = sketch_.feature;
+    const Json& head = At((*shape_), "head");
+    const auto wide = replay_.design_.Number(At(head, {"value", "diameter"}));
+    const auto deep = replay_.design_.Number(At(head, {"value", "depth"}));
+    const auto cone = replay_.design_.Number(At(head, {"value", "angle"}));
+    auto type = kernel::HoleType::Simple;
+    if (Kind(head) == "countersink" && wide && cone) {
+        type = kernel::HoleType::Countersink;
+        base_.parameters[param::kHeadAngleDeg] = Clean(*cone * kDegrees);
+    } else if ((Kind(head) == "counterbore" || Kind(head) == "spotface") && wide && deep) {
+        type = kernel::HoleType::Counterbore;
+        base_.parameters[param::kHeadDepth] = Clean(*deep);
+    } else if (!head.is_null() && Kind(head) != "plain") {
+        throw Problem{"holes with this kind of head are not supported yet"};
+    }
+    if (type != kernel::HoleType::Simple) {
+        base_.parameters[param::kHeadDiameter] = Clean(*wide);
+    }
+    base_.parameters[param::kKind] = AsNumber(type);
+    base_.parameters[param::kDiameter] = Clean(*diameter_);
+    if (const auto thread = Replay::ThreadIn(replay_.design_.Words(At(what_, {"thread", "standard", "size"})), Clean(*diameter_))) {
+        base_.parameters[param::kDiameter] = thread->first;
+        base_.parameters[param::kPitch] = thread->second;
+        base_.parameters[param::kTapped] = 1.0;
+    }
+
+    ReadDepth();
+    replay_.AddOneOf(candidates_, compare_ || !knowsWay_, "the holes could not be drilled");
+}
+
+void HoleReplay::ReadPlaces() {
     // Where the holes are.
-    std::vector<gp_Pnt> places;
     std::string sketchId;
-    std::optional<gp_Dir> into;
-    bool knowsWay = false;
-    const Json& positions = At(what, "positions");
+    const Json& positions = At(what_, "positions");
     if (Kind(positions) == "points") {
         const auto picks = Design::PicksOf(At(positions, {"value", "points"}));
         for (const auto& pick : picks) {
             if (pick.kind == "sketch_entity") {
-                if (const auto p = design_.SketchPointOf(Text(*pick.target))) {
-                    places.push_back(*p);
+                if (const auto p = replay_.design_.SketchPointOf(Text(*pick.target))) {
+                    places_.push_back(*p);
                 }
             }
         }
-        if (places.empty()) {
-            sketchId = SketchOf(picks);
-            const auto drawn = design_.SketchOf(sketchId);
+        if (places_.empty()) {
+            sketchId = Replay::SketchOf(picks);
+            const auto drawn = replay_.design_.SketchOf(sketchId);
             if (!drawn || drawn->marks.empty()) {
                 throw Problem{"the places of its holes could not be read"};
             }
-            places = drawn->marks;
-            into = drawn->normal.Reversed();
-        } else if (const auto drawn = design_.SketchOf(design_.SketchWith(Text(*picks.front().target)))) {
-            into = drawn->normal.Reversed();
+            places_ = drawn->marks;
+            into_ = drawn->normal.Reversed();
+        } else if (const auto drawn = replay_.design_.SketchOf(replay_.design_.SketchWith(Text(*picks.front().target)))) {
+            into_ = drawn->normal.Reversed();
         }
     } else if (Kind(positions) == "placed" && At(positions, "value").is_array()) {
         for (const auto& place : At(positions, "value")) {
@@ -114,85 +172,59 @@ void Replay::Hole(const Json& what) {
             if (!p) {
                 throw Problem{"the places of its holes could not be read"};
             }
-            places.push_back(*p);
+            places_.push_back(*p);
         }
     }
-    if (const auto way = Design::DirectionIn(At(what, {"direction", "resolved"}))) {
-        into = way;
-        knowsWay = true;
+    if (const auto way = Design::DirectionIn(At(what_, {"direction", "resolved"}))) {
+        into_ = way;
+        knowsWay_ = true;
     }
-    if (places.empty() || !into) {
+    if (places_.empty() || !into_) {
         throw Problem{"the places of its holes could not be read"};
     }
-    const auto all = places;
-    places = WithoutLoosePoints(places, *into, *diameter);
-    if (places.empty()) {
-        places = all; // The finished part shows none of the holes.
+    const auto all = places_;
+    places_ = replay_.WithoutLoosePoints(places_, *into_, *diameter_);
+    if (places_.empty()) {
+        places_ = all; // The finished part shows none of the holes.
     }
-    std::erase_if(places, [&](const gp_Pnt& at) {
-        return VolumeInDrill(original_, at, *into, *diameter) > VolumeInDrill(Body(), at, *into, *diameter) - 1.0e-6;
+    std::erase_if(places_, [&](const gp_Pnt& at) {
+        return Replay::VolumeInDrill(replay_.original_, at, *into_, *diameter_) >
+               Replay::VolumeInDrill(replay_.Body(), at, *into_, *diameter_) - 1.0e-6;
     });
-    if (places.empty()) {
+    if (places_.empty()) {
         throw NoEffect{};
     }
-    const auto sketch = Marks(sketchId, places, *into);
+    sketch_ = replay_.Marks(sketchId, places_, *into_);
+}
 
-    FeatureNode base = Step(FeatureType::Hole, "Hole");
-    base.referenceFeatureId = sketch.feature;
-    const Json& head = At(shape, "head");
-    const auto wide = design_.Number(At(head, {"value", "diameter"}));
-    const auto deep = design_.Number(At(head, {"value", "depth"}));
-    const auto cone = design_.Number(At(head, {"value", "angle"}));
-    auto type = kernel::HoleType::Simple;
-    if (Kind(head) == "countersink" && wide && cone) {
-        type = kernel::HoleType::Countersink;
-        base.parameters[param::kHeadAngleDeg] = Clean(*cone * kDegrees);
-    } else if ((Kind(head) == "counterbore" || Kind(head) == "spotface") && wide && deep) {
-        type = kernel::HoleType::Counterbore;
-        base.parameters[param::kHeadDepth] = Clean(*deep);
-    } else if (!head.is_null() && Kind(head) != "plain") {
-        throw Problem{"holes with this kind of head are not supported yet"};
-    }
-    if (type != kernel::HoleType::Simple) {
-        base.parameters[param::kHeadDiameter] = Clean(*wide);
-    }
-    base.parameters[param::kKind] = AsNumber(type);
-    base.parameters[param::kDiameter] = Clean(*diameter);
-    if (const auto thread = ThreadIn(design_.Words(At(what, {"thread", "standard", "size"})), Clean(*diameter))) {
-        base.parameters[param::kDiameter] = thread->first;
-        base.parameters[param::kPitch] = thread->second;
-        base.parameters[param::kTapped] = 1.0;
-    }
-
-    const Json& extent = At(what, "extent");
-    const auto depth = design_.Number(At(extent, "value"));
-    const Json& bottom = At(shape, "bottom");
-    const double tip = Kind(bottom) == "drill_point" ? design_.Number(At(bottom, {"value", "angle"})).value_or(0.0) : 0.0;
-    std::vector<Candidate> candidates;
-    bool compare = false;
-    const bool isAhead = DirectionOf(sketch.plane.normal).Dot(*into) > 0.0;
+void HoleReplay::ReadDepth() {
+    const Json& extent = At(what_, "extent");
+    const auto depth = replay_.design_.Number(At(extent, "value"));
+    const Json& bottom = At((*shape_), "bottom");
+    const double tip = Kind(bottom) == "drill_point" ? replay_.design_.Number(At(bottom, {"value", "angle"})).value_or(0.0) : 0.0;
+    const bool isAhead = DirectionOf(sketch_.plane.normal).Dot(*into_) > 0.0;
     for (const bool ahead : {isAhead, !isAhead}) {
-        if (ahead != isAhead && knowsWay) {
+        if (ahead != isAhead && knowsWay_) {
             break;
         }
-        FeatureNode f = base;
+        FeatureNode f = base_;
         f.parameters[param::kFlipped] = ahead ? 1.0 : 0.0;
         const auto offer = [&](double length, bool pointed) {
             f.parameters[param::kDepth] = Clean(length);
             f.parameters[param::kPointAngleDeg] = pointed ? Clean(tip * kDegrees) : 0.0;
-            candidates.push_back({f});
+            candidates_.push_back({f});
         };
         if (Kind(extent) == "amount" && depth && *depth > 0.0) {
             const bool toTip = Text(At(bottom, {"value", "depth_to"})) == "tip";
-            offer(toTip && tip > 0.0 ? *depth - 0.5 * *diameter / std::tan(0.5 * tip) : *depth, tip > 0.0);
+            offer(toTip && tip > 0.0 ? *depth - 0.5 * *diameter_ / std::tan(0.5 * tip) : *depth, tip > 0.0);
             continue;
         }
         f.parameters[param::kThroughAll] = 1.0;
-        candidates.push_back({f});
+        candidates_.push_back({f});
         if (Kind(extent) != "through_all") {
-            compare = true;
+            compare_ = true;
             f.parameters[param::kThroughAll] = 0.0;
-            for (const double length : DepthsIn(places.front(), ahead == isAhead ? *into : into->Reversed(), *diameter)) {
+            for (const double length : replay_.DepthsIn(places_.front(), ahead == isAhead ? *into_ : into_->Reversed(), *diameter_)) {
                 offer(length, false);
                 if (tip > 0.0) {
                     offer(length, true);
@@ -200,7 +232,10 @@ void Replay::Hole(const Json& what) {
             }
         }
     }
-    AddOneOf(candidates, compare || !knowsWay, "the holes could not be drilled");
+}
+
+void Replay::Hole(const Json& what) {
+    HoleReplay(*this, what).Run();
 }
 
 double Replay::SetRow(FeatureNode& f, const gp_Dir& way, std::size_t which) const {

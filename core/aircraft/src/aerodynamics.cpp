@@ -233,7 +233,7 @@ kernel::Result<Aerodynamics> AnalyzeAirplane(const fs::path& program, const Airp
     std::error_code ec;
     const fs::path executable = fs::absolute(program, ec);
     if (ec || !fs::is_regular_file(executable, ec)) {
-        return Out::Failure("The program that calculates the airflow is missing. Install SPARK3D again");
+        return Out::Failure("The program that calculates the airflow is missing. Install Spark Designer again");
     }
     const process::TemporaryFolder folder("spark3d_air_");
     if (folder.Path().empty()) {

@@ -180,124 +180,169 @@ void DrawingTableCommands::EditPartsList(int id) {
     });
 }
 
+/// The panel of a table with own texts
+class TableEditing {
+public:
+    TableEditing(DrawingTableCommands& workspace, int id) : workspace_(workspace), id_(id) {}
+
+    void Run();
+
+private:
+    int Here(bool row);
+    void Button(const char* name, const QString& text, auto run);
+    void AddRowButtons();
+    void OnReadTable(QTableWidget* table);
+    void OnPasteChosen(QTableWidget* table);
+    void Change(Drawing& drawing, Sheet& sheet);
+
+    DrawingTableCommands& workspace_;
+    int id_;
+    ParameterDialog panel_{id_ == 0 ? DrawingTableCommands::tr("Custom Table") : DrawingTableCommands::tr("Edit Table"), &workspace_.workspace_};
+    QTableWidget* table_ = nullptr;
+    QWidget* buttons_ = nullptr;
+    QGridLayout* grid_ = nullptr;
+    int shown_ = 0;
+};
+
+void TableEditing::Run() {
+    table_ = new QTableWidget(4, 3, &panel_);
+    table_->setObjectName(QStringLiteral("cells"));
+    table_->setMinimumSize(250, 220);
+    table_->horizontalHeader()->setDefaultSectionSize(90);
+    table_->horizontalHeader()->hide();
+    table_->setToolTip(DrawingTableCommands::tr("The first row holds the headings. Ctrl+V pastes cells from a spreadsheet"));
+    panel_.AddWidget(table_);
+    if (id_ == 0) {
+        Fill(*table_, 0, 0,
+             {{DrawingTableCommands::tr("Item").toStdString(), DrawingTableCommands::tr("Description").toStdString(),
+               DrawingTableCommands::tr("Value").toStdString()}});
+    } else {
+        const auto& cells = drawing::FindTable(workspace_.workspace_.drawingCanvas_->CurrentSheet(), id_)->cells;
+        table_->setRowCount(static_cast<int>(cells.size()));
+        table_->setColumnCount(static_cast<int>(cells.front().size()));
+        Fill(*table_, 0, 0, cells);
+    }
+    buttons_ = new QWidget(&panel_);
+    grid_ = new QGridLayout(buttons_);
+    grid_->setContentsMargins(0, 0, 0, 0);
+    panel_.AddWidget(buttons_);
+    AddRowButtons();
+    Button("readTable", DrawingTableCommands::tr("Read CSV File..."), [this, table = table_] { OnReadTable(table); });
+    auto* paste = new QShortcut(QKeySequence::Paste, table_);
+    paste->setContext(Qt::WidgetShortcut);
+    QObject::connect(paste, &QShortcut::activated, &panel_, [this, table = table_] { OnPasteChosen(table); });
+    QObject::connect(table_, &QTableWidget::cellChanged, &panel_, [this]() { emit panel_.ValueChanged(); });
+
+    shown_ = id_;
+    if (workspace_.workspace_.RunDrawingPanel(
+            panel_, id_ == 0 ? DrawingTableCommands::tr("Custom Table") : DrawingTableCommands::tr("Edit Table"),
+            [this](Drawing& drawing, Sheet& sheet) { Change(drawing, sheet); })) {
+        workspace_.workspace_.drawingCanvas_->SelectItem(shown_);
+    }
+}
+
+int TableEditing::Here(bool row) {
+    return row ? std::max(0, table_->currentRow()) : std::max(0, table_->currentColumn());
+}
+
+void TableEditing::Button(const char* name, const QString& text, auto run) {
+    auto* made = new QPushButton(text, buttons_);
+    made->setObjectName(QString::fromLatin1(name));
+    made->setAutoDefault(false);
+    const int count = grid_->count();
+    grid_->addWidget(made, count / 2, count % 2);
+    workspace_.connect(made, &QPushButton::clicked, &panel_, [this, table = table_, run]() {
+        {
+            const QSignalBlocker quiet(table);
+            run();
+        }
+        table->viewport()->update();
+        emit panel_.ValueChanged();
+    });
+}
+
+void TableEditing::AddRowButtons() {
+    Button("addRow", DrawingTableCommands::tr("Add Row"), [this, table = table_]() {
+        if (table->rowCount() < kMostRows) {
+            table->insertRow(table->currentRow() < 0 ? table->rowCount() : Here(true) + 1);
+        }
+    });
+    Button("addColumn", DrawingTableCommands::tr("Add Column"), [this, table = table_]() {
+        if (table->columnCount() < kMostColumns) {
+            table->insertColumn(table->currentColumn() < 0 ? table->columnCount() : Here(false) + 1);
+        }
+    });
+    Button("removeRow", DrawingTableCommands::tr("Remove Row"), [this, table = table_]() {
+        if (table->rowCount() > 1) {
+            table->removeRow(table->currentRow() < 0 ? table->rowCount() - 1 : Here(true));
+        }
+    });
+    Button("removeColumn", DrawingTableCommands::tr("Remove Column"), [this, table = table_]() {
+        if (table->columnCount() > 1) {
+            table->removeColumn(table->currentColumn() < 0 ? table->columnCount() - 1 : Here(false));
+        }
+    });
+}
+
+void TableEditing::OnReadTable(QTableWidget* table) {
+    const QString file = files::OpenFileName(&workspace_.workspace_, DrawingTableCommands::tr("Read Table"), QString(),
+                                             DrawingTableCommands::tr("Tables (*.csv *.txt)"));
+    picked::File source(file);
+    if (file.isEmpty() || !source.open(QIODevice::ReadOnly)) {
+        return;
+    }
+    const auto read = document::ReadCsv(source.read(1'000'000).toStdString());
+    if (!read || read.value.rows.empty()) {
+        panel_.SetMessage(read ? DrawingTableCommands::tr("The file is empty.") : QString::fromStdString(read.error));
+        return;
+    }
+    table->clear();
+    table->setRowCount(1);
+    table->setColumnCount(1);
+    Fill(*table, 0, 0, read.value.rows);
+}
+
+void TableEditing::OnPasteChosen(QTableWidget* table) {
+    std::vector<std::vector<std::string>> rows;
+    for (const auto& line : QApplication::clipboard()->text().remove(QLatin1Char('\r')).split(QLatin1Char('\n'))) {
+        auto& row = rows.emplace_back();
+        for (const auto& cell : line.split(QLatin1Char('\t'))) {
+            row.push_back(cell.toStdString());
+        }
+    }
+    if (rows.size() > 1 && rows.back() == std::vector<std::string>{""}) {
+        rows.pop_back(); // A spreadsheet ends its last row too.
+    }
+    {
+        const QSignalBlocker quiet(table);
+        Fill(*table, Here(true), Here(false), rows);
+    }
+    table->viewport()->update();
+    emit panel_.ValueChanged();
+}
+
+void TableEditing::Change(Drawing& drawing, Sheet& sheet) {
+    std::vector<std::vector<std::string>> cells;
+    for (int row = 0; row < table_->rowCount(); ++row) {
+        auto& texts = cells.emplace_back();
+        for (int column = 0; column < table_->columnCount(); ++column) {
+            texts.push_back(CellText(*table_, row, column).toStdString());
+        }
+    }
+    if (id_ == 0) {
+        const auto kind = drawing::TableKind::Custom;
+        drawing::Table made{0, kind, drawing::TablePlace(sheet, kind), 0, {}, {}};
+        made.cells = std::move(cells);
+        shown_ = drawing::AddTable(drawing, sheet, std::move(made));
+    } else {
+        drawing::FindTable(sheet, id_)->cells = std::move(cells);
+    }
+}
+
 void DrawingTableCommands::EditCustomTable(int id) {
     workspace_.GoToSheet();
     workspace_.drawingCanvas_->SetTool(DrawingCanvas::Tool::Select);
-    ParameterDialog panel(id == 0 ? tr("Custom Table") : tr("Edit Table"), &workspace_);
-    auto* table = new QTableWidget(4, 3, &panel);
-    table->setObjectName(QStringLiteral("cells"));
-    table->setMinimumSize(250, 220);
-    table->horizontalHeader()->setDefaultSectionSize(90);
-    table->horizontalHeader()->hide();
-    table->setToolTip(tr("The first row holds the headings. Ctrl+V pastes cells from a spreadsheet"));
-    panel.AddWidget(table);
-    if (id == 0) {
-        Fill(*table, 0, 0, {{tr("Item").toStdString(), tr("Description").toStdString(), tr("Value").toStdString()}});
-    } else {
-        const auto& cells = drawing::FindTable(workspace_.drawingCanvas_->CurrentSheet(), id)->cells;
-        table->setRowCount(static_cast<int>(cells.size()));
-        table->setColumnCount(static_cast<int>(cells.front().size()));
-        Fill(*table, 0, 0, cells);
-    }
-    const auto here = [table](bool row) { return row ? std::max(0, table->currentRow()) : std::max(0, table->currentColumn()); };
-    auto* buttons = new QWidget(&panel);
-    auto* grid = new QGridLayout(buttons);
-    grid->setContentsMargins(0, 0, 0, 0);
-    panel.AddWidget(buttons);
-    const auto button = [&](const char* name, const QString& text, auto run) {
-        auto* made = new QPushButton(text, buttons);
-        made->setObjectName(QString::fromLatin1(name));
-        made->setAutoDefault(false);
-        const int count = grid->count();
-        grid->addWidget(made, count / 2, count % 2);
-        connect(made, &QPushButton::clicked, &panel, [&panel, table, run]() {
-            {
-                const QSignalBlocker quiet(table);
-                run();
-            }
-            table->viewport()->update();
-            emit panel.ValueChanged();
-        });
-    };
-    button("addRow", tr("Add Row"), [table, here]() {
-        if (table->rowCount() < kMostRows) {
-            table->insertRow(table->currentRow() < 0 ? table->rowCount() : here(true) + 1);
-        }
-    });
-    button("addColumn", tr("Add Column"), [table, here]() {
-        if (table->columnCount() < kMostColumns) {
-            table->insertColumn(table->currentColumn() < 0 ? table->columnCount() : here(false) + 1);
-        }
-    });
-    button("removeRow", tr("Remove Row"), [table, here]() {
-        if (table->rowCount() > 1) {
-            table->removeRow(table->currentRow() < 0 ? table->rowCount() - 1 : here(true));
-        }
-    });
-    button("removeColumn", tr("Remove Column"), [table, here]() {
-        if (table->columnCount() > 1) {
-            table->removeColumn(table->currentColumn() < 0 ? table->columnCount() - 1 : here(false));
-        }
-    });
-    button("readTable", tr("Read CSV File..."), [this, &panel, table]() {
-        const QString file = files::OpenFileName(&workspace_, tr("Read Table"), QString(), tr("Tables (*.csv *.txt)"));
-        picked::File source(file);
-        if (file.isEmpty() || !source.open(QIODevice::ReadOnly)) {
-            return;
-        }
-        const auto read = document::ReadCsv(source.read(1'000'000).toStdString());
-        if (!read || read.value.rows.empty()) {
-            panel.SetMessage(read ? tr("The file is empty.") : QString::fromStdString(read.error));
-            return;
-        }
-        table->clear();
-        table->setRowCount(1);
-        table->setColumnCount(1);
-        Fill(*table, 0, 0, read.value.rows);
-    });
-    auto* paste = new QShortcut(QKeySequence::Paste, table);
-    paste->setContext(Qt::WidgetShortcut);
-    connect(paste, &QShortcut::activated, &panel, [&panel, table, here]() {
-        std::vector<std::vector<std::string>> rows;
-        for (const auto& line : QApplication::clipboard()->text().remove(QLatin1Char('\r')).split(QLatin1Char('\n'))) {
-            auto& row = rows.emplace_back();
-            for (const auto& cell : line.split(QLatin1Char('\t'))) {
-                row.push_back(cell.toStdString());
-            }
-        }
-        if (rows.size() > 1 && rows.back() == std::vector<std::string>{""}) {
-            rows.pop_back(); // A spreadsheet ends its last row too.
-        }
-        {
-            const QSignalBlocker quiet(table);
-            Fill(*table, here(true), here(false), rows);
-        }
-        table->viewport()->update();
-        emit panel.ValueChanged();
-    });
-    connect(table, &QTableWidget::cellChanged, &panel, [&panel]() { emit panel.ValueChanged(); });
-
-    int shown = id;
-    const auto change = [&](Drawing& drawing, Sheet& sheet) {
-        std::vector<std::vector<std::string>> cells;
-        for (int row = 0; row < table->rowCount(); ++row) {
-            auto& texts = cells.emplace_back();
-            for (int column = 0; column < table->columnCount(); ++column) {
-                texts.push_back(CellText(*table, row, column).toStdString());
-            }
-        }
-        if (id == 0) {
-            const auto kind = drawing::TableKind::Custom;
-            drawing::Table made{0, kind, drawing::TablePlace(sheet, kind), 0, {}, {}};
-            made.cells = std::move(cells);
-            shown = drawing::AddTable(drawing, sheet, std::move(made));
-        } else {
-            drawing::FindTable(sheet, id)->cells = std::move(cells);
-        }
-    };
-    if (workspace_.RunDrawingPanel(panel, id == 0 ? tr("Custom Table") : tr("Edit Table"), change)) {
-        workspace_.drawingCanvas_->SelectItem(shown);
-    }
+    TableEditing(*this, id).Run();
 }
 
 } // namespace spark3d::ui::desktop

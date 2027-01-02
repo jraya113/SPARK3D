@@ -277,7 +277,7 @@ void ReadProgram(Plugin& plugin, const json& root, const std::string& where) {
 void ReadWork(Command& command, const json& entry, const FileSource& files, const Plugin& plugin, const std::string& where) {
     const bool hasBuilder = entry.contains("builder");
     if (hasBuilder && !plugin.isBuiltIn) {
-        throw PluginError(where + ": only add-ons that come with SPARK3D can have a \"builder\"");
+        throw PluginError(where + ": only add-ons that come with Spark Designer can have a \"builder\"");
     }
     if (plugin.HasProgram() || hasBuilder) {
         command.place = ReadPlace(entry, where);
@@ -336,7 +336,7 @@ Plugin Read(const FileSource& files, bool isBuiltIn) {
         throw PluginError(where + ": \"api\" has to be 1 or 2");
     }
     if (api > kApi) {
-        throw PluginError("This add-on needs a newer version of SPARK3D");
+        throw PluginError("This add-on needs a newer version of Spark Designer");
     }
     plugin.id = Id(root, where);
     plugin.name = Line(root, "name", kLongestLabel, true, where);

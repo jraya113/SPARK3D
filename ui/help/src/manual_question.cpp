@@ -225,49 +225,10 @@ double PlaceFactor(const Topic& topic, const QSet<QString>& asked, const QString
 
 } // namespace
 
-ManualAnswer AnswerQuestion(const QString& question, const QString& about) {
-    ManualAnswer answer;
-    static const QRegularExpression kOpen(
-        QStringLiteral("\\b(open|show|see|read|view|go to|take me|bring up|bring me|launch|display|find)\\b.*\\bmanual\\b|^\\W*(the )?(user )?manual\\W*$"),
-        QRegularExpression::CaseInsensitiveOption);
-    answer.openManual = kOpen.match(question).hasMatch();
+namespace {
 
-    static const QSet<QString> kCommands{QStringLiteral("open"), QStringLiteral("see"), QStringLiteral("read"), QStringLiteral("view"), QStringLiteral("take"),
-                                         QStringLiteral("bring"), QStringLiteral("up"), QStringLiteral("launch"), QStringLiteral("display")};
-    static const QSet<QString> kPointers{QStringLiteral("this"), QStringLiteral("it"), QStringLiteral("that"), QStringLiteral("here"), QStringLiteral("its")};
-    QString said = question.toLower();
-    // The recognizer writes a fillet in many ways.
-    static const QRegularExpression kFillet(QStringLiteral("\\b(fill it|fillit|fillate|phill?ip|philet|fill?(\\x{e9}|e\\x{301}|ay|ey|et)(?=s?\\b))"), QRegularExpression::UseUnicodePropertiesOption);
-    said.replace(kFillet, QStringLiteral("fillet"));
-    const auto& index = Index::Instance();
-    bool points = false;
-    QStringList stems;
-    for (const auto& word : Words(said)) {
-        points = points || kPointers.contains(word);
-        const QString stem = Stem(word);
-        if (!Fillers().contains(word) && !(answer.openManual && kCommands.contains(word)) && !stems.contains(stem)) {
-            stems << stem;
-        }
-    }
-
-    const auto* here = about.isEmpty() ? nullptr : Manual::Instance().Find(about);
-    if (stems.isEmpty()) {
-        answer.topic = here;
-        return answer;
-    }
-
-    double whole = 0.0;
-    for (const auto& stem : stems) {
-        whole += index.WeightOf(stem);
-    }
-    const QSet<QString> asked(stems.cbegin(), stems.cend());
-    QSet<QString> meant = asked;
-    for (const auto& stem : stems) {
-        for (const auto& other : OtherWords().value(stem)) {
-            meant.insert(other);
-        }
-    }
-    std::vector<Scored> found;
+void ScoreEntries(const Index& index, const QStringList& stems, double whole, const Topic* here, bool points,
+                  const QSet<QString>& meant, const QSet<QString>& asked, const QString& about, std::vector<Scored>& found) {
     for (const auto& entry : index.Entries()) {
         double score = 0.0;
         double spokenOf = 0.0;
@@ -311,6 +272,54 @@ ManualAnswer AnswerQuestion(const QString& question, const QString& about) {
         }
         found.push_back({entry.topic, score, matched > 0});
     }
+}
+
+} // namespace
+
+ManualAnswer AnswerQuestion(const QString& question, const QString& about) {
+    ManualAnswer answer;
+    static const QRegularExpression kOpen(
+        QStringLiteral("\\b(open|show|see|read|view|go to|take me|bring up|bring me|launch|display|find)\\b.*\\bmanual\\b|^\\W*(the )?(user )?manual\\W*$"),
+        QRegularExpression::CaseInsensitiveOption);
+    answer.openManual = kOpen.match(question).hasMatch();
+
+    static const QSet<QString> kCommands{QStringLiteral("open"), QStringLiteral("see"), QStringLiteral("read"), QStringLiteral("view"), QStringLiteral("take"),
+                                         QStringLiteral("bring"), QStringLiteral("up"), QStringLiteral("launch"), QStringLiteral("display")};
+    static const QSet<QString> kPointers{QStringLiteral("this"), QStringLiteral("it"), QStringLiteral("that"), QStringLiteral("here"), QStringLiteral("its")};
+    QString said = question.toLower();
+    // The recognizer writes a fillet in many ways.
+    static const QRegularExpression kFillet(QStringLiteral("\\b(fill it|fillit|fillate|phill?ip|philet|fill?(\\x{e9}|e\\x{301}|ay|ey|et)(?=s?\\b))"), QRegularExpression::UseUnicodePropertiesOption);
+    said.replace(kFillet, QStringLiteral("fillet"));
+    const auto& index = Index::Instance();
+    bool points = false;
+    QStringList stems;
+    for (const auto& word : Words(said)) {
+        points = points || kPointers.contains(word);
+        const QString stem = Stem(word);
+        if (!Fillers().contains(word) && !(answer.openManual && kCommands.contains(word)) && !stems.contains(stem)) {
+            stems << stem;
+        }
+    }
+
+    const auto* here = about.isEmpty() ? nullptr : Manual::Instance().Find(about);
+    if (stems.isEmpty()) {
+        answer.topic = here;
+        return answer;
+    }
+
+    double whole = 0.0;
+    for (const auto& stem : stems) {
+        whole += index.WeightOf(stem);
+    }
+    const QSet<QString> asked(stems.cbegin(), stems.cend());
+    QSet<QString> meant = asked;
+    for (const auto& stem : stems) {
+        for (const auto& other : OtherWords().value(stem)) {
+            meant.insert(other);
+        }
+    }
+    std::vector<Scored> found;
+    ScoreEntries(index, stems, whole, here, points, meant, asked, about, found);
     std::stable_sort(found.begin(), found.end(), [](const Scored& a, const Scored& b) { return a.score > b.score; });
     if (found.empty()) {
         answer.topic = points ? here : nullptr;

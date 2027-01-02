@@ -3,7 +3,7 @@
 #include "spark3d/kernel/shape_placement.hpp"
 
 #include "kernel_helpers.hpp"
-#include "mass_properties.hpp"
+#include "spark3d/kernel/mass_properties.hpp"
 #include "topology_tracker.hpp"
 
 #include <BRepAdaptor_Surface.hxx>

@@ -63,7 +63,7 @@ std::string IfcWriter::Run(const IfcDocument& document) {
     WriteSystems();
     WriteRelations();
     std::string out = "ISO-10303-21;\nHEADER;\nFILE_DESCRIPTION(('ViewDefinition [notYetAssigned]'),'2;1');\nFILE_NAME('','" + Now() +
-                      "',(''),(''),'SPARK3D','SPARK3D','');\nFILE_SCHEMA(('IFC4'));\nENDSEC;\nDATA;\n";
+                      "',(''),(''),'" + std::string(kProgram) + "','" + kProgram + "','');\nFILE_SCHEMA(('IFC4'));\nENDSEC;\nDATA;\n";
     out.reserve(size + data_.size() + 1000);
     out += project_;
     out += styles_;

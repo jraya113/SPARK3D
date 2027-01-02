@@ -14,6 +14,7 @@
 #include "spark3d/document/imported_body.hpp"
 #include "spark3d/kernel/kernel_adapter.hpp"
 #include "spark3d/kernel/mesh_shape.hpp"
+#include "spark3d/mbd/step_product.hpp"
 #include "spark3d/process/native_cad_reader.hpp"
 #include "spark3d/process/temporary_folder.hpp"
 #ifdef SPARK3D_HAS_RECOGNITION
@@ -43,6 +44,7 @@
 #include <fstream>
 #include <map>
 #include <memory>
+#include <optional>
 #include <set>
 #include <string>
 #include <system_error>
@@ -115,9 +117,9 @@ QString OpenFilter(bool withDocuments) {
         single << ModelFilter();
         if (kCoreCanOpenPickedFiles) { // Its model is in another file.
             all << PresentationPatterns();
-            single << Tr("SPARK3D Presentations (%1)").arg(PresentationPatterns());
+            single << Tr("Spark Designer Presentations (%1)").arg(PresentationPatterns());
             all << DrawingPatterns();
-            single << Tr("SPARK3D Drawings (%1)").arg(DrawingPatterns());
+            single << Tr("Spark Designer Drawings (%1)").arg(DrawingPatterns());
         }
         all << QStringLiteral("*.ork");
         single << Tr("OpenRocket Designs (*.ork)");
@@ -156,12 +158,12 @@ QString DesktopWorkspace::TakeLooks(const io::AssemblyDocument& file, ImportedPa
         }
     }
     return unknown.empty() ? QString()
-                           : tr("SPARK3D does not know these materials of the file, which has no density for them: %1.")
+                           : tr("Spark Designer does not know these materials of the file, which has no density for them: %1.")
                                  .arg(QStringList(unknown.begin(), unknown.end()).join(QStringLiteral(", ")));
 }
 
 kernel::Result<DesktopWorkspace::ImportedParts> DesktopWorkspace::ImportNativePart(const QString& file, const document::ICommandSession* into) {
-    using Out = kernel::Result<ImportedParts>;
+    using Out = kernel::Result<DesktopWorkspace::ImportedParts>;
     auto program = cadmpegProgram_;
     if (program.empty()) {
 #ifdef Q_OS_WIN
@@ -229,7 +231,7 @@ kernel::Result<DesktopWorkspace::ImportedParts> DesktopWorkspace::ImportNativePa
 
     ImportedParts out;
     const QString materials = TakeLooks(model, out);
-    if (!model.annotations.empty()) {
+    if (mbd::HasDefinition(model)) {
         out.annotated = std::make_shared<const io::AssemblyDocument>(model);
     }
 #ifdef SPARK3D_HAS_RECOGNITION
@@ -261,162 +263,219 @@ kernel::Result<DesktopWorkspace::ImportedParts> DesktopWorkspace::ImportNativePa
 }
 #endif
 
-kernel::Result<DesktopWorkspace::ImportedParts> DesktopWorkspace::ImportFile(const QString& file, const document::ICommandSession* into) {
-    using Out = kernel::Result<ImportedParts>;
+/// Reads a file into bodies or a mesh
+class FileImport {
+public:
+    FileImport(DesktopWorkspace& workspace, const QString& file, const document::ICommandSession* into)
+        : workspace_(workspace), file_(file), into_(into) {}
+
+    kernel::Result<DesktopWorkspace::ImportedParts> Run();
+
+private:
+    using Out = kernel::Result<DesktopWorkspace::ImportedParts>;
+
+    std::optional<kernel::Result<DesktopWorkspace::ImportedParts>> ReadSolids();
+    std::optional<kernel::Result<DesktopWorkspace::ImportedParts>> Ask();
+    void Build(const std::atomic<bool>& stop);
+    kernel::Result<DesktopWorkspace::ImportedParts> Finish();
+
+    DesktopWorkspace& workspace_;
+    const QString& file_;
+    const document::ICommandSession* into_;
+    std::filesystem::path path_;
+    const io::FileFormat* format_ = nullptr;
+    std::string fileName_;
+    DesktopWorkspace::ImportedParts out_;
+    kernel::Result<std::vector<io::MeshPart>> read_;
+    MeshSummary summary_;
+    std::size_t faces_ = 0;
+    bool tooManyFaces_ = false;
+    std::optional<ParameterDialog> dlg_;
+    bool wantsSolid_ = false;
+    double factor_ = 0.0;
+    std::size_t target_ = 0;
+    std::size_t trianglesAfter_ = 0;
+    std::size_t facesLeft_ = 0;
+    int kept_ = 0;
+    kernel::ClosedGaps gaps_;
+    std::string reason_;
+    std::vector<kernel::Result<kernel::Shape>> shapes_;
+};
+
+kernel::Result<DesktopWorkspace::ImportedParts> FileImport::Run() {
 #ifdef SPARK3D_HAS_PRESENTATION
-    if (NativeEndings().contains(QFileInfo(file).suffix(), Qt::CaseInsensitive)) {
-        return ImportNativePart(file, into);
+    if (NativeEndings().contains(QFileInfo(file_).suffix(), Qt::CaseInsensitive)) {
+        return workspace_.ImportNativePart(file_, into_);
     }
-    if (QFileInfo(file).suffix().compare(QStringLiteral("kicad_pcb"), Qt::CaseInsensitive) == 0) {
-        return ImportKicadBoard(file);
+    if (QFileInfo(file_).suffix().compare(QStringLiteral("kicad_pcb"), Qt::CaseInsensitive) == 0) {
+        return workspace_.ImportKicadBoard(file_);
     }
-    const auto path = ToPath(file);
-    const auto* format = io::FormatOf(path);
-    if (!format) {
-        return Out::Failure("SPARK3D cannot open this kind of file");
+    path_ = ToPath(file_);
+    format_ = io::FormatOf(path_);
+    if (!format_) {
+        return Out::Failure("Spark Designer cannot open this kind of file");
     }
-    const std::string fileName = QFileInfo(file).completeBaseName().toStdString();
-    ImportedParts out;
-    if (!format->isMesh) {
-        const WaitCursor wait;
-        const auto read = io::ReadExactFile(path);
-        if (!read) {
-            return Out::Failure(read.error);
-        }
-        for (const auto& part : read.value.roots) {
-            if (auto error = AddBody(part.name, part.shape, out.features); !error.empty()) {
-                return Out::Failure(std::move(error));
-            }
-        }
-        out.note = TakeLooks(read.value, out);
-        if (!read.value.annotations.empty()) {
-            out.annotated = std::make_shared<const io::AssemblyDocument>(read.value);
-        }
-        return out.features.empty() ? Out::Failure("The file has no parts") : Out::Success(std::move(out));
+    fileName_ = QFileInfo(file_).completeBaseName().toStdString();
+    if (auto early = ReadSolids()) {
+        return std::move(*early);
     }
 
-    auto read = [&path]() {
+    read_ = [this]() {
         const WaitCursor wait;
-        return io::ReadMeshFile(path);
+        return io::ReadMeshFile(path_);
     }();
-    if (!read) {
-        return Out::Failure(read.error);
+    if (!read_) {
+        return Out::Failure(read_.error);
     }
-    const auto summary = Summarize(read.value);
-    const std::size_t faces = [&read, &summary]() {
+    summary_ = Summarize(read_.value);
+    faces_ = [this]() {
         const WaitCursor wait;
-        if (summary.triangles <= kernel::kMaxFacesOfMeshSolid) {
-            return summary.triangles;
+        if (summary_.triangles <= kernel::kMaxFacesOfMeshSolid) {
+            return summary_.triangles;
         }
         std::size_t sum = 0;
-        for (const auto& part : read.value) {
+        for (const auto& part : read_.value) {
             sum += kernel::EstimateFaces(part.mesh);
         }
         return sum;
     }();
-    const bool tooManyFaces = faces > kernel::kMaxFacesOfMeshSolid;
+    tooManyFaces_ = faces_ > kernel::kMaxFacesOfMeshSolid;
 
-    ParameterDialog dlg(tr("Import Mesh"), this);
-    const auto* result = dlg.AddChoice(QStringLiteral("result"), tr("Import as:"), {tr("Solid"), tr("Mesh")});
+    if (auto early = Ask()) {
+        return std::move(*early);
+    }
+    return Finish();
+#else
+    static_cast<void>(file);
+    static_cast<void>(into);
+    return Out::Failure("This build can only open Spark Designer documents");
+#endif
+}
+
+std::optional<kernel::Result<DesktopWorkspace::ImportedParts>> FileImport::ReadSolids() {
+    if (!format_->isMesh) {
+        const WaitCursor wait;
+        const auto read = io::ReadExactFile(path_);
+        if (!read) {
+            return Out::Failure(read.error);
+        }
+        for (const auto& part : read.value.roots) {
+            if (auto error = AddBody(part.name, part.shape, out_.features); !error.empty()) {
+                return Out::Failure(std::move(error));
+            }
+        }
+        out_.note = DesktopWorkspace::TakeLooks(read.value, out_);
+        if (mbd::HasDefinition(read.value)) {
+            out_.annotated = std::make_shared<const io::AssemblyDocument>(read.value);
+        }
+        return out_.features.empty() ? Out::Failure("The file has no parts") : Out::Success(std::move(out_));
+    }
+    return std::nullopt;
+}
+
+std::optional<kernel::Result<DesktopWorkspace::ImportedParts>> FileImport::Ask() {
+    dlg_.emplace(DesktopWorkspace::tr("Import Mesh"), &workspace_);
+    const auto* result = dlg_->AddChoice(QStringLiteral("result"), DesktopWorkspace::tr("Import as:"),
+                                         {DesktopWorkspace::tr("Solid"), DesktopWorkspace::tr("Mesh")});
     const QComboBox* unit = nullptr;
-    if (!format->knowsUnits) {
+    if (!format_->knowsUnits) {
         QStringList names;
         for (const auto& u : kUnits) {
             names << Tr(u.name);
         }
-        unit = dlg.AddChoice(QStringLiteral("unit"), tr("Units in the file:"), names);
+        unit = dlg_->AddChoice(QStringLiteral("unit"), DesktopWorkspace::tr("Units in the file:"), names);
     }
     const auto scale = [&unit]() {
         return unit ? kUnits[static_cast<std::size_t>(std::max(0, unit->currentIndex()))].length : 1.0;
     };
-    const SimplifyInputs simplify = AddSimplify(dlg, summary.triangles, tooManyFaces);
-    if (simplify.on && tooManyFaces) {
+    const SimplifyInputs simplify = AddSimplify((*dlg_), summary_.triangles, tooManyFaces_);
+    if (simplify.on && tooManyFaces_) {
         // Only a solid needs fewer triangles.
-        connect(result, &QComboBox::currentIndexChanged, simplify.on,
-                [on = simplify.on](int index) { on->setChecked(index == 0); });
+        QObject::connect(result, &QComboBox::currentIndexChanged, simplify.on,
+                         [on = simplify.on](int index) { on->setChecked(index == 0); });
     }
-    auto* note = dlg.AddNote(QStringLiteral("meshSize"));
+    auto* note = dlg_->AddNote(QStringLiteral("meshSize"));
     const auto describe = [&]() {
-        const std::array size{summary.size.x * scale(), summary.size.y * scale(), summary.size.z * scale()};
-        QString text = tr("%1 triangles\n%2")
-                           .arg(QLocale().toString(static_cast<qulonglong>(summary.triangles)), viewport::SizeText(size, Unit(), 1));
-        if (tooManyFaces && result->currentIndex() == 0) {
-            text += QLatin1Char('\n') + DescribeTooManyFaces(faces);
+        const std::array size{summary_.size.x * scale(), summary_.size.y * scale(), summary_.size.z * scale()};
+        QString text = DesktopWorkspace::tr("%1 triangles\n%2")
+                           .arg(QLocale().toString(static_cast<qulonglong>(summary_.triangles)), viewport::SizeText(size, workspace_.Unit(), 1));
+        if (tooManyFaces_ && result->currentIndex() == 0) {
+            text += QLatin1Char('\n') + DescribeTooManyFaces(faces_);
         }
         note->setText(text);
     };
     describe();
-    connect(&dlg, &ParameterDialog::ValueChanged, note, describe);
-    if (!dlg.Run()) {
+    QObject::connect(&(*dlg_), &ParameterDialog::ValueChanged, note, describe);
+    if (!dlg_->Run()) {
         return Out::Success({});
     }
 
-    const bool wantsSolid = result->currentIndex() == 0;
-    const double factor = scale();
-    const std::size_t target = simplify.Target();
-    std::size_t trianglesAfter = 0;
-    std::size_t facesLeft = kernel::kMaxFacesOfMeshSolid;
-    int kept = 0;
-    kernel::ClosedGaps gaps;
-    std::string reason;
-    std::vector<kernel::Result<kernel::Shape>> shapes;
-    const auto build = [&](const std::atomic<bool>& stop) {
-        for (auto& part : read.value) {
-            if (stop) {
-                return;
-            }
-            for (auto& p : part.mesh.points) {
-                p = {p.x * factor, p.y * factor, p.z * factor};
-            }
-            if (target > 0) {
-                // Each part keeps its share, and enough for a simple shape.
-                constexpr double kFewestOfPart = 12.0;
-                const double share = static_cast<double>(part.mesh.corners.size()) / static_cast<double>(summary.triangles);
-                part.mesh = kernel::SimplifyMesh(
-                    part.mesh, static_cast<std::size_t>(std::max(kFewestOfPart, share * static_cast<double>(target))));
-                trianglesAfter += part.mesh.corners.size();
-            }
-            kernel::Result<kernel::Shape> shape;
-            if (wantsSolid) {
-                kernel::ClosedGaps closed;
-                shape = kernel::SolidFromMesh(part.mesh, facesLeft, &closed);
-                if (shape) {
-                    gaps.count += closed.count;
-                    gaps.largest = std::max(gaps.largest, closed.largest);
-                    facesLeft -= std::min(facesLeft, kernel::KernelAdapter::EnumerateFaces(shape.value).size());
-                } else {
-                    ++kept;
-                    reason = reason.empty() ? shape.error : reason;
-                }
-            }
-            shapes.push_back(shape ? std::move(shape) : kernel::MakeMeshShape(part.mesh));
+    wantsSolid_ = result->currentIndex() == 0;
+    factor_ = scale();
+    target_ = simplify.Target();
+    facesLeft_ = kernel::kMaxFacesOfMeshSolid;
+    return std::nullopt;
+}
+
+void FileImport::Build(const std::atomic<bool>& stop) {
+    for (auto& part : read_.value) {
+        if (stop) {
+            return;
         }
-    };
-    if (!BuildSolids(this, tr("Import Mesh"), wantsSolid ? summary.triangles : 0, build)) {
+        for (auto& p : part.mesh.points) {
+            p = {p.x * factor_, p.y * factor_, p.z * factor_};
+        }
+        if (target_ > 0) {
+            // Each part keeps its share, and enough for a simple shape.
+            constexpr double kFewestOfPart = 12.0;
+            const double share = static_cast<double>(part.mesh.corners.size()) / static_cast<double>(summary_.triangles);
+            part.mesh = kernel::SimplifyMesh(
+                part.mesh, static_cast<std::size_t>(std::max(kFewestOfPart, share * static_cast<double>(target_))));
+            trianglesAfter_ += part.mesh.corners.size();
+        }
+        kernel::Result<kernel::Shape> shape;
+        if (wantsSolid_) {
+            kernel::ClosedGaps closed;
+            shape = kernel::SolidFromMesh(part.mesh, facesLeft_, &closed);
+            if (shape) {
+                gaps_.count += closed.count;
+                gaps_.largest = std::max(gaps_.largest, closed.largest);
+                facesLeft_ -= std::min(facesLeft_, kernel::KernelAdapter::EnumerateFaces(shape.value).size());
+            } else {
+                ++kept_;
+                reason_ = reason_.empty() ? shape.error : reason_;
+            }
+        }
+        shapes_.push_back(shape ? std::move(shape) : kernel::MakeMeshShape(part.mesh));
+    }
+}
+
+kernel::Result<DesktopWorkspace::ImportedParts> FileImport::Finish() {
+    if (!BuildSolids(&workspace_, DesktopWorkspace::tr("Import Mesh"), wantsSolid_ ? summary_.triangles : 0,
+                     [this](const std::atomic<bool>& stop) { Build(stop); })) {
         return Out::Success({});
     }
     const WaitCursor wait;
-    for (std::size_t i = 0; i < shapes.size(); ++i) {
-        const auto& part = read.value[i];
-        const auto& shape = shapes[i];
-        auto error = shape ? AddBody(part.name.empty() ? fileName : part.name, shape.value, out.features) : shape.error;
+    for (std::size_t i = 0; i < shapes_.size(); ++i) {
+        const auto& part = read_.value[i];
+        const auto& shape = shapes_[i];
+        auto error = shape ? AddBody(part.name.empty() ? fileName_ : part.name, shape.value, out_.features) : shape.error;
         if (!error.empty()) {
             return Out::Failure(std::move(error));
         }
     }
-    out.repairs = (target > 0 ? DescribeSimplified(summary.triangles, trianglesAfter) : QString()) + DescribeGaps(gaps, Unit());
-    if (kept > 0) {
-        const QString why = QString::fromStdString(reason);
-        out.note = read.value.size() == 1
-                       ? tr("Imported as a mesh, not as a solid. %1.").arg(why)
-                       : tr("%1 of %2 parts stay a mesh. %3.").arg(kept).arg(read.value.size()).arg(why);
+    out_.repairs = (target_ > 0 ? DescribeSimplified(summary_.triangles, trianglesAfter_) : QString()) + DescribeGaps(gaps_, workspace_.Unit());
+    if (kept_ > 0) {
+        const QString why = QString::fromStdString(reason_);
+        out_.note = read_.value.size() == 1
+                        ? DesktopWorkspace::tr("Imported as a mesh, not as a solid. %1.").arg(why)
+                        : DesktopWorkspace::tr("%1 of %2 parts stay a mesh. %3.").arg(kept_).arg(read_.value.size()).arg(why);
     }
-    return Out::Success(std::move(out));
-#else
-    static_cast<void>(file);
-    static_cast<void>(into);
-    return Out::Failure("This build can only open SPARK3D documents");
-#endif
+    return Out::Success(std::move(out_));
+}
+
+kernel::Result<DesktopWorkspace::ImportedParts> DesktopWorkspace::ImportFile(const QString& file, const document::ICommandSession* into) {
+    return FileImport(*this, file, into).Run();
 }
 
 int DesktopWorkspace::AddFileAnnotations(const ImportedParts& parts, const std::vector<std::string>& bodies, document::ICommandSession& session) {
@@ -431,7 +490,7 @@ int DesktopWorkspace::AddFileAnnotations(const ImportedParts& parts, const std::
 }
 
 QString DesktopWorkspace::LeftOutAnnotations(int count) {
-    return tr("%n annotation(s) of the file were left out or read only in part, because SPARK3D cannot take over everything that they say.", nullptr, count);
+    return tr("%n annotation(s) of the file were left out or read only in part, because Spark Designer cannot take over everything that they say.", nullptr, count);
 }
 
 document::CommandResult DesktopWorkspace::AddFileLooks(const ImportedParts& parts, const std::vector<std::string>& bodies, document::ICommandSession& session) {

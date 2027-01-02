@@ -2,6 +2,7 @@
 #include "ifc_reader.hpp"
 
 #include "ifc_classes.hpp"
+#include "ifc_file.hpp"
 #include "ifc_shapes.hpp"
 #include "mesh_cut.hpp"
 #include "spark3d/bim/building_types.hpp"
@@ -61,6 +62,9 @@ bool LooksTheSame(const IfcElement& element) {
     }
     IfcElement drawn = plain;
     SetShape(drawn, ShapeOf(plain));
+    if (!drawn.shape || !element.shape) {
+        return false; // A damaged file can have sizes that give no shape.
+    }
     return drawn.shape->triangles.size() == element.shape->triangles.size() &&
            std::abs(SolidVolume(drawn) - SolidVolume(element)) <= 1e-6 * box;
 }
@@ -120,7 +124,7 @@ void IfcReader::AddShape(int id, ElementMesh& mesh, int depth) {
 
 void IfcReader::CutOpenings(int id, ElementMesh& mesh) {
     const auto openings = openingsIn_.find(id);
-    if (openings == openingsIn_.end() || mesh.triangles.empty() || step_.Program() == "SPARK3D") {
+    if (openings == openingsIn_.end() || mesh.triangles.empty() || step_.Program() == kProgram || step_.Program() == kEarlierProgram) {
         return;
     }
     for (const int opening : openings->second) {

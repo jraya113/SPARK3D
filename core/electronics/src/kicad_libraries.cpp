@@ -25,7 +25,8 @@ namespace fs = std::filesystem;
 namespace {
 
 constexpr const char* kVersion = "10.0"; // KiCad's folder for settings is named after it.
-constexpr std::string_view kOwnLine = "SPARK3D";
+constexpr std::string_view kOwnLine = "Spark Designer";
+constexpr std::string_view kEarlierLine = "SPARK3D"; // Its name before, which a new line replaces
 constexpr std::string_view kTable = "Table";
 constexpr int kDeepest = 8;
 constexpr int kMostEntries = 100000; // Somebody can choose a whole disk.
@@ -100,7 +101,7 @@ public:
         }
         const auto* own = Learn(*table);
         if (!own && taken_.contains(kOwnLine)) {
-            return "KiCad has another library with the name SPARK3D. Give it another name in KiCad";
+            return "KiCad has another library with the name Spark Designer. Give it another name in KiCad";
         }
         AddShipped();
         AddFolder(report);
@@ -118,7 +119,7 @@ private:
     const LibraryRow* Learn(const LibraryTable& table) {
         const LibraryRow* own = nullptr;
         for (const auto& row : table.rows) {
-            if (row.name == kOwnLine && row.type == kTable) {
+            if ((row.name == kOwnLine || row.name == kEarlierLine) && row.type == kTable) {
                 own = &row;
             } else {
                 taken_.emplace(row.name, row.uri);
@@ -167,10 +168,10 @@ private:
 
     [[nodiscard]] std::string With(const std::string& text, const LibraryTable& table, const LibraryRow* own) const {
         const auto uri = PathText(ownFile_);
-        if (own && own->uri == uri) {
+        if (own && own->name == kOwnLine && own->uri == uri) {
             return text; // Also when the user has switched the line off in KiCad.
         }
-        const auto line = LibraryLine(kOwnLine, kTable, uri, "Libraries from SPARK3D");
+        const auto line = LibraryLine(kOwnLine, kTable, uri, "Libraries from Spark Designer");
         if (own) {
             return text.substr(0, own->begin) + line + text.substr(own->end);
         }

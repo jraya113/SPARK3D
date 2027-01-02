@@ -8,6 +8,7 @@
 
 #include <algorithm>
 #include <array>
+#include <optional>
 #include <vector>
 
 namespace spark3d::ui::desktop {
@@ -36,6 +37,140 @@ bool AreClose(const kernel::BoundingBox& a, const kernel::BoundingBox& b, double
 
 } // namespace
 
+/// The panel for what happens where parts touch
+class ContactPanel {
+public:
+    ContactPanel(Simulation& workspace, int contactId, std::optional<simulation::Study>& study,
+                 const std::vector<std::string>& bodies, std::vector<kernel::BoundingBox>& boxes)
+        : workspace_(workspace), contactId_(contactId), study_(study), bodies_(bodies), boxes_(boxes) {}
+
+    void Run();
+
+private:
+    /// A row of the list: all parts first, then the pairs.
+    struct Entry {
+        Contact contact;
+        bool own = true; // False for a pair that follows the first row
+    };
+
+    void FindPairs();
+    /// The pairs have one more choice, at the top.
+    int Offset();
+    void Show();
+    void Fill();
+
+    Simulation& workspace_;
+    int contactId_;
+    std::optional<simulation::Study>& study_;
+    const std::vector<std::string>& bodies_;
+    std::vector<kernel::BoundingBox>& boxes_;
+    std::vector<Entry> entries_;
+    QStringList names_;
+    std::size_t shown_ = 0;
+    int next_ = 0;
+    std::optional<ParameterDialog> panel_;
+    QComboBox* kind_ = nullptr;
+    ValueBox* friction_ = nullptr;
+    ValueBox* gap_ = nullptr;
+    QLabel* note_ = nullptr;
+};
+
+void ContactPanel::Run() {
+    entries_ = std::vector<Entry>(1);
+    entries_[0].contact.kind = study_->contact;
+    entries_[0].contact.friction = study_->friction;
+    names_ = QStringList{QObject::tr("All parts that touch")};
+    next_ = workspace_.editor_.Get().nextId;
+    FindPairs();
+
+    panel_.emplace(QObject::tr("Contacts"), &workspace_.workspace_);
+    auto* between = panel_->AddChoice(QStringLiteral("contactBetween"), QObject::tr("Between:"), names_);
+    between->setCurrentIndex(static_cast<int>(shown_));
+    kind_ = panel_->AddChoice(QStringLiteral("contactKind"), QObject::tr("They are:"), {});
+    friction_ = panel_->AddNumber(QStringLiteral("contactFriction"), QObject::tr("Friction:"), {}, 0.0, 0.0, 2.0, 3);
+    friction_->setToolTip(QObject::tr("About 0.15 for steel on steel with oil, 0.5 to 0.8 when it is dry"));
+    gap_ = panel_->AddLength(QStringLiteral("contactGap"), QObject::tr("Touch up to a gap of:"), study_->contactGap, 0.0, 1000.0);
+    gap_->setSpecialValueText(QObject::tr("Automatic"));
+    note_ = panel_->AddNote(QStringLiteral("contactNote"));
+
+    QObject::connect(between, &QComboBox::currentIndexChanged, &(*panel_), [&](int row) {
+        shown_ = static_cast<std::size_t>(std::max(row, 0));
+        Fill();
+    });
+    QObject::connect(kind_, &QComboBox::currentIndexChanged, &(*panel_), [&](int row) {
+        auto& entry = entries_[shown_];
+        entry.own = row >= Offset();
+        if (entry.own) {
+            entry.contact.kind = kKinds.at(static_cast<std::size_t>(row - Offset()));
+        }
+        Show();
+    });
+    QObject::connect(friction_, &QDoubleSpinBox::valueChanged, &(*panel_), [&](double value) { entries_[shown_].contact.friction = value; });
+    Fill();
+    const bool accepted = panel_->Run();
+    const double distance = gap_->value();
+    workspace_.EndPanel();
+    if (!accepted) {
+        return;
+    }
+    study_->contact = entries_[0].contact.kind;
+    study_->friction = entries_[0].contact.friction;
+    study_->contactGap = distance;
+    study_->contacts.clear();
+    for (std::size_t i = 1; i < entries_.size(); ++i) {
+        if (entries_[i].own) {
+            study_->contacts.push_back(entries_[i].contact);
+        }
+    }
+    workspace_.Store(std::move(*study_), next_, QObject::tr("Changed what happens where the parts touch."));
+}
+
+void ContactPanel::FindPairs() {
+    for (std::size_t a = 0; a < bodies_.size(); ++a) {
+        for (std::size_t b = a + 1; b < bodies_.size(); ++b) {
+            auto contact = simulation::ContactBetween(*study_, a, b);
+            const bool own = std::ranges::find(study_->contacts, contact.id, &Contact::id) != study_->contacts.end();
+            if (!own && !AreClose(boxes_[a], boxes_[b], std::max(study_->contactGap, 1.0))) {
+                continue;
+            }
+            if (own && contact.id == contactId_) {
+                shown_ = entries_.size();
+            }
+            contact.id = own ? contact.id : next_++;
+            entries_.push_back({contact, own});
+            names_ << QObject::tr("%1 and %2").arg(workspace_.workspace_.NameOfPart(bodies_[a]), workspace_.workspace_.NameOfPart(bodies_[b]));
+        }
+    }
+}
+
+int ContactPanel::Offset() {
+    return shown_ == 0 ? 0 : 1;
+}
+
+void ContactPanel::Show() {
+    const auto& entry = entries_[shown_];
+    const auto& now = entry.own ? entry.contact : entries_[0].contact;
+    panel_->SetShown(friction_, entry.own && now.kind == ContactKind::Touching);
+    panel_->SetShown(gap_, shown_ == 0);
+    note_->setText(Meaning(now.kind));
+}
+
+void ContactPanel::Fill() {
+    const QSignalBlocker quietKind(kind_);
+    const QSignalBlocker quietFriction(friction_);
+    const auto& entry = entries_[shown_];
+    kind_->clear();
+    if (shown_ > 0) {
+        kind_->addItem(QObject::tr("Like all parts that touch"));
+    }
+    for (const auto each : kKinds) {
+        kind_->addItem(QObject::tr(simulation::TitleOf(each)));
+    }
+    kind_->setCurrentIndex(entry.own ? Offset() + static_cast<int>(std::ranges::find(kKinds, entry.contact.kind) - kKinds.begin()) : 0);
+    friction_->setValue(entry.contact.friction);
+    Show();
+}
+
 void Simulation::OnContacts(int contactId) {
     auto study = CurrentStudy();
     if (!study) {
@@ -52,98 +187,7 @@ void Simulation::OnContacts(int contactId) {
         const auto box = shape ? kernel::KernelAdapter::ComputeBoundingBox(shape.value) : kernel::Result<kernel::BoundingBox>::Failure({});
         boxes.push_back(box ? box.value : kernel::BoundingBox{});
     }
-
-    /// A row of the list: all parts first, then the pairs.
-    struct Entry {
-        Contact contact;
-        bool own = true; // False for a pair that follows the first row
-    };
-    std::vector<Entry> entries(1);
-    entries[0].contact.kind = study->contact;
-    entries[0].contact.friction = study->friction;
-    QStringList names{tr("All parts that touch")};
-    std::size_t shown = 0;
-    int next = editor_.Get().nextId;
-    for (std::size_t a = 0; a < bodies.size(); ++a) {
-        for (std::size_t b = a + 1; b < bodies.size(); ++b) {
-            auto contact = simulation::ContactBetween(*study, a, b);
-            const bool own = std::ranges::find(study->contacts, contact.id, &Contact::id) != study->contacts.end();
-            if (!own && !AreClose(boxes[a], boxes[b], std::max(study->contactGap, 1.0))) {
-                continue;
-            }
-            if (own && contact.id == contactId) {
-                shown = entries.size();
-            }
-            contact.id = own ? contact.id : next++;
-            entries.push_back({contact, own});
-            names << tr("%1 and %2").arg(workspace_.NameOfPart(bodies[a]), workspace_.NameOfPart(bodies[b]));
-        }
-    }
-
-    ParameterDialog panel(tr("Contacts"), &workspace_);
-    auto* between = panel.AddChoice(QStringLiteral("contactBetween"), tr("Between:"), names);
-    between->setCurrentIndex(static_cast<int>(shown));
-    auto* kind = panel.AddChoice(QStringLiteral("contactKind"), tr("They are:"), {});
-    auto* friction = panel.AddNumber(QStringLiteral("contactFriction"), tr("Friction:"), {}, 0.0, 0.0, 2.0, 3);
-    friction->setToolTip(tr("About 0.15 for steel on steel with oil, 0.5 to 0.8 when it is dry"));
-    auto* gap = panel.AddLength(QStringLiteral("contactGap"), tr("Touch up to a gap of:"), study->contactGap, 0.0, 1000.0);
-    gap->setSpecialValueText(tr("Automatic"));
-    auto* note = panel.AddNote(QStringLiteral("contactNote"));
-
-    // The pairs have one more choice, at the top.
-    const auto offset = [&]() { return shown == 0 ? 0 : 1; };
-    const auto show = [&]() {
-        const auto& entry = entries[shown];
-        const auto& now = entry.own ? entry.contact : entries[0].contact;
-        panel.SetShown(friction, entry.own && now.kind == ContactKind::Touching);
-        panel.SetShown(gap, shown == 0);
-        note->setText(Meaning(now.kind));
-    };
-    const auto fill = [&]() {
-        const QSignalBlocker quietKind(kind);
-        const QSignalBlocker quietFriction(friction);
-        const auto& entry = entries[shown];
-        kind->clear();
-        if (shown > 0) {
-            kind->addItem(tr("Like all parts that touch"));
-        }
-        for (const auto each : kKinds) {
-            kind->addItem(tr(simulation::TitleOf(each)));
-        }
-        kind->setCurrentIndex(entry.own ? offset() + static_cast<int>(std::ranges::find(kKinds, entry.contact.kind) - kKinds.begin()) : 0);
-        friction->setValue(entry.contact.friction);
-        show();
-    };
-    connect(between, &QComboBox::currentIndexChanged, &panel, [&](int row) {
-        shown = static_cast<std::size_t>(std::max(row, 0));
-        fill();
-    });
-    connect(kind, &QComboBox::currentIndexChanged, &panel, [&](int row) {
-        auto& entry = entries[shown];
-        entry.own = row >= offset();
-        if (entry.own) {
-            entry.contact.kind = kKinds.at(static_cast<std::size_t>(row - offset()));
-        }
-        show();
-    });
-    connect(friction, &QDoubleSpinBox::valueChanged, &panel, [&](double value) { entries[shown].contact.friction = value; });
-    fill();
-    const bool accepted = panel.Run();
-    const double distance = gap->value();
-    EndPanel();
-    if (!accepted) {
-        return;
-    }
-    study->contact = entries[0].contact.kind;
-    study->friction = entries[0].contact.friction;
-    study->contactGap = distance;
-    study->contacts.clear();
-    for (std::size_t i = 1; i < entries.size(); ++i) {
-        if (entries[i].own) {
-            study->contacts.push_back(entries[i].contact);
-        }
-    }
-    Store(std::move(*study), next, tr("Changed what happens where the parts touch."));
+    ContactPanel(*this, contactId, study, bodies, boxes).Run();
 }
 
 } // namespace spark3d::ui::desktop

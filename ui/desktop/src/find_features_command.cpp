@@ -35,6 +35,7 @@ QString ListOf(const recognition::FeatureCounts& counts) {
     add(DesktopWorkspace::tr("Shells"), counts.shells);
     add(DesktopWorkspace::tr("Bent bars and pipes"), counts.sweeps);
     add(DesktopWorkspace::tr("Lofts"), counts.lofts);
+    add(DesktopWorkspace::tr("Threads and coils"), counts.coils);
     add(DesktopWorkspace::tr("Pockets"), counts.pockets);
     add(DesktopWorkspace::tr("Holes"), counts.holes);
     add(DesktopWorkspace::tr("Fillets"), counts.fillets);
@@ -140,7 +141,7 @@ void DesktopWorkspace::OnFindFeatures() {
     }
     document::CommandResult replaced;
     if (scanSolid.empty()) {
-        replaced = session_.ReplaceFeature(import, result.features);
+        replaced = recognition::UseFeatures(session_, import, result);
     } else {
         const auto changed = session_.Copy();
         replaced = recognition::UseScanFeatures(*changed, fromScan.value);

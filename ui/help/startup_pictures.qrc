@@ -1,0 +1,10 @@
+<RCC>
+    <qresource prefix="/spark3d/ui/help">
+        <file>startup/drone.jpg</file>
+        <file>startup/gearbox.jpg</file>
+        <file>startup/radial-engine.jpg</file>
+        <file>startup/rocket-engine.jpg</file>
+        <file>startup/safe.jpg</file>
+        <file>startup/turbo-wheel.jpg</file>
+    </qresource>
+</RCC>

@@ -380,7 +380,7 @@ void CommandRegistry::RegisterDefaults() {
         {"bim.check", "Check Building", "building-check", "", false, false, InRibbonOnly},
         {"bim.stress", "Stress in Building", "building-stress", "", false, false, InRibbonOnly},
         {"bim.open_other", "Open Building in Other Program", "part", "", false, false, InRibbonOnly},
-        {"bim.open_instructor", "Open Building in Instructor", "presentation", "", false, false, InRibbonOnly},
+        {"bim.open_instructor", "Open Building for Work Instructions", "presentation", "", false, false, InRibbonOnly},
 
         // Active Sketch tools
         {"sketch.line", "Line", "line", "L", true, false, InSketchOnly},

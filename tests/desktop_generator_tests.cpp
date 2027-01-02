@@ -1,5 +1,6 @@
 #include "background_work.hpp"
 #include "desktop_test_fixture.hpp"
+#include "sketch_model_fixture.hpp"
 #include "spark3d/document/noted_threads.hpp"
 #include "spark3d/kernel/shape_placement.hpp"
 
@@ -176,6 +177,33 @@ TEST_F(DesktopGeneratorTest, BoltedJointJoinsTwoPlates) {
     EXPECT_LT(Volume(lower), before);
     EXPECT_EQ(session.ListBodies().size(), 6U);
     EXPECT_NE(NameOf(session.ListFeatures().back().outputBodyId).find("M6"), std::string::npos);
+}
+
+TEST_F(DesktopGeneratorTest, BoltsGoToThePointsOfASketchOnAFace) {
+    const auto plate = AddBox(60, 40, 10);
+    FeatureNode sketch;
+    sketch.type = FeatureType::Sketch;
+    spark3d::tests::Drawing drawing;
+    drawing.Point({10, 5});
+    drawing.Point({25, 15});
+    sketch.sketch = std::make_shared<const spark3d::document::SketchData>(drawing.Data());
+    sketch.targetBodyId = plate;
+    sketch.targetFaceId = Face(plate, up);
+    const auto made = session.AddFeature(sketch);
+    ASSERT_TRUE(made.ok) << made.error;
+    workspace.RefreshFromDocument();
+    const double before = Volume(plate);
+    ClickAndUse("boltedJointButton", [&](QDialog& panel) {
+        EXPECT_EQ(panel.findChild<QComboBox*>("place")->currentIndex(), 1);
+        EXPECT_TRUE(panel.findChild<QToolButton*>("face")->isVisibleTo(&panel));
+        Accept(panel, {});
+    });
+    const auto joint = session.ListFeatures().back();
+    ASSERT_EQ(joint.type, FeatureType::BoltedJoint) << Error();
+    EXPECT_EQ(joint.referenceFeatureId, made.affectedFeatureIds.at(0));
+    EXPECT_EQ(joint.targetFaceId, sketch.targetFaceId);
+    EXPECT_LT(Volume(plate), before);
+    EXPECT_EQ(session.ListBodies().size(), 9U); // Two bolts, each with two washers and a nut
 }
 
 TEST_F(DesktopGeneratorTest, ThreadsOfABoltedJointCanBeCutIntoTheSolids) {

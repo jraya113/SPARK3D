@@ -108,12 +108,12 @@ class CalculixPackageTest(unittest.TestCase):
 
     def test_the_source_archive_names_no_user(self):
         with tempfile.TemporaryDirectory() as folder:
-            output = Path(folder, "SPARK3D-calculix-source.tar")
+            output = Path(folder, "Spark-Designer-calculix-source.tar")
             source.pack(output, [("README.txt", b"text"), ("src/build.sh", b"make")])
             with tarfile.open(output) as archive:
                 entries = archive.getmembers()
             self.assertEqual([e.name for e in entries],
-                             ["SPARK3D-calculix-source/README.txt", "SPARK3D-calculix-source/src/build.sh"])
+                             ["Spark-Designer-calculix-source/README.txt", "Spark-Designer-calculix-source/src/build.sh"])
             self.assertEqual({(e.uname, e.gname, e.uid, e.mtime) for e in entries}, {("", "", 0, 0)})
 
     def test_the_source_archive_is_the_same_on_windows(self):

@@ -117,7 +117,7 @@ Result<ProjectSidecar> ProjectSidecarIO::ParseJson(const std::string& jsonText) 
 
         if (j.contains("metadata")) {
             const auto& mj = j["metadata"];
-            sc.metadata.projectName = mj.value("projectName", "SPARK3D BIM Project");
+            sc.metadata.projectName = mj.value("projectName", "Spark Designer BIM Project");
             sc.metadata.clientName = mj.value("clientName", "");
             sc.metadata.address = mj.value("address", "");
             sc.metadata.drawnBy = mj.value("drawnBy", "");

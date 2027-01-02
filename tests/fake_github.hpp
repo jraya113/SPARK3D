@@ -103,7 +103,7 @@ public:
         }
         if (isSigned) {
             Put(tag, "SHA256SUMS", sums);
-            Put(tag, "SHA256SUMS.minisig", Sign(sums, "SPARK3D " + tag));
+            Put(tag, "SHA256SUMS.minisig", Sign(sums, "Spark Designer " + tag));
         }
         QJsonArray assets;
         for (const auto& [name, content] : files_[tag]) {

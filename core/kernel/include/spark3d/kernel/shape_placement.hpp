@@ -42,6 +42,15 @@ struct CopyToPlace {
 /// `copy` from this shape, or both of them from the same one, and nothing has changed them since.
 [[nodiscard]] std::optional<Plane3> WayToCopy(const Shape& shape, const Shape& copy);
 
+/// Where the origin and two axes of the model go. Y goes the other way when it is mirrored.
+struct WayToLike {
+    Plane3 place{};
+    bool mirrored = false;
+};
+/// The same for a copy that does not know its original, such as the opposite hand. Compares the edges, one by one in their
+/// order. Empty when one of them does not fit, and for a shape without enough edges.
+[[nodiscard]] std::optional<WayToLike> WayToLikeShape(const Shape& shape, const Shape& copy);
+
 /// Unites every solid in `shapes`. Overlapping or touching solids become one, separate ones stay
 /// separate, so the volume of the result never counts shared space twice.
 [[nodiscard]] Result<Shape> UniteSolids(const std::vector<Shape>& shapes);

@@ -255,38 +255,44 @@ std::vector<NotedThread> ThreadsOfStandardPart(const kernel::Shape& shape, const
     return out;
 }
 
-std::map<std::string, std::vector<NotedThread>> NotedThreads(const ICommandSession& session) {
+namespace {
+
+/// Collects the threads that a document notes
+class ThreadCollection {
+public:
+    explicit ThreadCollection(const ICommandSession& session) : session_(session) {}
+
+    std::map<std::string, std::vector<NotedThread>> Run();
+
+private:
+    void FindTappings();
+    static bool Noted(int face, std::vector<NotedThread>& threads);
+    void AddHoleThreads(const BodySummary& body, const std::vector<FaceRef>& faces, const kernel::Result<kernel::Shape>& shape,
+                        std::vector<NotedThread>& threads);
+    void AddRodThreads(const BodySummary& body, const kernel::Result<kernel::Shape>& shape, std::vector<NotedThread>& threads);
+
+    const ICommandSession& session_;
+    std::vector<FeatureNode> features_;
+    std::map<std::string, std::vector<Tapping>> tappings_; // By the feature that makes the holes
+    bool hasPipes_ = false;
+};
+
+std::map<std::string, std::vector<NotedThread>> ThreadCollection::Run() {
     std::map<std::string, std::vector<NotedThread>> out;
-    const auto features = session.ListFeatures();
-    std::map<std::string, std::vector<Tapping>> tappings; // By the feature that makes the holes
-    for (const auto& f : features) {
-        if (!IsActive(f)) {
-            continue;
-        }
-        if (auto own = TappingOf(f)) {
-            own->into = f.type == FeatureType::Hole ? DrillWay(f, session, features) : std::nullopt;
-            tappings[f.id].push_back(*own);
-        } else if (f.type == FeatureType::PatternRectangular || f.type == FeatureType::PatternCircular || f.type == FeatureType::PatternSketch ||
-                   f.type == FeatureType::PatternPath || f.type == FeatureType::Mirror) {
-            for (const auto& id : f.referenceFeatureIds) {
-                if (const auto copied = tappings.find(id); copied != tappings.end()) {
-                    auto more = copied->second;
-                    tappings[f.id].insert(tappings[f.id].end(), more.begin(), more.end());
-                }
-            }
-        }
-    }
-    const bool hasThreads = std::any_of(features.begin(), features.end(), [](const FeatureNode& f) { return f.type == FeatureType::Thread && IsActive(f); });
-    const bool hasPipes = std::any_of(tappings.begin(), tappings.end(), [](const auto& each) {
+    features_ = session_.ListFeatures();
+    FindTappings();
+    const bool hasThreads = std::any_of(features_.begin(), features_.end(),
+                                        [](const FeatureNode& f) { return f.type == FeatureType::Thread && IsActive(f); });
+    hasPipes_ = std::any_of(tappings_.begin(), tappings_.end(), [](const auto& each) {
         return std::any_of(each.second.begin(), each.second.end(), [](const Tapping& tapping) { return tapping.hasTaper; });
     });
-    for (const auto& body : session.ListBodies()) {
-        const auto shape = session.GetBodyShape(body.id);
+    for (const auto& body : session_.ListBodies()) {
+        const auto shape = session_.GetBodyShape(body.id);
         if (!shape) {
             continue;
         }
         auto& threads = out[body.id];
-        if (const auto placed = ComponentOfBody(features, body.id); placed.component && placed.component->component) {
+        if (const auto placed = ComponentOfBody(features_, body.id); placed.component && placed.component->component) {
             // A placed part has its faces in the same order, unless the assembly has changed it.
             const auto& part = *placed.component->component;
             if (!part.threads.empty() && part.faceIds.size() == static_cast<std::size_t>(std::max(0, body.faceCount))) {
@@ -297,110 +303,153 @@ std::map<std::string, std::vector<NotedThread>> NotedThreads(const ICommandSessi
             }
             continue;
         }
-        const auto noted = [&](int face) { return std::any_of(threads.begin(), threads.end(), [face](const NotedThread& each) { return each.face == face; }); };
-        const auto faces = tappings.empty() && !hasThreads ? std::vector<FaceRef>{} : session.ListFaces(body.id);
-        for (const auto& f : features) {
-            if (f.type != FeatureType::Thread || f.targetBodyId != body.id || !IsActive(f)) {
-                continue;
-            }
-            const auto face = std::find_if(faces.begin(), faces.end(), [&](const FaceRef& each) { return each.id == f.targetFaceId; });
-            const double pitch = Value(f, param::kPitch, 1.0);
-            const auto wall = face != faces.end() && pitch > 0.0 ? kernel::DescribeCylinderFace(shape.value, face->currentIndex) : kernel::Result<kernel::CylinderFace>::Failure({});
-            if (!wall) {
-                continue; // A later step changed it.
-            }
-            NotedThread thread;
-            thread.face = face->currentIndex;
-            thread.pitch = pitch;
-            const double length = Value(f, param::kLength, wall.value.length);
-            thread.length = length > wall.value.length - 1.0e-3 ? 0.0 : length;
-            thread.fromFarEnd = Value(f, param::kFlipped, 0.0) != 0.0;
-            thread.isCut = Value(f, param::kModeled, 0.0) != 0.0;
-            thread.unified = Value(f, param::kStandard, 0.0) == static_cast<double>(ThreadStandard::AnsiUnified);
-            thread.leftHanded = Value(f, param::kLeftHanded, 0.0) != 0.0;
-            thread.tolerance = ClassOf(f, thread.unified, kernel::IsHoleWall(shape.value, thread.face));
-            threads.push_back(std::move(thread));
-        }
-        for (const auto& face : faces) {
-            const bool hasTaper = hasPipes && HasPipeTaper(shape.value, face.info);
-            if ((face.info.surfaceType != kernel::FaceSurfaceType::Cylinder && !hasTaper) || noted(face.currentIndex)) {
-                continue;
-            }
-            for (const auto& [id, all] : tappings) {
-                if (!face.id.starts_with(body.id + "/face/" + id + "/")) {
-                    continue;
-                }
-                if (hasTaper) {
-                    if (const auto pipe = std::find_if(all.begin(), all.end(), [](const Tapping& each) { return each.hasTaper; }); pipe != all.end()) {
-                        threads.push_back(pipe->thread);
-                        threads.back().face = face.currentIndex;
-                        break;
-                    }
-                    continue;
-                }
-                const auto wall = kernel::DescribeCylinderFace(shape.value, face.currentIndex);
-                const auto match = std::find_if(all.begin(), all.end(), [&](const Tapping& each) { return wall && !each.hasTaper && std::abs(each.radius - wall.value.radius) < kSame; });
-                if (match == all.end() || !kernel::IsHoleWall(shape.value, face.currentIndex)) {
-                    continue;
-                }
-                NotedThread thread = match->thread;
-                thread.face = face.currentIndex;
-                thread.fromFarEnd = StartsAtFarEnd(shape.value, wall.value, match->into, faces);
-                if (thread.length > 0.0) {
-                    const double left = thread.length - match->mouth;
-                    if (left < thread.pitch) {
-                        break; // It ends in front of this wall.
-                    }
-                    thread.depth = thread.length;
-                    thread.length = left > wall.value.length - 1.0e-3 ? 0.0 : left;
-                }
-                threads.push_back(std::move(thread));
-                break;
-            }
-        }
-        for (const auto& f : features) {
-            const bool isNut = body.id.starts_with(f.outputBodyId + ".nut");
-            if (f.type != FeatureType::BoltedJoint || !IsActive(f) || (body.id != f.outputBodyId && !isNut && !body.id.starts_with(f.outputBodyId + ".bolt"))) {
-                continue;
-            }
-            const auto* size = generators::FindBoltSize(Value(f, param::kDiameter, 8.0));
-            const bool isCut = Value(f, param::kModeled, 0.0) != 0.0;
-            if (isNut) { // Or a washer, whose hole is wider
-                if (const auto inNut = size ? InNut(shape.value, size->diameter, size->pitch, size->inch, isCut) : std::nullopt) {
-                    threads.push_back(*inNut);
-                }
-                continue;
-            }
-            const auto cylinder = [&]() -> std::optional<NotedThread> {
-                if (!size) {
-                    return std::nullopt;
-                }
-                // The end of a thread has a chamfer, so the smallest flat face square to the shank is at the tip.
-                auto thread = OnShank(shape.value, size->diameter, size->pitch, 0.0, size->inch, {});
-                if (!thread) {
-                    return std::nullopt;
-                }
-                const auto wall = kernel::DescribeCylinderFace(shape.value, thread->face);
-                const Vec3 end = Moved(wall.value.axis.origin, wall.value.axis.direction, wall.value.length + 0.6 * size->pitch);
-                bool isTipFar = false;
-                for (const auto& face : kernel::KernelAdapter::EnumerateFaces(shape.value)) {
-                    const Vec3& at = face.centroid;
-                    isTipFar = isTipFar || (face.surfaceType == kernel::FaceSurfaceType::Plane && std::hypot(at.x - end.x, at.y - end.y, at.z - end.z) < 1.0e-3);
-                }
-                const double shank = wall.value.length + 0.6 * size->pitch;
-                const double length = generators::ThreadLength(size->diameter, shank, size->inch, Value(f, param::kKind, 0.0) != 0.0) - 0.6 * size->pitch;
-                thread->fromFarEnd = isTipFar;
-                thread->isCut = isCut;
-                thread->length = length < wall.value.length - kSame ? length : 0.0;
-                return thread;
-            }();
-            if (cylinder) {
-                threads.push_back(*cylinder);
-            }
-        }
+        const auto faces = tappings_.empty() && !hasThreads ? std::vector<FaceRef>{} : session_.ListFaces(body.id);
+        AddHoleThreads(body, faces, shape, threads);
+        AddRodThreads(body, shape, threads);
     }
     std::erase_if(out, [](const auto& each) { return each.second.empty(); });
     return out;
+}
+
+void ThreadCollection::FindTappings() {
+    for (const auto& f : features_) {
+        if (!IsActive(f)) {
+            continue;
+        }
+        if (auto own = TappingOf(f)) {
+            own->into = f.type == FeatureType::Hole ? DrillWay(f, session_, features_) : std::nullopt;
+            tappings_[f.id].push_back(*own);
+        } else if (f.type == FeatureType::PatternRectangular || f.type == FeatureType::PatternCircular || f.type == FeatureType::PatternSketch ||
+                   f.type == FeatureType::PatternPath || f.type == FeatureType::Mirror) {
+            for (const auto& id : f.referenceFeatureIds) {
+                if (const auto copied = tappings_.find(id); copied != tappings_.end()) {
+                    auto more = copied->second;
+                    tappings_[f.id].insert(tappings_[f.id].end(), more.begin(), more.end());
+                }
+            }
+        }
+    }
+}
+
+bool ThreadCollection::Noted(int face, std::vector<NotedThread>& threads) {
+    return std::any_of(threads.begin(), threads.end(), [face](const NotedThread& each) { return each.face == face; });
+}
+
+void ThreadCollection::AddHoleThreads(const BodySummary& body, const std::vector<FaceRef>& faces,
+                                      const kernel::Result<kernel::Shape>& shape, std::vector<NotedThread>& threads) {
+    for (const auto& f : features_) {
+        if (f.type != FeatureType::Thread || f.targetBodyId != body.id || !IsActive(f)) {
+            continue;
+        }
+        const auto face = std::find_if(faces.begin(), faces.end(), [&](const FaceRef& each) { return each.id == f.targetFaceId; });
+        const double pitch = Value(f, param::kPitch, 1.0);
+        const auto wall = face != faces.end() && pitch > 0.0 ? kernel::DescribeCylinderFace(shape.value, face->currentIndex)
+                                                             : kernel::Result<kernel::CylinderFace>::Failure({});
+        if (!wall) {
+            continue; // A later step changed it.
+        }
+        NotedThread thread;
+        thread.face = face->currentIndex;
+        thread.pitch = pitch;
+        const double length = Value(f, param::kLength, wall.value.length);
+        thread.length = length > wall.value.length - 1.0e-3 ? 0.0 : length;
+        thread.fromFarEnd = Value(f, param::kFlipped, 0.0) != 0.0;
+        thread.isCut = Value(f, param::kModeled, 0.0) != 0.0;
+        thread.unified = Value(f, param::kStandard, 0.0) == static_cast<double>(ThreadStandard::AnsiUnified);
+        thread.leftHanded = Value(f, param::kLeftHanded, 0.0) != 0.0;
+        thread.tolerance = ClassOf(f, thread.unified, kernel::IsHoleWall(shape.value, thread.face));
+        threads.push_back(std::move(thread));
+    }
+    for (const auto& face : faces) {
+        const bool hasTaper = hasPipes_ && HasPipeTaper(shape.value, face.info);
+        if ((face.info.surfaceType != kernel::FaceSurfaceType::Cylinder && !hasTaper) || Noted(face.currentIndex, threads)) {
+            continue;
+        }
+        for (const auto& [id, all] : tappings_) {
+            if (!face.id.starts_with(body.id + "/face/" + id + "/")) {
+                continue;
+            }
+            if (hasTaper) {
+                if (const auto pipe = std::find_if(all.begin(), all.end(), [](const Tapping& each) { return each.hasTaper; }); pipe != all.end()) {
+                    threads.push_back(pipe->thread);
+                    threads.back().face = face.currentIndex;
+                    break;
+                }
+                continue;
+            }
+            const auto wall = kernel::DescribeCylinderFace(shape.value, face.currentIndex);
+            const auto match = std::find_if(all.begin(), all.end(), [&](const Tapping& each) {
+                return wall && !each.hasTaper && std::abs(each.radius - wall.value.radius) < kSame;
+            });
+            if (match == all.end() || !kernel::IsHoleWall(shape.value, face.currentIndex)) {
+                continue;
+            }
+            NotedThread thread = match->thread;
+            thread.face = face.currentIndex;
+            thread.fromFarEnd = StartsAtFarEnd(shape.value, wall.value, match->into, faces);
+            if (thread.length > 0.0) {
+                const double left = thread.length - match->mouth;
+                if (left < thread.pitch) {
+                    break; // It ends in front of this wall.
+                }
+                thread.depth = thread.length;
+                thread.length = left > wall.value.length - 1.0e-3 ? 0.0 : left;
+            }
+            threads.push_back(std::move(thread));
+            break;
+        }
+    }
+}
+
+void ThreadCollection::AddRodThreads(const BodySummary& body, const kernel::Result<kernel::Shape>& shape, std::vector<NotedThread>& threads) {
+    for (const auto& f : features_) {
+        const bool isNut = body.id.starts_with(f.outputBodyId + ".nut");
+        if (f.type != FeatureType::BoltedJoint || !IsActive(f) ||
+            (body.id != f.outputBodyId && !isNut && !body.id.starts_with(f.outputBodyId + ".bolt"))) {
+            continue;
+        }
+        const auto* size = generators::FindBoltSize(Value(f, param::kDiameter, 8.0));
+        const bool isCut = Value(f, param::kModeled, 0.0) != 0.0;
+        if (isNut) { // Or a washer, whose hole is wider
+            if (const auto inNut = size ? InNut(shape.value, size->diameter, size->pitch, size->inch, isCut) : std::nullopt) {
+                threads.push_back(*inNut);
+            }
+            continue;
+        }
+        const auto cylinder = [&]() -> std::optional<NotedThread> {
+            if (!size) {
+                return std::nullopt;
+            }
+            // The end of a thread has a chamfer, so the smallest flat face square to the shank is at the tip.
+            auto thread = OnShank(shape.value, size->diameter, size->pitch, 0.0, size->inch, {});
+            if (!thread) {
+                return std::nullopt;
+            }
+            const auto wall = kernel::DescribeCylinderFace(shape.value, thread->face);
+            const Vec3 end = Moved(wall.value.axis.origin, wall.value.axis.direction, wall.value.length + 0.6 * size->pitch);
+            bool isTipFar = false;
+            for (const auto& face : kernel::KernelAdapter::EnumerateFaces(shape.value)) {
+                const Vec3& at = face.centroid;
+                isTipFar = isTipFar || (face.surfaceType == kernel::FaceSurfaceType::Plane &&
+                                        std::hypot(at.x - end.x, at.y - end.y, at.z - end.z) < 1.0e-3);
+            }
+            const double shank = wall.value.length + 0.6 * size->pitch;
+            const double length = generators::ThreadLength(size->diameter, shank, size->inch, Value(f, param::kKind, 0.0) != 0.0) - 0.6 * size->pitch;
+            thread->fromFarEnd = isTipFar;
+            thread->isCut = isCut;
+            thread->length = length < wall.value.length - kSame ? length : 0.0;
+            return thread;
+        }();
+        if (cylinder) {
+            threads.push_back(*cylinder);
+        }
+    }
+}
+
+} // namespace
+
+std::map<std::string, std::vector<NotedThread>> NotedThreads(const ICommandSession& session) {
+    return ThreadCollection(session).Run();
 }
 
 } // namespace spark3d::document

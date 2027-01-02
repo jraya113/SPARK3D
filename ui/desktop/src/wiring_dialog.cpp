@@ -53,17 +53,7 @@ std::vector<double> Areas() {
 
 } // namespace
 
-WiringDialog::WiringDialog(
-    const std::vector<electronics::PlacedDevice>& devices,
-    const std::map<std::string, kernel::Plane3>& places,
-    std::vector<document::HarnessWireInfo> cables,
-    std::vector<electronics::Wire> wires,
-    document::LengthUnit unit,
-    QWidget* parent)
-    : QDialog(parent), devices_(devices), cables_(std::move(cables)), unit_(unit) {
-    setObjectName(QStringLiteral("wiringDialog"));
-    setWindowTitle(tr("Wiring"));
-    resize(980, 480);
+void WiringDialog::FindContacts(const std::map<std::string, kernel::Plane3>& places) {
     for (const auto& placed : devices_) {
         const auto place = places.find(placed.id);
         for (const auto* connector : placed.device.Connectors()) {
@@ -83,6 +73,42 @@ WiringDialog::WiringDialog(
             connectorNames_ << Text(placed.name + "  " + connector->reference + (connector->value.empty() ? "" : "  " + connector->value));
         }
     }
+}
+
+QPushButton* WiringDialog::AddConnectorRow(QVBoxLayout* layout) {
+    auto* whole = new QHBoxLayout;
+    whole->addWidget(new QLabel(tr("Connect two plugs:"), this));
+    const auto connectorList = [this](const char* name) {
+        auto* list = new QComboBox(this);
+        list->setObjectName(QString::fromLatin1(name));
+        list->addItems(connectorNames_);
+        return list;
+    };
+    first_ = connectorList("firstConnector");
+    second_ = connectorList("secondConnector");
+    second_->setCurrentIndex(static_cast<int>(connectorNames_.size()) - 1);
+    whole->addWidget(first_, 1);
+    whole->addWidget(second_, 1);
+    auto* all = new QPushButton(tr("Connect Pin by Pin"), this);
+    all->setObjectName(QStringLiteral("connectAllPins"));
+    all->setToolTip(tr("Adds a wire between each two pins with the same number"));
+    whole->addWidget(all);
+    layout->addLayout(whole);
+    return all;
+}
+
+WiringDialog::WiringDialog(
+    const std::vector<electronics::PlacedDevice>& devices,
+    const std::map<std::string, kernel::Plane3>& places,
+    std::vector<document::HarnessWireInfo> cables,
+    std::vector<electronics::Wire> wires,
+    document::LengthUnit unit,
+    QWidget* parent)
+    : QDialog(parent), devices_(devices), cables_(std::move(cables)), unit_(unit) {
+    setObjectName(QStringLiteral("wiringDialog"));
+    setWindowTitle(tr("Wiring"));
+    resize(980, 480);
+    FindContacts(places);
 
     auto* layout = new QVBoxLayout(this);
     table_ = new QTableWidget(0, kColumns, this);
@@ -114,24 +140,7 @@ WiringDialog::WiringDialog(
     });
     layout->addLayout(edit);
 
-    auto* whole = new QHBoxLayout;
-    whole->addWidget(new QLabel(tr("Connect two plugs:"), this));
-    const auto connectorList = [this](const char* name) {
-        auto* list = new QComboBox(this);
-        list->setObjectName(QString::fromLatin1(name));
-        list->addItems(connectorNames_);
-        return list;
-    };
-    first_ = connectorList("firstConnector");
-    second_ = connectorList("secondConnector");
-    second_->setCurrentIndex(static_cast<int>(connectorNames_.size()) - 1);
-    whole->addWidget(first_, 1);
-    whole->addWidget(second_, 1);
-    auto* all = new QPushButton(tr("Connect Pin by Pin"), this);
-    all->setObjectName(QStringLiteral("connectAllPins"));
-    all->setToolTip(tr("Adds a wire between each two pins with the same number"));
-    whole->addWidget(all);
-    layout->addLayout(whole);
+    auto all = AddConnectorRow(layout);
 
     message_ = new QLabel(this);
     message_->setObjectName(QStringLiteral("wiringMessage"));
@@ -339,7 +348,7 @@ void WiringDialog::ConnectAllPins() {
 
 void WiringDialog::Check() {
     if (ends_.empty()) {
-        message_->setText(tr("The devices in this assembly have no connectors. SPARK3D takes parts whose reference is J, P or CN and a number for connectors."));
+        message_->setText(tr("The devices in this assembly have no connectors. Spark Designer takes parts whose reference is J, P or CN and a number for connectors."));
         return;
     }
     const auto system = electronics::ConnectDevices(devices_, wires_);

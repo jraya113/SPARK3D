@@ -25,113 +25,169 @@ namespace spark3d::ui::desktop {
 namespace param = document::param;
 using document::FeatureNode;
 
-void FeatureForm::Lattice() {
+/// The questions of a Lattice
+class LatticeForm final : public QObject {
+public:
+    explicit LatticeForm(FeatureForm& form) : QObject(&form.panel_), form_(form) {}
+
+    void Run();
+
+private:
     using Spread = meshedit::LatticeSpread;
-    panel_.FitWidth();
+
+    void AskSizes();
+    void ReadLattice(FeatureNode& f);
+    void OnInput();
+
+    FeatureForm& form_;
+    std::vector<std::string> nearIds_;
+    std::vector<std::string> openIds_;
+    PickField* body_ = nullptr;
+    QCheckBox* uneven_ = nullptr;
+    ValueBox* length_ = nullptr;
+    ValueBox* height_ = nullptr;
+    QComboBox* spread_ = nullptr;
+    PickField* nearby_ = nullptr;
+    ValueBox* share2_ = nullptr;
+    QComboBox* axis_ = nullptr;
+    QCheckBox* flipped_ = nullptr;
+    ValueBox* blend_ = nullptr;
+    ValueBox* skin_ = nullptr;
+    PickField* open_ = nullptr;
+    QCheckBox* place_ = nullptr;
+    ValueBox* x_ = nullptr;
+    ValueBox* y_ = nullptr;
+    ValueBox* z_ = nullptr;
+    QComboBox* turnAxis_ = nullptr;
+    ValueBox* turn_ = nullptr;
+    QLabel* note_ = nullptr;
+};
+
+void LatticeForm::Run() {
+    form_.panel_.FitWidth();
     // The faces that stay open are the last ones of one list.
-    std::vector<std::string> nearIds = start_.targetFaceIds;
-    const auto openCount = std::min(static_cast<std::size_t>(std::max(0, Whole(param::kOpenFaces, 0))), nearIds.size());
-    const std::vector<std::string> openIds(nearIds.end() - static_cast<std::ptrdiff_t>(openCount), nearIds.end());
-    nearIds.resize(nearIds.size() - openCount);
+    nearIds_ = form_.start_.targetFaceIds;
+    const auto openCount = std::min(static_cast<std::size_t>(std::max(0, form_.Whole(param::kOpenFaces, 0))), nearIds_.size());
+    openIds_ = std::vector<std::string>(nearIds_.end() - static_cast<std::ptrdiff_t>(openCount), nearIds_.end());
+    nearIds_.resize(nearIds_.size() - openCount);
 
-    auto* body = TargetBody(Tr("Select the solid or closed mesh to fill"));
-    auto* cell = Choice(param::kKind, "cell", Tr("Cells:"),
-                        {Tr("Gyroid: one smooth wall"), Tr("Schwarz P: round openings to all sides"), Tr("Schwarz D: smooth walls that cross"),
-                         Tr("Cross: rods along X, Y and Z"), Tr("X: rods from corner to corner"), Tr("Octet: rods in triangles, the stiffest"),
-                         Tr("Diamonds: upright walls that cross"), Tr("Honeycomb: upright walls")},
-                        static_cast<int>(meshedit::LatticeCell::Gyroid));
-    AsIcons(cell, {"lattice-gyroid", "lattice-schwarz-p", "lattice-schwarz-d", "lattice-cross", "lattice-x", "lattice-octet",
-                   "lattice-diamonds", "lattice-honeycomb"});
-    Positive(param::kWidth, "cellSize", Tr("Cell size:"), 10.0);
-    const double first = Value(param::kWidth, 10.0);
-    auto* uneven = panel_.AddCheck(QStringLiteral("uneven"), Tr("Other sizes along Y and Z"),
-                                   Value(param::kLength, first) != first || Value(param::kHeight, first) != first);
-    auto* length = Positive(param::kLength, "cellY", Tr("Size along Y:"), first);
-    auto* height = Positive(param::kHeight, "cellZ", Tr("Size along Z:"), first);
-    auto* share = Number(param::kShare, "share", Tr("Share of material:"), Unit::Ratio, 0.3, 0.02, 0.95);
-    share->setToolTip(Tr("How much of the space is material, from 0 to 1. A solid body is 1"));
-    auto* spread = Choice(param::kSpread, "spread", Tr("Changes:"), {Tr("The same everywhere"), Tr("From one end to the other"), Tr("Near faces")},
-                          static_cast<int>(Spread::Even));
-    auto* nearby = Pick("nearFaces", Tr("At these faces:"), Tr("Select faces, or none for the whole surface"), {Kind::Face}, true, true);
-    Fill(nearby, Kind::Face, start_.targetBodyId, nearIds);
-    auto* share2 = Number(param::kShare2, "share2", Tr("Share at the end:"), Unit::Ratio, 0.6, 0.02, 0.95);
-    auto* axis = Choice(param::kAxis2, "axis", Tr("Along:"), {Tr("X"), Tr("Y"), Tr("Z")}, static_cast<int>(document::StandardAxis::Z));
-    auto* flipped = Check(param::kFlipped, "flipped", Tr("The other way"));
-    auto* blend = Positive(param::kDistance, "blend", Tr("Over a depth of:"), 10.0);
-    auto* skin = Length(param::kThickness, "skin", Tr("Closed skin (0 is none):"), 0.0, 0.0);
-    auto* open = Pick("openFaces", Tr("Open faces:"), Tr("Select the faces without a skin"), {Kind::Face}, true, true);
-    Fill(open, Kind::Face, start_.targetBodyId, openIds);
-    auto* place = panel_.AddCheck(QStringLiteral("place"), Tr("Move or turn the cells"),
-                                  Value(param::kOffsetU, 0.0) != 0.0 || Value(param::kOffsetV, 0.0) != 0.0 ||
-                                      Value(param::kOffset, 0.0) != 0.0 || Value(param::kTurnDeg, 0.0) != 0.0);
-    auto* x = Length(param::kOffsetU, "moveX", Tr("Move along X:"), 0.0);
-    auto* y = Length(param::kOffsetV, "moveY", Tr("Move along Y:"), 0.0);
-    auto* z = Length(param::kOffset, "moveZ", Tr("Move along Z:"), 0.0);
-    auto* turnAxis = Choice(param::kAxis, "turnAxis", Tr("Turn around:"), {Tr("X"), Tr("Y"), Tr("Z")},
-                            static_cast<int>(document::StandardAxis::Z));
-    auto* turn = Angle(param::kTurnDeg, "turn", Tr("Turn by:"), 0.0);
-    auto* detail = Number(param::kDetail, "detail", Tr("Detail:"), Unit::Ratio, 0.5, 0.0, 1.0);
-    detail->setToolTip(Tr("From 0 for a rough mesh to 1 for a fine one, which takes longer"));
+    AskSizes();
     // A rough mesh is there soon.
-    slowPreviewMs_ = 8000;
-    forPreview_ = [](FeatureNode& f) { f.parameters[param::kDetail] = -1.0; };
-    auto* note = panel_.AddNote(QStringLiteral("thickness"));
+    form_.slowPreviewMs_ = 8000;
+    form_.forPreview_ = [](FeatureNode& f) { f.parameters[param::kDetail] = -1.0; };
+    note_ = form_.panel_.AddNote(QStringLiteral("thickness"));
 
-    OnRead([=](FeatureNode& f) {
-        const auto drop = [&f](std::initializer_list<const char*> names) {
-            for (const char* name : names) {
-                f.parameters.erase(name);
-                f.formulas.erase(name);
-            }
-        };
-        if (!uneven->isChecked()) {
-            drop({param::kLength, param::kHeight});
-        }
-        if (!place->isChecked()) {
-            drop({param::kOffsetU, param::kOffsetV, param::kOffset, param::kAxis, param::kTurnDeg});
-        }
-        f.targetFaceIds = nearby->shown ? nearby->Ids(Kind::Face) : std::vector<std::string>();
-        const auto without = open->shown ? open->Ids(Kind::Face) : std::vector<std::string>();
-        f.targetFaceIds.insert(f.targetFaceIds.end(), without.begin(), without.end());
-        f.parameters[param::kOpenFaces] = static_cast<double>(without.size());
-    });
-    OnChange([=, this]() {
-        const auto shape = workspace_.session_.GetBodyShape(body->BodyId());
-        const bool isMesh = shape && kernel::IsMesh(shape.value);
-        const auto change = static_cast<Spread>(spread->currentIndex());
-        panel_.SetShown(length, uneven->isChecked());
-        panel_.SetShown(height, uneven->isChecked());
-        panel_.SetShown(nearby->button, change == Spread::NearFaces && !isMesh);
-        panel_.SetShown(share2, change != Spread::Even);
-        panel_.SetShown(axis, change == Spread::Along);
-        panel_.SetShown(flipped, change == Spread::Along);
-        panel_.SetShown(blend, change == Spread::NearFaces);
-        panel_.SetShown(open->button, skin->value() > 0.0 && !isMesh);
-        for (QWidget* input : std::initializer_list<QWidget*>{x, y, z, turnAxis, turn}) {
-            panel_.SetShown(input, place->isChecked());
-        }
-        QString text;
-        if (const auto lattice = document::LatticeOf(Read())) {
-            const auto thick = [&](double part) {
-                return viewport::LengthText(meshedit::ThicknessOf(lattice.value, part), panel_.Unit(), 2);
-            };
-            text = change == Spread::Even
-                       ? Tr("The walls or rods are about %1 thick.").arg(thick(lattice.value.solidity))
-                       : Tr("The walls or rods are about %1 to %2 thick.").arg(thick(lattice.value.solidity), thick(lattice.value.endSolidity));
-            if (lattice.value.skin > 0.0 && (isMesh || open->items.empty())) {
-                text += QLatin1Char(' ') + Tr("The skin is closed, so powder or resin of a 3D printer stays inside. Open a face, or add holes first.");
-            }
-        }
-        note->setText(text);
-    });
-    problemOfInputs_ = [=, this]() {
-        for (const auto* field : {nearby, open}) {
-            if (field->shown && std::any_of(field->items.begin(), field->items.end(), [&](const auto& item) { return item.bodyId != body->BodyId(); })) {
-                return Tr("Select faces of the body that gets the lattice");
+    form_.OnRead([this](FeatureNode& f) { ReadLattice(f); });
+    form_.OnChange([this] { OnInput(); });
+    form_.problemOfInputs_ = [this]() {
+        for (const auto* field : {nearby_, open_}) {
+            if (field->shown && std::any_of(field->items.begin(), field->items.end(),
+                                            [&](const auto& item) { return item.bodyId != body_->BodyId(); })) {
+                return form_.Tr("Select faces of the body that gets the lattice");
             }
         }
         return QString();
     };
+}
+
+void LatticeForm::AskSizes() {
+    body_ = form_.TargetBody(form_.Tr("Select the solid or closed mesh to fill"));
+    auto* cell = form_.Choice(param::kKind, "cell", form_.Tr("Cells:"),
+                              {form_.Tr("Gyroid: one smooth wall"), form_.Tr("Schwarz P: round openings to all sides"),
+                               form_.Tr("Schwarz D: smooth walls that cross"), form_.Tr("Cross: rods along X, Y and Z"),
+                               form_.Tr("X: rods from corner to corner"), form_.Tr("Octet: rods in triangles, the stiffest"),
+                               form_.Tr("Diamonds: upright walls that cross"), form_.Tr("Honeycomb: upright walls")},
+                              static_cast<int>(meshedit::LatticeCell::Gyroid));
+    form_.AsIcons(cell, {"lattice-gyroid", "lattice-schwarz-p", "lattice-schwarz-d", "lattice-cross", "lattice-x", "lattice-octet",
+                         "lattice-diamonds", "lattice-honeycomb"});
+    form_.Positive(param::kWidth, "cellSize", form_.Tr("Cell size:"), 10.0);
+    const double first = form_.Value(param::kWidth, 10.0);
+    uneven_ = form_.panel_.AddCheck(QStringLiteral("uneven"), form_.Tr("Other sizes along Y and Z"),
+                                    form_.Value(param::kLength, first) != first || form_.Value(param::kHeight, first) != first);
+    length_ = form_.Positive(param::kLength, "cellY", form_.Tr("Size along Y:"), first);
+    height_ = form_.Positive(param::kHeight, "cellZ", form_.Tr("Size along Z:"), first);
+    auto* share = form_.Number(param::kShare, "share", form_.Tr("Share of material:"), FeatureForm::Unit::Ratio, 0.3, 0.02, 0.95);
+    share->setToolTip(form_.Tr("How much of the space is material, from 0 to 1. A solid body is 1"));
+    spread_ = form_.Choice(param::kSpread, "spread", form_.Tr("Changes:"),
+                           {form_.Tr("The same everywhere"), form_.Tr("From one end to the other"), form_.Tr("Near faces")},
+                           static_cast<int>(Spread::Even));
+    nearby_ = form_.Pick("nearFaces", form_.Tr("At these faces:"), form_.Tr("Select faces, or none for the whole surface"),
+                         {FeatureForm::Kind::Face}, true, true);
+    form_.Fill(nearby_, FeatureForm::Kind::Face, form_.start_.targetBodyId, nearIds_);
+    share2_ = form_.Number(param::kShare2, "share2", form_.Tr("Share at the end:"), FeatureForm::Unit::Ratio, 0.6, 0.02, 0.95);
+    axis_ = form_.Choice(param::kAxis2, "axis", form_.Tr("Along:"), {form_.Tr("X"), form_.Tr("Y"), form_.Tr("Z")},
+                         static_cast<int>(document::StandardAxis::Z));
+    flipped_ = form_.Check(param::kFlipped, "flipped", form_.Tr("The other way"));
+    blend_ = form_.Positive(param::kDistance, "blend", form_.Tr("Over a depth of:"), 10.0);
+    skin_ = form_.Length(param::kThickness, "skin", form_.Tr("Closed skin (0 is none):"), 0.0, 0.0);
+    open_ = form_.Pick("openFaces", form_.Tr("Open faces:"), form_.Tr("Select the faces without a skin"), {FeatureForm::Kind::Face}, true, true);
+    form_.Fill(open_, FeatureForm::Kind::Face, form_.start_.targetBodyId, openIds_);
+    place_ = form_.panel_.AddCheck(QStringLiteral("place"), form_.Tr("Move or turn the cells"),
+                                   form_.Value(param::kOffsetU, 0.0) != 0.0 || form_.Value(param::kOffsetV, 0.0) != 0.0 ||
+                                       form_.Value(param::kOffset, 0.0) != 0.0 || form_.Value(param::kTurnDeg, 0.0) != 0.0);
+    x_ = form_.Length(param::kOffsetU, "moveX", form_.Tr("Move along X:"), 0.0);
+    y_ = form_.Length(param::kOffsetV, "moveY", form_.Tr("Move along Y:"), 0.0);
+    z_ = form_.Length(param::kOffset, "moveZ", form_.Tr("Move along Z:"), 0.0);
+    turnAxis_ = form_.Choice(param::kAxis, "turnAxis", form_.Tr("Turn around:"), {form_.Tr("X"), form_.Tr("Y"), form_.Tr("Z")},
+                             static_cast<int>(document::StandardAxis::Z));
+    turn_ = form_.Angle(param::kTurnDeg, "turn", form_.Tr("Turn by:"), 0.0);
+    auto* detail = form_.Number(param::kDetail, "detail", form_.Tr("Detail:"), FeatureForm::Unit::Ratio, 0.5, 0.0, 1.0);
+    detail->setToolTip(form_.Tr("From 0 for a rough mesh to 1 for a fine one, which takes longer"));
+}
+
+void LatticeForm::ReadLattice(FeatureNode& f) {
+    const auto drop = [&f](std::initializer_list<const char*> names) {
+        for (const char* name : names) {
+            f.parameters.erase(name);
+            f.formulas.erase(name);
+        }
+    };
+    if (!uneven_->isChecked()) {
+        drop({param::kLength, param::kHeight});
+    }
+    if (!place_->isChecked()) {
+        drop({param::kOffsetU, param::kOffsetV, param::kOffset, param::kAxis, param::kTurnDeg});
+    }
+    f.targetFaceIds = nearby_->shown ? nearby_->Ids(FeatureForm::Kind::Face) : std::vector<std::string>();
+    const auto without = open_->shown ? open_->Ids(FeatureForm::Kind::Face) : std::vector<std::string>();
+    f.targetFaceIds.insert(f.targetFaceIds.end(), without.begin(), without.end());
+    f.parameters[param::kOpenFaces] = static_cast<double>(without.size());
+}
+
+void LatticeForm::OnInput() {
+    const auto shape = form_.workspace_.session_.GetBodyShape(body_->BodyId());
+    const bool isMesh = shape && kernel::IsMesh(shape.value);
+    const auto change = static_cast<Spread>(spread_->currentIndex());
+    form_.panel_.SetShown(length_, uneven_->isChecked());
+    form_.panel_.SetShown(height_, uneven_->isChecked());
+    form_.panel_.SetShown(nearby_->button, change == Spread::NearFaces && !isMesh);
+    form_.panel_.SetShown(share2_, change != Spread::Even);
+    form_.panel_.SetShown(axis_, change == Spread::Along);
+    form_.panel_.SetShown(flipped_, change == Spread::Along);
+    form_.panel_.SetShown(blend_, change == Spread::NearFaces);
+    form_.panel_.SetShown(open_->button, skin_->value() > 0.0 && !isMesh);
+    for (QWidget* input : std::initializer_list<QWidget*>{x_, y_, z_, turnAxis_, turn_}) {
+        form_.panel_.SetShown(input, place_->isChecked());
+    }
+    QString text;
+    if (const auto lattice = document::LatticeOf(form_.Read())) {
+        const auto thick = [&](double part) {
+            return viewport::LengthText(meshedit::ThicknessOf(lattice.value, part), form_.panel_.Unit(), 2);
+        };
+        text = change == Spread::Even
+                   ? form_.Tr("The walls or rods are about %1 thick.").arg(thick(lattice.value.solidity))
+                   : form_.Tr("The walls or rods are about %1 to %2 thick.").arg(thick(lattice.value.solidity), thick(lattice.value.endSolidity));
+        if (lattice.value.skin > 0.0 && (isMesh || open_->items.empty())) {
+            text +=
+                QLatin1Char(' ') +
+                form_.Tr("The skin is closed, so powder or resin of a 3D printer stays inside. Open a face, or add holes first.");
+        }
+    }
+    note_->setText(text);
+}
+
+void FeatureForm::Lattice() {
+    (new LatticeForm(*this))->Run();
 }
 
 void FeatureForm::FacePattern() {

@@ -17,6 +17,7 @@
 #include <cstdlib>
 #include <fstream>
 #include <iterator>
+#include <optional>
 #include <system_error>
 #include <utility>
 
@@ -76,7 +77,7 @@ kernel::Result<nlohmann::json> PrepareRenode(const Controller& c, const fs::path
     }
     const std::string platform(std::istreambuf_iterator<char>(in), {});
     if (platform.empty()) {
-        return Res::Failure("Renode has no description of the chip of " + c.reference + ". SPARK3D needs Renode 1.17");
+        return Res::Failure("Renode has no description of the chip of " + c.reference + ". Spark Designer needs Renode 1.17");
     }
     std::string place = process::PathToUtf8(folder);
     std::ranges::replace(place, '\\', '/');
@@ -108,7 +109,7 @@ kernel::Result<nlohmann::json> PreparePico(const Controller& c, const fs::path& 
     const fs::path script = parts / "pico_chip.mjs";
     const fs::path library = parts / "rp2040js";
     if (!fs::is_regular_file(script, ec) || !fs::is_directory(library, ec)) {
-        return Res::Failure("The part that simulates the chip of a Raspberry Pi Pico is missing. Install SPARK3D again");
+        return Res::Failure("The part that simulates the chip of a Raspberry Pi Pico is missing. Install Spark Designer again");
     }
     fs::create_directory(folder, ec);
     const fs::path file = folder / "program.bin";
@@ -135,7 +136,7 @@ kernel::Result<nlohmann::json> PrepareEsp32(const Controller& c, const Esp32Chip
 #endif
     const fs::path rom = parts / chip.rom;
     if (!fs::is_regular_file(library, ec) || !fs::is_regular_file(rom, ec)) {
-        return Res::Failure("The part that runs programs of the ESP32 is missing. Install SPARK3D again");
+        return Res::Failure("The part that runs programs of the ESP32 is missing. Install Spark Designer again");
     }
     fs::create_directory(folder, ec);
     const fs::path file = folder / "flash.bin";
@@ -152,7 +153,7 @@ kernel::Result<nlohmann::json> PreparePi(const Controller& c, const Circuit& cir
     std::error_code ec;
     const fs::path script = parts / "pi_board.py";
     if (!fs::is_regular_file(script, ec)) {
-        return Res::Failure("The part that runs programs of a Raspberry Pi is missing. Install SPARK3D again");
+        return Res::Failure("The part that runs programs of a Raspberry Pi is missing. Install Spark Designer again");
     }
     nlohmann::json wires = nlohmann::json::array(); // The pins E of displays that are connected with wires
     for (const auto& display : circuit.displays) {
@@ -469,126 +470,168 @@ std::string DigitText(std::string_view content) {
     return out;
 }
 
-kernel::Result<CircuitResult> RunCircuit(const fs::path& program, const Circuit& circuit, std::chrono::milliseconds timeLimit, const SimulatorPlaces& places) {
+namespace {
+
+/// Runs a circuit in the program for simulations
+class CircuitRun {
+public:
+    CircuitRun(const fs::path& program, const Circuit& circuit, std::chrono::milliseconds timeLimit,
+               const SimulatorPlaces& places)
+        : program_(program), circuit_(circuit), timeLimit_(std::move(timeLimit)), places_(places) {}
+
+    kernel::Result<CircuitResult> Run();
+
+private:
     using Res = kernel::Result<CircuitResult>;
+
+    std::string AddController(const Controller& controller);
+    std::string ReadCurves();
+
+    const fs::path& program_;
+    const Circuit& circuit_;
+    std::chrono::milliseconds timeLimit_;
+    const SimulatorPlaces& places_;
+    fs::path executable_;
+    std::optional<TemporaryFolder> folder_;
+    nlohmann::json content_;
+    kernel::Result<Output> output_;
+    const Signals* signals_ = nullptr;
+    CircuitResult out_;
+};
+
+kernel::Result<CircuitResult> CircuitRun::Run() {
     std::error_code ec;
-    const fs::path executable = fs::absolute(program, ec);
-    if (ec || !fs::is_regular_file(executable, ec)) {
-        return Res::Failure("The program that simulates circuits is missing. Install SPARK3D again");
+    executable_ = fs::absolute(program_, ec);
+    if (ec || !fs::is_regular_file(executable_, ec)) {
+        return Res::Failure("The program that simulates circuits is missing. Install Spark Designer again");
     }
-    const TemporaryFolder folder("spark3d_circuit_");
-    if (folder.Path().empty()) {
+    folder_.emplace("spark3d_circuit_");
+    if (folder_->Path().empty()) {
         return Res::Failure("No temporary folder could be created");
     }
-    const fs::path job = folder.Path() / "job.json";
-    const fs::path result = folder.Path() / "result.bin";
+    const fs::path job = folder_->Path() / "job.json";
+    const fs::path result = folder_->Path() / "result.bin";
     {
         std::ofstream out(job, std::ios::binary);
-        nlohmann::json content{{"netlist", circuit.netlist}, {"controllers", nlohmann::json::array()}, {"displays", nlohmann::json::array()}};
-        for (const auto& controller : circuit.controllers) {
-            auto& j = content["controllers"].emplace_back(ToJson(controller));
-            if (controller.hex.empty()) {
-                continue;
+        content_ = nlohmann::json{{"netlist", circuit_.netlist}, {"controllers", nlohmann::json::array()}, {"displays", nlohmann::json::array()}};
+        for (const auto& controller : circuit_.controllers) {
+            if (const std::string problem = AddController(controller); !problem.empty()) {
+                return Res::Failure(problem);
             }
-            if (IsLogicController(controller.chip)) {
-                j["plc"] = controller.hex;
-                continue;
-            }
-            const auto own = folder.Path() / ("chip" + std::to_string(content["controllers"].size()));
-            if (const auto* chip = Esp32ChipNamed(controller.chip)) {
-                const auto files = PrepareEsp32(controller, *chip, executable.parent_path() / "esp32", own);
-                if (!files) {
-                    return Res::Failure(files.error);
-                }
-                j["esp32"] = files.value;
-                continue;
-            }
-            if (SimulatorOf(controller.chip) == ChipSimulator::Node) {
-                const auto node = FindNode(places.node);
-                if (node.empty()) {
-                    return Res::Failure(controller.reference + " needs Node.js, a free program with which SPARK3D simulates the chip of a Raspberry Pi Pico. "
-                                                               "Install it from nodejs.org");
-                }
-                const auto files = PreparePico(controller, node, executable.parent_path() / "pico", own);
-                if (!files) {
-                    return Res::Failure(files.error);
-                }
-                j["pico"] = files.value;
-                continue;
-            }
-            if (SimulatorOf(controller.chip) == ChipSimulator::Python) {
-                if (!places.allowsPrograms) {
-                    return Res::Failure("The program of " + controller.reference + " would really run on this computer, and nobody has allowed that yet");
-                }
-                const auto python = FindPython(places.python);
-                if (python.empty()) {
-                    return Res::Failure(controller.reference + " needs Python, a free program that runs the programs of a Raspberry Pi. Install it from python.org");
-                }
-                const auto files = PreparePi(controller, circuit, python, executable.parent_path() / "pi", own);
-                if (!files) {
-                    return Res::Failure(files.error);
-                }
-                j["pi"] = files.value;
-                continue;
-            }
-            const auto found = FindRenode(places.renode);
-            if (found.empty()) {
-                return Res::Failure(controller.reference + " needs Renode, a free program that simulates ARM and RISC-V chips. Install it from renode.io");
-            }
-            const auto files = PrepareRenode(controller, found, own);
-            if (!files) {
-                return Res::Failure(files.error);
-            }
-            j["renode"] = files.value;
         }
-        for (const auto& display : circuit.displays) {
-            content["displays"].push_back(ToJson(display));
+        for (const auto& display : circuit_.displays) {
+            content_["displays"].push_back(ToJson(display));
         }
-        out << content.dump();
+        out << content_.dump();
         if (!out) {
             return Res::Failure("The circuit could not be written to the temporary folder");
         }
     }
     const int code = process::RunProcess(
-        {process::PathToUtf8(executable), process::PathToUtf8(job), process::PathToUtf8(result)}, {timeLimit, folder.Path()});
+        {process::PathToUtf8(executable_), process::PathToUtf8(job), process::PathToUtf8(result)}, {timeLimit_, folder_->Path()});
     if (code == process::kTimedOut) {
         return Res::Failure("The simulation did not finish in time. Try a shorter time");
     }
     if (!fs::exists(result, ec)) {
         return Res::Failure("The simulation stopped without a result (exit code " + std::to_string(code) + ")");
     }
-    auto output = ReadOutput(result);
-    if (!output) {
-        return Res::Failure(output.error);
+    output_ = ReadOutput(result);
+    if (!output_) {
+        return Res::Failure(output_.error);
     }
-    const Signals& signals = output.value.signals;
+    signals_ = &output_.value.signals;
 
-    CircuitResult out;
-    out.serial = std::move(output.value.serial);
-    out.notes = std::move(output.value.notes);
-    out.seconds = signals.at("time");
-    for (const auto& display : circuit.digits) {
-        out.screens.push_back(ReadDigits(display, signals, out.seconds));
+    if (const std::string problem = ReadCurves(); !problem.empty()) {
+        return Res::Failure(problem);
     }
-    for (const auto& display : circuit.displays) {
+    return Res::Success(std::move(out_));
+}
+
+std::string CircuitRun::AddController(const Controller& controller) {
+    auto& j = content_["controllers"].emplace_back(ToJson(controller));
+    if (controller.hex.empty()) {
+        return {};
+    }
+    if (IsLogicController(controller.chip)) {
+        j["plc"] = controller.hex;
+        return {};
+    }
+    const auto own = folder_->Path() / ("chip" + std::to_string(content_["controllers"].size()));
+    if (const auto* chip = Esp32ChipNamed(controller.chip)) {
+        const auto files = PrepareEsp32(controller, *chip, executable_.parent_path() / "esp32", own);
+        if (!files) {
+            return files.error;
+        }
+        j["esp32"] = files.value;
+        return {};
+    }
+    if (SimulatorOf(controller.chip) == ChipSimulator::Node) {
+        const auto node = FindNode(places_.node);
+        if (node.empty()) {
+            return controller.reference +
+                   " needs Node.js, a free program with which Spark Designer simulates the chip of a Raspberry Pi Pico. "
+                   "Install it from nodejs.org";
+        }
+        const auto files = PreparePico(controller, node, executable_.parent_path() / "pico", own);
+        if (!files) {
+            return files.error;
+        }
+        j["pico"] = files.value;
+        return {};
+    }
+    if (SimulatorOf(controller.chip) == ChipSimulator::Python) {
+        if (!places_.allowsPrograms) {
+            return "The program of " + controller.reference + " would really run on this computer, and nobody has allowed that yet";
+        }
+        const auto python = FindPython(places_.python);
+        if (python.empty()) {
+            return controller.reference + " needs Python, a free program that runs the programs of a Raspberry Pi. Install it from python.org";
+        }
+        const auto files = PreparePi(controller, circuit_, python, executable_.parent_path() / "pi", own);
+        if (!files) {
+            return files.error;
+        }
+        j["pi"] = files.value;
+        return {};
+    }
+    const auto found = FindRenode(places_.renode);
+    if (found.empty()) {
+        return controller.reference + " needs Renode, a free program that simulates ARM and RISC-V chips. Install it from renode.io";
+    }
+    const auto files = PrepareRenode(controller, found, own);
+    if (!files) {
+        return files.error;
+    }
+    j["renode"] = files.value;
+    return {};
+}
+
+std::string CircuitRun::ReadCurves() {
+    out_.serial = std::move(output_.value.serial);
+    out_.notes = std::move(output_.value.notes);
+    out_.seconds = signals_->at("time");
+    for (const auto& display : circuit_.digits) {
+        out_.screens.push_back(ReadDigits(display, (*signals_), out_.seconds));
+    }
+    for (const auto& display : circuit_.displays) {
         Screen screen;
         screen.reference = display.reference;
         screen.kind = display.kind == ProgramDisplay::Kind::Text ? Screen::Kind::Text : Screen::Kind::Pixels;
         screen.columns = display.columns;
         screen.rows = display.rows;
-        screen.frames = std::move(output.value.screens[display.reference]);
-        out.screens.push_back(std::move(screen));
+        screen.frames = std::move(output_.value.screens[display.reference]);
+        out_.screens.push_back(std::move(screen));
     }
     std::map<std::string, std::size_t> groups; // Where the part of a group is that has the most current so far
-    for (const auto& part : circuit.parts) {
+    for (const auto& part : circuit_.parts) {
         // A current that is not there must not pass for a current of zero.
-        if (!part.current.empty() && !signals.contains(part.current)) {
-            return Res::Failure("The simulator gave no current for " + part.reference);
+        if (!part.current.empty() && !signals_->contains(part.current)) {
+            return "The simulator gave no current for " + part.reference;
         }
-        auto summary = Summarize(part, signals, out.seconds);
+        auto summary = Summarize(part, (*signals_), out_.seconds);
         if (!part.group.empty()) {
-            if (const auto [group, isNew] = groups.try_emplace(part.group, out.parts.size()); !isNew) {
-                auto& most = out.parts[group->second];
+            if (const auto [group, isNew] = groups.try_emplace(part.group, out_.parts.size()); !isNew) {
+                auto& most = out_.parts[group->second];
                 const double product = most.averageProduct + summary.averageProduct;
                 const auto power = most.averagePower && summary.averagePower ? std::optional(*most.averagePower + *summary.averagePower) : std::nullopt;
                 if (summary.averageCurrent > most.averageCurrent) {
@@ -599,21 +642,21 @@ kernel::Result<CircuitResult> RunCircuit(const fs::path& program, const Circuit&
                 most.averagePower = power;
                 continue;
             }
-            const auto screen = std::ranges::find(out.screens, part.reference, &Screen::reference);
-            if (screen != out.screens.end()) {
+            const auto screen = std::ranges::find(out_.screens, part.reference, &Screen::reference);
+            if (screen != out_.screens.end()) {
                 summary.state = "Shows \"" + DigitText(screen->frames.back().content) + "\" at the end";
             }
         }
-        out.parts.push_back(std::move(summary));
+        out_.parts.push_back(std::move(summary));
     }
-    for (const auto& [net, node] : circuit.nodeOfNet) {
+    for (const auto& [net, node] : circuit_.nodeOfNet) {
         if (node == "0") {
-            out.volts[net] = std::vector<double>(out.seconds.size(), 0.0);
-        } else if (const auto it = signals.find(node); it != signals.end()) {
-            out.volts[net] = it->second;
+            out_.volts[net] = std::vector<double>(out_.seconds.size(), 0.0);
+        } else if (const auto it = signals_->find(node); it != signals_->end()) {
+            out_.volts[net] = it->second;
         }
     }
-    if (const std::size_t every = out.seconds.size() / kMostPoints + 1; every > 1) {
+    if (const std::size_t every = out_.seconds.size() / kMostPoints + 1; every > 1) {
         const auto thin = [every](std::vector<double>& values) {
             const double last = values.back();
             for (std::size_t i = 0; i * every < values.size(); ++i) {
@@ -622,12 +665,18 @@ kernel::Result<CircuitResult> RunCircuit(const fs::path& program, const Circuit&
             values.resize((values.size() - 1) / every + 1);
             values.back() = last;
         };
-        thin(out.seconds);
-        for (auto& [net, volts] : out.volts) {
+        thin(out_.seconds);
+        for (auto& [net, volts] : out_.volts) {
             thin(volts);
         }
     }
-    return Res::Success(std::move(out));
+    return {};
+}
+
+} // namespace
+
+kernel::Result<CircuitResult> RunCircuit(const fs::path& program, const Circuit& circuit, std::chrono::milliseconds timeLimit, const SimulatorPlaces& places) {
+    return CircuitRun(program, circuit, std::move(timeLimit), places).Run();
 }
 
 } // namespace spark3d::electronics

@@ -231,14 +231,14 @@ kernel::Result<std::vector<MeshPart>> ReadMeshFile(const std::filesystem::path& 
         case FileKind::Brep: break;
         }
     }
-    return kernel::Result<std::vector<MeshPart>>::Failure("SPARK3D cannot read this kind of mesh file");
+    return kernel::Result<std::vector<MeshPart>>::Failure("Spark Designer cannot read this kind of mesh file");
 }
 
 kernel::Result<AssemblyDocument> ReadExactFile(const std::filesystem::path& path) try {
     using Res = kernel::Result<AssemblyDocument>;
     const FileFormat* format = FormatOf(path);
     if (!format || format->isMesh) {
-        return Res::Failure("SPARK3D cannot open this kind of file");
+        return Res::Failure("Spark Designer cannot open this kind of file");
     }
     AssemblyDocument doc;
     doc.name = process::PathToUtf8(path.stem());
@@ -264,6 +264,8 @@ kernel::Result<AssemblyDocument> ReadExactFile(const std::filesystem::path& path
     }
     doc.roots = std::move(solids.value);
     doc.annotations = std::move(read.value.annotations);
+    doc.views = std::move(read.value.views);
+    doc.product = std::move(read.value.product);
     return doc.roots.empty() ? Res::Failure("The file has no parts") : Res::Success(std::move(doc));
 } catch (const Standard_Failure& ex) {
     return kernel::Result<AssemblyDocument>::Failure(
@@ -275,12 +277,14 @@ kernel::Result<std::vector<std::string>> WriteModelFile(
     using Res = kernel::Result<std::vector<std::string>>;
     const FileFormat* format = FormatOf(path);
     if (!format) {
-        return Res::Failure("The file name needs an ending that SPARK3D can write, such as .step or .3mf");
+        return Res::Failure("The file name needs an ending that Spark Designer can write, such as .step or .3mf");
     }
     std::vector<std::string> leftOut;
     AssemblyDocument written;
     written.name = doc.name;
     written.annotations = doc.annotations;
+    written.views = doc.views;
+    written.product = doc.product;
     for (const auto& root : doc.roots) {
         std::vector<AssemblyNode> parts;
         ListParts(root, parts);

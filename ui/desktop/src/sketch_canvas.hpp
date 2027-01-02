@@ -254,6 +254,8 @@ protected:
     void resizeEvent(QResizeEvent* event) override;
 
 private:
+    friend class SnapSearch; // Finds the place that the cursor snaps to
+
     void Paint(QPainter& painter);
     using Snap = sketch::SketchClick;
     struct Label {
@@ -382,6 +384,9 @@ private:
         QPointF label;
         QPainterPath lines;
     };
+    /// The arc of an angle
+    void LayOutAngle(const document::SketchConstraint& dimension, kernel::Vec2& label, const kernel::Vec2& middle, SizeDrawing& out,
+                     const document::SketchData& drawn) const;
     [[nodiscard]] SizeDrawing LayOut(const document::SketchConstraint& dimension) const;
     /// The middle of what a dimension measures. Its place is counted from here.
     [[nodiscard]] kernel::Vec2 MiddleOf(const document::SketchConstraint& dimension) const;
@@ -393,6 +398,9 @@ private:
     /// Scales the sketch to its first dimension, which `wanted` holds. False when that does not apply.
     bool ScaleToFirstSize(const document::SketchData& wanted, int constraint);
     void DrawDimensions(QPainter& painter) const;
+    void DrawCurves(QPainter& painter) const;
+    void DrawPoints(QPainter& painter) const; // And texts
+    void DrawLabels(QPainter& painter);
     void PlaceSizeBox();
     void CloseSizeBox();
     /// While a size is typed, a click on another dimension puts its name into the formula.

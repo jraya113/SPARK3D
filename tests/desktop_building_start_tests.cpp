@@ -123,7 +123,7 @@ TEST(BuildingProgramTest, TheBuildingTabComesFirst) {
         EXPECT_EQ(BuildingController::Of(workspace)->Index(), 0);
         EXPECT_TRUE(ribbon->isTabVisible(0));
         EXPECT_EQ(ribbon->currentIndex(), 0);
-        EXPECT_EQ(workspace.findChild<QToolButton*>(QStringLiteral("openInOtherButton"))->text().simplified(), QStringLiteral("Open in SPARK3D"));
+        EXPECT_EQ(workspace.findChild<QToolButton*>(QStringLiteral("openInOtherButton"))->text().simplified(), QStringLiteral("Open in Spark Designer"));
         EXPECT_EQ(workspace.findChild<QAction*>(QStringLiteral("updatesAction")), nullptr);
     }
     shell::SetProgramSetup({});
@@ -131,8 +131,8 @@ TEST(BuildingProgramTest, TheBuildingTabComesFirst) {
 
 TEST(OpenHandoverTest, EachProgramListensAtAPlaceOfItsOwn) {
     using spark3d::ui::desktop::OpenPlace;
-    EXPECT_NE(OpenPlace(QStringLiteral("/opt/spark-build/bin/SparkBuild")), OpenPlace(QStringLiteral("/opt/spark3d/bin/SPARK3D")));
-    EXPECT_EQ(OpenPlace(QStringLiteral("/usr/bin/spark3d")), OpenPlace(QStringLiteral("/opt/spark3d/bin/SPARK3D")));
+    EXPECT_NE(OpenPlace(QStringLiteral("/opt/spark-build/bin/SparkBuild")), OpenPlace(QStringLiteral("/opt/spark-designer/bin/SparkDesigner")));
+    EXPECT_EQ(OpenPlace(QStringLiteral("/usr/bin/spark-designer")), OpenPlace(QStringLiteral("/opt/spark-designer/bin/SparkDesigner")));
 }
 
 } // namespace

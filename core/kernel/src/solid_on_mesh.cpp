@@ -20,6 +20,7 @@
 #include <cmath>
 #include <map>
 #include <memory>
+#include <optional>
 #include <utility>
 
 namespace spark3d::kernel {
@@ -213,170 +214,260 @@ void TurnNeedles(ClosedMesh &mesh, std::vector<Index> &coverOf) {
   }
 }
 
-/// The solid of a mesh whose points are only right up to `rounding`
-Result<CoveredSolid> SolidWith(double rounding, const Triangles &in,
-                               const std::vector<int> &of,
-                               const std::vector<MeshCover> &covers,
-                               const CoverSpec &spec,
-                               const std::atomic<bool> *stop) {
-  using Out = Result<CoveredSolid>;
-  ClosedMesh mesh;
-  ClosedGaps gaps;
-  if (auto reason = JoinIntoClosedMesh(in, rounding, &gaps, mesh);
-      !reason.empty()) {
-    return Out::Failure(std::move(reason));
-  }
-  const auto owners = FindCavities(mesh);
+/// Lays flat and round faces over a closed mesh
+class SolidCovering {
+public:
+    SolidCovering(double rounding, const Triangles& in, const std::vector<int>& of, const std::vector<MeshCover>& covers,
+                  const CoverSpec& spec, const std::atomic<bool>* stop)
+        : rounding_(rounding), in_(in), of_(of), covers_(covers), spec_(spec), stop_(stop) {}
 
-  // Joining leaves out some triangles and turns others, so they are found again
-  // by their corners.
-  std::map<Corners, std::size_t> triangleAt;
-  {
-    std::vector<gp_Pnt> points;
-    const auto joined = JoinPoints(in.points, rounding, points);
-    for (std::size_t t = 0; t < in.corners.size(); ++t) {
-      const auto &[a, b, c] = in.corners[t];
-      triangleAt.insert_or_assign(Sorted({joined[a], joined[b], joined[c]}), t);
+    Result<CoveredSolid> Run();
+
+private:
+    using Out = Result<CoveredSolid>;
+
+    void PlaceCovers();
+    /// Divides a face that goes around into two that don't, so that it needs no seam. False when it can't help.
+    bool Halve(Index place);
+    std::string DivideRegions(std::vector<double>& outward, MixedRegions& regions, std::size_t& flatCount,
+                              std::vector<Index>& roundPlaces, std::vector<Index>& flatPlaces, std::vector<Index>& flatBefore);
+    std::optional<Result<CoveredSolid>> JudgeFaces(const RoundSolid& built, std::size_t flatCount,
+                                                   const std::vector<Index>& roundPlaces, const std::vector<Index>& flatPlaces,
+                                                   const std::vector<Index>& flatBefore, bool& anyRound, bool& anyFlat,
+                                                   std::vector<char>& badFlats);
+
+    double rounding_;
+    const Triangles& in_;
+    const std::vector<int>& of_;
+    const std::vector<MeshCover>& covers_;
+    const CoverSpec& spec_;
+    const std::atomic<bool>* stop_;
+    ClosedMesh mesh_;
+    std::vector<std::size_t> cameFrom_;
+    std::vector<RoundSurface> surfaces_;
+    RoundAccuracy accuracy_;
+    std::vector<Index> flatOf_;
+    std::vector<FlatRegion> flats_;
+    CoveredSolid out_;
+    std::vector<Index> places_;
+    std::vector<Index> coverOfPlace_;
+    std::vector<char> dropped_;
+    std::vector<char> plain_;
+    std::vector<char> halved_;
+};
+
+Result<CoveredSolid> SolidCovering::Run() {
+    ClosedGaps gaps;
+    if (auto reason = JoinIntoClosedMesh(in_, rounding_, &gaps, mesh_);
+        !reason.empty()) {
+        return Out::Failure(std::move(reason));
     }
-  }
-  std::vector<Index> coverOf(mesh.corners.size(), kNone);
-  std::vector<std::size_t> cameFrom(mesh.corners.size(), of.size());
-  for (std::size_t t = 0; t < mesh.corners.size(); ++t) {
-    if (const auto found = triangleAt.find(Sorted(mesh.corners[t]));
-        found != triangleAt.end()) {
-      cameFrom[t] = found->second;
-      coverOf[t] =
-          of[found->second] < 0 ? kNone : static_cast<Index>(of[found->second]);
+    const auto owners = FindCavities(mesh_);
+
+    PlaceCovers();
+    constexpr int kRounds = 30;
+    for (int round = 0; round < kRounds; ++round) {
+        std::vector<double> outward;
+        MixedRegions regions;
+        std::size_t flatCount = 0;
+        std::vector<Index> roundPlaces;
+        std::vector<Index> flatPlaces;
+        std::vector<Index> flatBefore;
+        if (const std::string problem = DivideRegions(outward, regions, flatCount, roundPlaces, flatPlaces, flatBefore); !problem.empty()) {
+            return Out::Failure(problem);
+        }
+        for (std::size_t r = 0; r < outward.size(); ++r) {
+            regions.rounds[r].inward = outward[r] < 0.0;
+        }
+        auto built = BuildRoundSolid(mesh_, regions, owners, accuracy_);
+        bool anyRound = false;
+        bool anyFlat = false;
+        std::vector<char> badFlats;
+        if (auto early = JudgeFaces(built, flatCount, roundPlaces, flatPlaces, flatBefore, anyRound, anyFlat, badFlats)) {
+            return std::move(*early);
+        }
+        if (!spec_.dropBad && std::any_of(dropped_.begin(), dropped_.end(),
+                                          [](char d) { return d != 0; })) {
+            return Out::Success(std::move(out_));
+        }
+      // A flat facet fails because of its neighbors, or because it is not really
+      // flat.
+        if (!anyRound && anyFlat && !TakeApart(mesh_, badFlats, flats_, flatOf_)) {
+            for (Index half = 0; half < mesh_.twins.size(); ++half) {
+                const Index here = regions.regionOf[half / 3];
+                const Index there = regions.regionOf[mesh_.twins[half] / 3];
+                if (here < flatCount && there >= flatCount && built.bad[here] != 0) {
+                    dropped_[roundPlaces[there - flatCount]] = 1;
+                    out_.failed[coverOfPlace_[roundPlaces[there - flatCount]]] = 1;
+                    anyRound = true;
+                }
+            }
+            if (!anyRound) {
+                break;
+            }
+        }
+        if (!anyRound && !anyFlat) {
+            break;
+        }
     }
-  }
-  TurnNeedles(mesh, coverOf);
-  std::vector<RoundSurface> surfaces;
-  for (const auto &cover : covers) {
-    surfaces.push_back(SurfaceOf(cover));
-  }
-  const RoundAccuracy accuracy{std::max(RoundTolerance(mesh), spec.tolerance),
-                               0.5, 1.5, true};
-  std::vector<Index> flatOf;
-  auto flats = FindFlatRegions(mesh, flatOf);
-  CoveredSolid out;
-  out.failed.assign(covers.size(), 0);
-  std::vector<Index> places = coverOf, coverOfPlace;
-  Separate(mesh, places, coverOfPlace);
-  std::vector<char> dropped(coverOfPlace.size(), 0),
-      plain(coverOfPlace.size(), 0), halved(coverOfPlace.size(), 0);
-  /// Divides a face that goes around into two that don't, so that it needs no
-  /// seam. False when it can't help.
-  const auto halve = [&](Index place) {
-    const auto &surface = surfaces[coverOfPlace[place]];
-    if (halved[place] != 0 || !surface.Turns(0)) {
-      return false;
+    return Out::Failure("The surfaces do not meet along the edges of the mesh");
+}
+
+void SolidCovering::PlaceCovers() {
+    // Joining leaves out some triangles and turns others, so they are found again
+    // by their corners.
+    std::map<Corners, std::size_t> triangleAt;
+    {
+        std::vector<gp_Pnt> points;
+        const auto joined = JoinPoints(in_.points, rounding_, points);
+        for (std::size_t t = 0; t < in_.corners.size(); ++t) {
+            const auto& [a, b, c] = in_.corners[t];
+            triangleAt.insert_or_assign(Sorted({joined[a], joined[b], joined[c]}), t);
+        }
     }
-    std::vector<Index> sides(mesh.corners.size(), kNone), before;
-    for (Index t = 0; t < mesh.corners.size(); ++t) {
-      if (places[t] == place) {
-        const auto &[a, b, c] = mesh.corners[t];
-        const gp_Pnt middle((mesh.points[a].XYZ() + mesh.points[b].XYZ() +
-                             mesh.points[c].XYZ()) /
-                            3.0);
-        sides[t] = surface.Coordinates(middle).first < 0.0 ? 0 : 1;
-      }
+    std::vector<Index> coverOf(mesh_.corners.size(), kNone);
+    cameFrom_ = std::vector<std::size_t>(mesh_.corners.size(), of_.size());
+    for (std::size_t t = 0; t < mesh_.corners.size(); ++t) {
+        if (const auto found = triangleAt.find(Sorted(mesh_.corners[t]));
+            found != triangleAt.end()) {
+            cameFrom_[t] = found->second;
+            coverOf[t] =
+                of_[found->second] < 0 ? kNone : static_cast<Index>(of_[found->second]);
+        }
     }
-    const int count = Separate(mesh, sides, before);
-    const auto first = static_cast<Index>(coverOfPlace.size());
-    for (Index t = 0; t < mesh.corners.size(); ++t) {
-      places[t] =
-          sides[t] == kNone || sides[t] == 0 ? places[t] : first + sides[t] - 1;
+    TurnNeedles(mesh_, coverOf);
+    for (const auto& cover : covers_) {
+        surfaces_.push_back(SurfaceOf(cover));
     }
-    coverOfPlace.resize(coverOfPlace.size() + static_cast<std::size_t>(count) -
-                            1,
-                        coverOfPlace[place]);
-    dropped.resize(coverOfPlace.size(), 0);
-    plain.resize(coverOfPlace.size(), 1);
-    halved.resize(coverOfPlace.size(), 1);
-    halved[place] = 1;
+    accuracy_ = RoundAccuracy{std::max(RoundTolerance(mesh_), spec_.tolerance),
+                              0.5, 1.5, true};
+    flats_ = FindFlatRegions(mesh_, flatOf_);
+    out_.failed.assign(covers_.size(), 0);
+    places_ = coverOf;
+    Separate(mesh_, places_, coverOfPlace_);
+    dropped_ = std::vector<char>(coverOfPlace_.size(), 0);
+    plain_ = std::vector<char>(coverOfPlace_.size(), 0);
+    halved_ = std::vector<char>(coverOfPlace_.size(), 0);
+}
+
+bool SolidCovering::Halve(Index place) {
+    const auto& surface = surfaces_[coverOfPlace_[place]];
+    if (halved_[place] != 0 || !surface.Turns(0)) {
+        return false;
+    }
+    std::vector<Index> sides(mesh_.corners.size(), kNone);
+    std::vector<Index> before;
+    for (Index t = 0; t < mesh_.corners.size(); ++t) {
+        if (places_[t] == place) {
+            const auto& [a, b, c] = mesh_.corners[t];
+            const gp_Pnt middle((mesh_.points[a].XYZ() + mesh_.points[b].XYZ() +
+                                 mesh_.points[c].XYZ()) /
+                                3.0);
+            sides[t] = surface.Coordinates(middle).first < 0.0 ? 0 : 1;
+        }
+    }
+    const int count = Separate(mesh_, sides, before);
+    const auto first = static_cast<Index>(coverOfPlace_.size());
+    for (Index t = 0; t < mesh_.corners.size(); ++t) {
+        places_[t] =
+            sides[t] == kNone || sides[t] == 0 ? places_[t] : first + sides[t] - 1;
+    }
+    coverOfPlace_.resize(coverOfPlace_.size() + static_cast<std::size_t>(count) -
+                             1,
+                         coverOfPlace_[place]);
+    dropped_.resize(coverOfPlace_.size(), 0);
+    plain_.resize(coverOfPlace_.size(), 1);
+    halved_.resize(coverOfPlace_.size(), 1);
+    halved_[place] = 1;
     return count > 1;
-  };
-  constexpr int kRounds = 30;
-  for (int round = 0; round < kRounds; ++round) {
-    if (stop && *stop) {
-      return Out::Failure("Cancelled");
+}
+
+std::string SolidCovering::DivideRegions(std::vector<double>& outward, MixedRegions& regions, std::size_t& flatCount,
+                                         std::vector<Index>& roundPlaces, std::vector<Index>& flatPlaces,
+                                         std::vector<Index>& flatBefore) {
+    if (stop_ && *stop_) {
+        return "Cancelled";
     }
-    MixedRegions regions;
-    std::vector<Index> flatPlaces(mesh.corners.size(), kNone), flatBefore;
-    for (std::size_t t = 0; t < mesh.corners.size(); ++t) {
-      if (places[t] == kNone || dropped[places[t]] != 0) {
-        flatPlaces[t] = flatOf[t];
-      }
+    flatPlaces = std::vector<Index>(mesh_.corners.size(), kNone);
+    for (std::size_t t = 0; t < mesh_.corners.size(); ++t) {
+        if (places_[t] == kNone || dropped_[places_[t]] != 0) {
+            flatPlaces[t] = flatOf_[t];
+        }
     }
-    Separate(mesh, flatPlaces, flatBefore);
+    Separate(mesh_, flatPlaces, flatBefore);
     for (const Index f : flatBefore) {
-      regions.flats.push_back(flats[f]);
+        regions.flats.push_back(flats_[f]);
     }
-    const std::size_t flatCount = regions.flats.size();
-    std::vector<Index> placeOf(coverOfPlace.size(), kNone), roundPlaces;
-    for (Index p = 0; p < coverOfPlace.size(); ++p) {
-      if (dropped[p] == 0) {
-        placeOf[p] = static_cast<Index>(flatCount + roundPlaces.size());
-        roundPlaces.push_back(p);
-        regions.rounds.push_back(
-            {surfaces[coverOfPlace[p]], false, {}, plain[p] != 0});
-      }
+    flatCount = regions.flats.size();
+    std::vector<Index> placeOf(coverOfPlace_.size(), kNone);
+    for (Index p = 0; p < coverOfPlace_.size(); ++p) {
+        if (dropped_[p] == 0) {
+            placeOf[p] = static_cast<Index>(flatCount + roundPlaces.size());
+            roundPlaces.push_back(p);
+            regions.rounds.push_back(
+                {surfaces_[coverOfPlace_[p]], false, {}, plain_[p] != 0});
+        }
     }
-    if (flatCount + roundPlaces.size() > spec.maxFaces) {
-      return Out::Failure("The solid would have " +
-                          std::to_string(flatCount + roundPlaces.size()) +
-                          " faces, and the limit is " +
-                          std::to_string(spec.maxFaces));
+    if (flatCount + roundPlaces.size() > spec_.maxFaces) {
+        return "The solid would have " +
+               std::to_string(flatCount + roundPlaces.size()) +
+               " faces, and the limit is " +
+               std::to_string(spec_.maxFaces);
     }
-    std::vector<double> outward(roundPlaces.size(), 0.0);
-    regions.regionOf.resize(mesh.corners.size());
-    for (Index t = 0; t < mesh.corners.size(); ++t) {
-      if (flatPlaces[t] != kNone) {
-        regions.regionOf[t] = flatPlaces[t];
-        continue;
-      }
-      const Index r = regions.regionOf[t] = placeOf[places[t]];
-      const auto &[a, b, c] = mesh.corners[t];
-      const gp_XYZ middle =
-          (mesh.points[a].XYZ() + mesh.points[b].XYZ() + mesh.points[c].XYZ()) /
-          3.0;
-      outward[r - flatCount] += mesh.AreaVector(t).Dot(
-          regions.rounds[r - flatCount].surface.Nearest(gp_Pnt(middle)).second);
+    outward = std::vector<double>(roundPlaces.size(), 0.0);
+    regions.regionOf.resize(mesh_.corners.size());
+    for (Index t = 0; t < mesh_.corners.size(); ++t) {
+        if (flatPlaces[t] != kNone) {
+            regions.regionOf[t] = flatPlaces[t];
+            continue;
+        }
+        const Index r = regions.regionOf[t] = placeOf[places_[t]];
+        const auto& [a, b, c] = mesh_.corners[t];
+        const gp_XYZ middle =
+            (mesh_.points[a].XYZ() + mesh_.points[b].XYZ() + mesh_.points[c].XYZ()) /
+            3.0;
+        outward[r - flatCount] += mesh_.AreaVector(t).Dot(
+            regions.rounds[r - flatCount].surface.Nearest(gp_Pnt(middle)).second);
     }
-    for (std::size_t r = 0; r < outward.size(); ++r) {
-      regions.rounds[r].inward = outward[r] < 0.0;
-    }
-    auto built = BuildRoundSolid(mesh, regions, owners, accuracy);
+    return {};
+}
+
+std::optional<Result<CoveredSolid>> SolidCovering::JudgeFaces(const RoundSolid& built, std::size_t flatCount,
+                                                              const std::vector<Index>& roundPlaces,
+                                                              const std::vector<Index>& flatPlaces,
+                                                              const std::vector<Index>& flatBefore, bool& anyRound, bool& anyFlat,
+                                                              std::vector<char>& badFlats) {
     if (!built.shape.IsNull()) {
-      out.facets = flatCount;
-      const ShapeMap faces = SubShapes(built.shape, TopAbs_FACE);
-      out.faceCovers.assign(static_cast<std::size_t>(faces.Extent()), -1);
-      for (std::size_t i = flatCount; i < built.faces.size(); ++i) {
-        if (const int at = faces.FindIndex(built.faces[i]); at > 0) {
-          out.faceCovers[static_cast<std::size_t>(at) - 1] =
-              static_cast<int>(coverOfPlace[roundPlaces[i - flatCount]]);
-        }
+        out_.facets = flatCount;
+        const ShapeMap faces = SubShapes(built.shape, TopAbs_FACE);
+        out_.faceCovers.assign(static_cast<std::size_t>(faces.Extent()), -1);
+        for (std::size_t i = flatCount; i < built.faces.size(); ++i) {
+            if (const int at = faces.FindIndex(built.faces[i]); at > 0) {
+                out_.faceCovers[static_cast<std::size_t>(at) - 1] =
+                    static_cast<int>(coverOfPlace_[roundPlaces[i - flatCount]]);
+            }
       }
-      out.of = of;
-      for (std::size_t t = 0; t < mesh.corners.size(); ++t) {
-        if (cameFrom[t] < of.size() && flatPlaces[t] != kNone) {
-          out.of[cameFrom[t]] = -1;
-        }
+      out_.of = of_;
+      for (std::size_t t = 0; t < mesh_.corners.size(); ++t) {
+          if (cameFrom_[t] < of_.size() && flatPlaces[t] != kNone) {
+              out_.of[cameFrom_[t]] = -1;
+          }
       }
-      out.shape = WrapShape(built.shape);
-      return Out::Success(std::move(out));
+      out_.shape = WrapShape(built.shape);
+      return Out::Success(std::move(out_));
     }
-    bool anyRound = false, anyFlat = false;
-    std::vector<char> badFlats(flats.size(), 0);
+    anyRound = false;
+    anyFlat = false;
+    badFlats = std::vector<char>(flats_.size(), 0);
     for (std::size_t i = 0; i < built.bad.size(); ++i) {
       if (built.bad[i] != 0 && i >= flatCount) {
         const Index p = roundPlaces[i - flatCount];
-        if (plain[p] == 0) {
-          plain[p] = 1; // Its outline can cross itself where it is nearly
+        if (plain_[p] == 0) {
+            plain_[p] = 1; // Its outline can cross itself where it is nearly
                         // parallel to its neighbor.
-        } else if (!halve(p)) {
-          dropped[p] = 1;
-          out.failed[coverOfPlace[p]] = 1;
+        } else if (!Halve(p)) {
+            dropped_[p] = 1;
+            out_.failed[coverOfPlace_[p]] = 1;
         }
         anyRound = true;
       } else if (built.bad[i] != 0) {
@@ -384,31 +475,16 @@ Result<CoveredSolid> SolidWith(double rounding, const Triangles &in,
         anyFlat = true;
       }
     }
-    if (!spec.dropBad && std::any_of(dropped.begin(), dropped.end(),
-                                     [](char d) { return d != 0; })) {
-      return Out::Success(std::move(out));
-    }
-    // A flat facet fails because of its neighbors, or because it is not really
-    // flat.
-    if (!anyRound && anyFlat && !TakeApart(mesh, badFlats, flats, flatOf)) {
-      for (Index half = 0; half < mesh.twins.size(); ++half) {
-        const Index here = regions.regionOf[half / 3],
-                    there = regions.regionOf[mesh.twins[half] / 3];
-        if (here < flatCount && there >= flatCount && built.bad[here] != 0) {
-          dropped[roundPlaces[there - flatCount]] = 1;
-          out.failed[coverOfPlace[roundPlaces[there - flatCount]]] = 1;
-          anyRound = true;
-        }
-      }
-      if (!anyRound) {
-        break;
-      }
-    }
-    if (!anyRound && !anyFlat) {
-      break;
-    }
-  }
-  return Out::Failure("The surfaces do not meet along the edges of the mesh");
+    return std::nullopt;
+}
+
+/// The solid of a mesh whose points are only right up to `rounding`
+Result<CoveredSolid> SolidWith(double rounding, const Triangles& in,
+                               const std::vector<int>& of,
+                               const std::vector<MeshCover>& covers,
+                               const CoverSpec& spec,
+                               const std::atomic<bool>* stop) {
+    return SolidCovering(rounding, in, of, covers, spec, stop).Run();
 }
 
 /// The heights of a face that MakeFreeSurface made. They follow exactly from

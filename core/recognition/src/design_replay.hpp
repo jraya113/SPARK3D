@@ -73,6 +73,9 @@ struct Blend {
     }
 };
 
+class HoleReplay;
+class ExtrusionReplay;
+
 class Replay : public FeatureList {
 public:
     /// `sheet` says which of the possible first sheets is taken.
@@ -84,6 +87,8 @@ public:
     [[nodiscard]] bool HasOtherSheets() const { return otherSheets_; }
 
 private:
+    friend class HoleReplay; // Makes the holes of a design history again
+    friend class ExtrusionReplay; // Makes an extrusion of a design history again
     using Candidate = std::vector<FeatureNode>;
 
     /// A thread that is only written down and changes no face, or a part of a sheet metal step that

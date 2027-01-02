@@ -258,7 +258,7 @@ private:
         }
         const std::string command = target_.startsWith(kBrowserCommands) ? target_.mid(qstrlen(kBrowserCommands)).toStdString() : std::string();
         if (method_ != "POST" || !IsCommandForBrowser(command)) {
-            throw Refusal{404, QStringLiteral("Use SPARK3D for this.")};
+            throw Refusal{404, QStringLiteral("Use Spark Designer for this.")};
         }
         Answer(200, Run(command, body_.isEmpty() ? json::object() : json::parse(body_.constBegin(), body_.constEnd())));
     }
@@ -330,7 +330,7 @@ private:
                 const json request = body_.isEmpty() ? json::object() : json::parse(body_.constBegin(), body_.constEnd());
                 Answer(200, Run(target_.mid(5).toStdString(), request));
             } else {
-                throw Refusal{404, QStringLiteral("This is the Spark Vault server of SPARK3D. Connect to it from the Spark Vault tab.")};
+                throw Refusal{404, QStringLiteral("This is the Spark Vault server of Spark Designer. Connect to it from the Spark Vault tab.")};
             }
         } catch (const VaultError& error) {
             Answer(409, json{{"error", error.what()}});
@@ -442,7 +442,7 @@ private:
         };
         const auto found = commands.find(command);
         if (found == commands.end()) {
-            throw VaultError("The server does not know this command. Update SPARK3D on the server.");
+            throw VaultError("The server does not know this command. Update Spark Designer on the server.");
         }
         return found->second();
     }

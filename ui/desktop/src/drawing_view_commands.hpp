@@ -7,6 +7,7 @@
 #include <cstddef>
 #include <vector>
 
+class QMenu;
 class QPoint;
 
 namespace spark3d::ui::desktop {
@@ -38,6 +39,10 @@ public:
     void ShowDrawingMenu(const QPoint& at);
 
 private:
+    friend class ViewEditing; // The panel of a view of a drawing
+    friend class BaseViewPanel; // The panel of a base view
+    /// What a view shows, and whether it stays beside its parent
+    void AddViewSwitches(QMenu& menu, int id, const drawing::View* view, bool isFolded);
     void OnFreeView(int id, bool isFree);
 
     DesktopWorkspace& workspace_;

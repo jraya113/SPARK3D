@@ -3,6 +3,7 @@
 #include "spark3d/assembly/outline.hpp"
 
 #include <algorithm>
+#include <array>
 #include <cmath>
 #include <cstddef>
 #include <limits>
@@ -199,129 +200,111 @@ double LinkResidual(const PartConstraint& c, const Link& link, const std::vector
            std::max({1.0, std::abs(a), std::abs(b) * (gear ? 1.0 : size)});
 }
 
-void AddResiduals(const PartConstraint& c, double sense, const Plane3& placeA, const Plane3& placeB, const Plane3& placeC,
-                  double size, bool withLimits, std::vector<double>& out) {
-    const Datum a = c.kind == ConstraintKind::Symmetry ? Mirrored(ToModel(placeA, c.first), ToModel(placeC, c.third))
-                                                       : ToModel(placeA, c.first);
-    const Datum b = ToModel(placeB, c.second);
-    const Vec3 between = b.point - a.point;
-    const auto length = [&](double value) { out.push_back(value / size); };
-    const auto vector = [&](const Vec3& v, double scale) {
-        out.push_back(v.x * scale);
-        out.push_back(v.y * scale);
-        out.push_back(v.z * scale);
-    };
-    const auto align = [&]() { vector(b.direction - a.direction * sense, 1.0); };
-    const auto onAxis = [&]() { vector(Cross(between, a.direction), 1.0 / size); };
-    // Axes and points have no side, so only the size of an offset counts between them.
-    const auto apart = [&](const Vec3& way) { length(Length(way) - std::abs(c.offset)); };
-    // The flat side, the other one, and the way from the flat one to the other
-    const bool flatFirst = a.form == Form::Plane;
-    const Datum& flat = flatFirst ? a : b;
-    const Datum& other = flatFirst ? b : a;
-    const double height = Dot(other.point - flat.point, flat.direction);
+namespace {
 
-    switch (c.kind) {
+/// Says how far a constraint is from being met
+class ConstraintTerms {
+public:
+    ConstraintTerms(const PartConstraint& c, double sense, const Plane3& placeA, const Plane3& placeB, const Plane3& placeC,
+                    double size, bool withLimits, std::vector<double>& out)
+        : c_(c),
+          sense_(sense),
+          placeA_(placeA),
+          placeB_(placeB),
+          placeC_(placeC),
+          size_(size),
+          withLimits_(withLimits),
+          out_(out) {}
+
+    void Run();
+
+private:
+    void AddLength(double value);
+    void AddVector(const Vec3& v, double scale);
+    void AddAlignment();
+    void AddOnAxis();
+    /// Axes and points have no side, so only the size of an offset counts between them.
+    void AddApart(const Vec3& way);
+    void AddMate();
+    void AddTangent();
+    void AddOutline();
+    void AddDriven();
+
+    const PartConstraint& c_;
+    double sense_;
+    const Plane3& placeA_;
+    const Plane3& placeB_;
+    const Plane3& placeC_;
+    double size_;
+    bool withLimits_;
+    std::vector<double>& out_;
+    Datum a_;
+    Datum b_;
+    Vec3 between_;
+    const Datum* flat_ = nullptr;
+    const Datum* other_ = nullptr;
+    double height_ = 0.0;
+};
+
+void ConstraintTerms::Run() {
+    a_ = c_.kind == ConstraintKind::Symmetry ? Mirrored(ToModel(placeA_, c_.first), ToModel(placeC_, c_.third))
+                                             : ToModel(placeA_, c_.first);
+    b_ = ToModel(placeB_, c_.second);
+    between_ = b_.point - a_.point;
+    // The flat side, the other one, and the way from the flat one to the other
+    const bool flatFirst = a_.form == Form::Plane;
+    flat_ = &(flatFirst ? a_ : b_);
+    other_ = &(flatFirst ? b_ : a_);
+    height_ = Dot(other_->point - flat_->point, flat_->direction);
+
+    switch (c_.kind) {
     case ConstraintKind::Mate:
-        if (a.form == Form::Plane || b.form == Form::Plane) {
-            if (IsFlat(other.form)) {
-                align();
-                length(Dot(between, a.direction) - c.offset);
-            } else {
-                if (other.form == Form::Axis) {
-                    out.push_back(Dot(flat.direction, other.direction));
-                }
-                length(height - c.offset);
-            }
-        } else if (a.form == Form::Point && b.form == Form::Point) {
-            c.offset == 0.0 ? vector(between, 1.0 / size) : apart(between);
-        } else if (a.form == Form::Point) {
-            const Vec3 way = Cross(between, b.direction);
-            c.offset == 0.0 ? vector(way, 1.0 / size) : apart(way);
-        } else {
-            if (b.form != Form::Point) {
-                align();
-            }
-            c.offset == 0.0 ? onAxis() : apart(Cross(between, a.direction));
-        }
+        AddMate();
         break;
     case ConstraintKind::Flush:
-        align();
-        length(Dot(between, a.direction) - c.offset);
+        AddAlignment();
+        AddLength(Dot(between_, a_.direction) - c_.offset);
         break;
     case ConstraintKind::Symmetry:
-        if (a.form == Form::Point) {
-            vector(between, 1.0 / size);
+        if (a_.form == Form::Point) {
+            AddVector(between_, 1.0 / size_);
             break;
         }
-        align();
-        IsFlat(a.form) ? length(Dot(between, a.direction)) : onAxis();
+        AddAlignment();
+        IsFlat(a_.form) ? AddLength(Dot(between_, a_.direction)) : AddOnAxis();
         break;
     case ConstraintKind::Angle: {
-        const double wanted = c.angleDeg * kRadians;
+        const double wanted = c_.angleDeg * kRadians;
         if (wanted < 1.0e-6 || wanted > kPi - 1.0e-6) {
-            vector(b.direction - a.direction * (wanted < 1.0 ? 1.0 : -1.0), 1.0);
+            AddVector(b_.direction - a_.direction * (wanted < 1.0 ? 1.0 : -1.0), 1.0);
         } else {
-            out.push_back(std::atan2(Length(Cross(a.direction, b.direction)), Dot(a.direction, b.direction)) - wanted);
+            out_.push_back(std::atan2(Length(Cross(a_.direction, b_.direction)), Dot(a_.direction, b_.direction)) - wanted);
         }
         break;
     }
     case ConstraintKind::Tangent: {
-        if (flat.form == Form::Plane) {
-            if (other.form == Form::Axis) {
-                out.push_back(Dot(flat.direction, other.direction));
-            }
-            length(height - (c.flipped ? -other.radius : other.radius));
-            break;
-        }
-        const double wanted = c.flipped ? std::abs(a.radius - b.radius) : a.radius + b.radius;
-        if (a.form == Form::Axis && b.form == Form::Axis) {
-            align();
-        }
-        const bool points = a.form == Form::Point && b.form == Form::Point;
-        length(Length(points ? between : Cross(between, a.form == Form::Axis ? a.direction : b.direction)) - wanted);
+        AddTangent();
         break;
     }
-    case ConstraintKind::Ball: vector(between, 1.0 / size); break;
+    case ConstraintKind::Ball: AddVector(between_, 1.0 / size_); break;
     case ConstraintKind::Planar:
-        align();
-        length(Dot(between, a.direction) - c.offset);
+        AddAlignment();
+        AddLength(Dot(between_, a_.direction) - c_.offset);
         break;
     case ConstraintKind::Insert:
     case ConstraintKind::Rigid:
     case ConstraintKind::Rotational:
-        align();
-        vector(between - a.direction * c.offset, 1.0 / size);
+        AddAlignment();
+        AddVector(between_ - a_.direction * c_.offset, 1.0 / size_);
         break;
     case ConstraintKind::Slider:
     case ConstraintKind::Cylindrical:
-        align();
-        onAxis();
+        AddAlignment();
+        AddOnAxis();
         break;
     case ConstraintKind::Cam:
     case ConstraintKind::Slot: {
-        const Datum frame = ToModel(placeA, c.outline->frame);
-        const Vec3 y = Cross(frame.direction, frame.xDir);
-        const auto flatten = [&](const Vec3& v) { return kernel::Vec2{Dot(v, frame.xDir), Dot(v, y)}; };
-        const kernel::Vec2 at = flatten(b.point - frame.point);
-        if (b.form == Form::Axis) {
-            vector(b.direction - frame.direction * sense, 1.0);
-        }
-        if (c.kind == ConstraintKind::Slot) {
-            const auto nearest = NearestOn(*c.outline, at);
-            length(at.u - nearest.u);
-            length(at.v - nearest.v);
-        } else if (b.form == Form::Plane) {
-            out.push_back(Dot(b.direction, frame.direction));
-            const kernel::Vec2 normal = flatten(b.direction);
-            double least = std::numeric_limits<double>::max();
-            for (const auto& p : c.outline->points) {
-                least = std::min(least, (p.u - at.u) * normal.u + (p.v - at.v) * normal.v);
-            }
-            length(least);
-        } else {
-            length(DistanceFrom(*c.outline, at) - b.radius);
-        }
+        AddOutline();
         return;
     }
     case ConstraintKind::Gear:
@@ -331,20 +314,118 @@ void AddResiduals(const PartConstraint& c, double sense, const Plane3& placeA, c
     case ConstraintKind::ContactSet: return; // See LinkResidual. Sets do not come here.
     }
 
-    const double turn = TurnBetween(a, b);
-    const double slide = Dot(between, a.direction);
-    if (c.kind == ConstraintKind::Rigid || c.kind == ConstraintKind::Slider || (CanTurn(c.kind) && c.driven && !c.freeTurn)) {
-        out.push_back(Wrapped(turn - c.angleDeg * kRadians));
-    } else if (CanTurn(c.kind) && c.turnLimits && withLimits) {
-        const Range range{c.turnLimits->min * kRadians, c.turnLimits->max * kRadians};
+    AddDriven();
+}
+
+void ConstraintTerms::AddLength(double value) {
+    out_.push_back(value / size_);
+}
+
+void ConstraintTerms::AddVector(const Vec3& v, double scale) {
+    out_.push_back(v.x * scale);
+    out_.push_back(v.y * scale);
+    out_.push_back(v.z * scale);
+}
+
+void ConstraintTerms::AddAlignment() {
+    AddVector(b_.direction - a_.direction * sense_, 1.0);
+}
+
+void ConstraintTerms::AddOnAxis() {
+    AddVector(Cross(between_, a_.direction), 1.0 / size_);
+}
+
+void ConstraintTerms::AddApart(const Vec3& way) {
+    AddLength(Length(way) - std::abs(c_.offset));
+}
+
+void ConstraintTerms::AddMate() {
+    if (a_.form == Form::Plane || b_.form == Form::Plane) {
+        if (IsFlat(other_->form)) {
+            AddAlignment();
+            AddLength(Dot(between_, a_.direction) - c_.offset);
+        } else {
+            if (other_->form == Form::Axis) {
+                out_.push_back(Dot(flat_->direction, other_->direction));
+            }
+            AddLength(height_ - c_.offset);
+        }
+    } else if (a_.form == Form::Point && b_.form == Form::Point) {
+        c_.offset == 0.0 ? AddVector(between_, 1.0 / size_) : AddApart(between_);
+    } else if (a_.form == Form::Point) {
+        const Vec3 way = Cross(between_, b_.direction);
+        c_.offset == 0.0 ? AddVector(way, 1.0 / size_) : AddApart(way);
+    } else {
+        if (b_.form != Form::Point) {
+            AddAlignment();
+        }
+        c_.offset == 0.0 ? AddOnAxis() : AddApart(Cross(between_, a_.direction));
+    }
+}
+
+void ConstraintTerms::AddTangent() {
+    if (flat_->form == Form::Plane) {
+        if (other_->form == Form::Axis) {
+            out_.push_back(Dot(flat_->direction, other_->direction));
+        }
+        AddLength(height_ - (c_.flipped ? -other_->radius : other_->radius));
+        return;
+    }
+    const double wanted = c_.flipped ? std::abs(a_.radius - b_.radius) : a_.radius + b_.radius;
+    if (a_.form == Form::Axis && b_.form == Form::Axis) {
+        AddAlignment();
+    }
+    const bool points = a_.form == Form::Point && b_.form == Form::Point;
+    AddLength(Length(points ? between_ : Cross(between_, a_.form == Form::Axis ? a_.direction : b_.direction)) - wanted);
+}
+
+void ConstraintTerms::AddOutline() {
+    const Datum frame = ToModel(placeA_, c_.outline->frame);
+    const Vec3 y = Cross(frame.direction, frame.xDir);
+    const auto flatten = [&](const Vec3& v) { return kernel::Vec2{Dot(v, frame.xDir), Dot(v, y)}; };
+    const kernel::Vec2 at = flatten(b_.point - frame.point);
+    if (b_.form == Form::Axis) {
+        AddVector(b_.direction - frame.direction * sense_, 1.0);
+    }
+    if (c_.kind == ConstraintKind::Slot) {
+        const auto nearest = NearestOn(*c_.outline, at);
+        AddLength(at.u - nearest.u);
+        AddLength(at.v - nearest.v);
+    } else if (b_.form == Form::Plane) {
+        out_.push_back(Dot(b_.direction, frame.direction));
+        const kernel::Vec2 normal = flatten(b_.direction);
+        double least = std::numeric_limits<double>::max();
+        for (const auto& p : c_.outline->points) {
+            least = std::min(least, (p.u - at.u) * normal.u + (p.v - at.v) * normal.v);
+        }
+        AddLength(least);
+    } else {
+        AddLength(DistanceFrom(*c_.outline, at) - b_.radius);
+    }
+}
+
+void ConstraintTerms::AddDriven() {
+    const double turn = TurnBetween(a_, b_);
+    const double slide = Dot(between_, a_.direction);
+    if (c_.kind == ConstraintKind::Rigid || c_.kind == ConstraintKind::Slider || (CanTurn(c_.kind) && c_.driven && !c_.freeTurn)) {
+        out_.push_back(Wrapped(turn - c_.angleDeg * kRadians));
+    } else if (CanTurn(c_.kind) && c_.turnLimits && withLimits_) {
+        const Range range{c_.turnLimits->min * kRadians, c_.turnLimits->max * kRadians};
         const double middle = 0.5 * (range.min + range.max);
-        out.push_back(Beyond(middle + Wrapped(turn - middle), range));
+        out_.push_back(Beyond(middle + Wrapped(turn - middle), range));
     }
-    if (CanSlide(c.kind) && c.driven && !c.freeSlide) {
-        length(slide - c.offset);
-    } else if (CanSlide(c.kind) && c.slideLimits && withLimits) {
-        length(Beyond(slide, *c.slideLimits));
+    if (CanSlide(c_.kind) && c_.driven && !c_.freeSlide) {
+        AddLength(slide - c_.offset);
+    } else if (CanSlide(c_.kind) && c_.slideLimits && withLimits_) {
+        AddLength(Beyond(slide, *c_.slideLimits));
     }
+}
+
+} // namespace
+
+void AddResiduals(const PartConstraint& c, double sense, const Plane3& placeA, const Plane3& placeB, const Plane3& placeC,
+                  double size, bool withLimits, std::vector<double>& out) {
+    ConstraintTerms(c, sense, placeA, placeB, placeC, size, withLimits, out).Run();
 }
 
 Vec3 Along(const PartConstraint& c, const std::vector<RigidPart>& parts) {

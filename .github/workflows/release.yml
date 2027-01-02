@@ -3,13 +3,13 @@
 # come from another computer. The tag does not have to exist yet: the chosen branch is built, and GitHub
 # creates the tag when someone publishes the draft.
 # Nothing is uploaded unless Windows and Linux build and pass every test.
-name: SPARK3D Release Packaging
+name: Spark Designer Release Packaging
 
 on:
   workflow_dispatch:
     inputs:
       tag:
-        description: "Release tag, new or existing (e.g. v0.8.0-review.1)"
+        description: "Release tag, new or existing (e.g. v2027.1.1)"
         required: true
         type: string
       ipad:
@@ -81,7 +81,7 @@ jobs:
         env:
           TAG: ${{ steps.tag.outputs.tag }}
         run: |
-          if ! grep -qF "This manual is for SPARK3D $TAG." ui/help/manual/manual.md; then
+          if ! grep -qF "This manual is for Spark Designer ${TAG#v}." ui/help/manual/manual.md; then
             echo "::warning::ui/help/manual/manual.md was last updated for another version than $TAG"
           fi
 

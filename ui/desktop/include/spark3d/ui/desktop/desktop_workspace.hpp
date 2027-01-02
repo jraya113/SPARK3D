@@ -115,6 +115,7 @@ class AssembleTool;
 class RelationMarks;
 class Simulation;
 class TitleLabel;
+enum class ThemeName;
 
 /// Autodesk Inventor-style Qt 6 desktop workspace:
 /// - Quick access row and tabbed Ribbon toolbar, whose panels fold when space is short
@@ -217,8 +218,8 @@ public:
     void SetPanelHost(QWidget* host);
     /// Shows the home view of the document.
     void GoHome(bool animate);
-    /// Switches between the light and the dark interface.
-    void ApplyTheme(bool dark);
+    /// Changes the colors of the interface.
+    void ApplyTheme(ThemeName name);
 
     // --- For the tablet interface, which shares the commands and the open sketch ---
     [[nodiscard]] std::vector<shell::HostCommand> Commands() const override;
@@ -275,6 +276,37 @@ signals:
     void RenderChanged(shell::RenderChange what);
 
 private:
+    /// Turns a setting of the open sketch on or off; false for other commands
+    bool RunSketchToggle(const std::string& id);
+    /// Changes, copies, or deletes what is selected in the sketch; false for other commands
+    bool ChangeSketchSelection(const std::string& id);
+    QAction* Add(const char* name, const QString& text, std::function<void()> run, QMenu& menu);
+    /// Commands beside the choices
+    void AddMenuCommands(const ParameterDialog* panel, QMenu& menu);
+    /// Commands for planes, axes, and the folder Origin
+    void AddOriginActions(const std::string& datum, QMenu& menu, const QTreeWidgetItem* item);
+    /// Commands for a feature
+    void AddFeatureActions(const std::optional<document::FeatureNode>& f, QMenu& menu, const QString& feature, const QTreeWidgetItem* item);
+    /// What clicks in the browser do
+    void ConnectModelBrowser();
+    /// Makes the page of the sheets, when it is shown for the first time
+    void MakeDrawingPage();
+    /// The lists of materials and appearances
+    void AddLookChoices(QToolBar* qat);
+    /// Ends what does not go on beside the command `id`
+    void PrepareCommand(const std::string& id);
+    /// Commands that only call a function of the window
+    static const std::map<std::string, void (DesktopWorkspace::*)()>& CommandTable();
+    /// Runs commands of the window and of files; false for other commands
+    bool RunProgramCommand(const std::string& id);
+    /// Says why the shown document cannot run `id`; false when it can
+    bool RefuseCommand(const std::string& id);
+    /// Runs a command while a sketch is open; false when it still has to run
+    bool RunWhileSketching(const std::string& id);
+    /// Undo and Redo of pictures, drawings, and studies; false for other commands
+    bool UndoElsewhere(const std::string& id);
+    /// Runs commands of tabs that have a controller; false for other commands
+    bool RunTabCommand(const std::string& id);
     void BuildQuickAccessToolbar();
     void BuildShortcuts();
     /// Collects every command, with what the user has changed about it.
@@ -864,7 +896,7 @@ private:
         std::optional<electronics::Device> device{}; // Of a circuit board
         electronics::BoardSource board{};            // The same board. Its features are known once they are in a document
         std::vector<std::string> references{};       // Of the board and its components, for each of `features`
-        std::shared_ptr<const io::AssemblyDocument> annotated{}; // The file itself, when it has annotations
+        std::shared_ptr<const io::AssemblyDocument> annotated{}; // The file itself, when it says more than shapes
         /// What the file says about the looks and the material of a part.
         struct Look {
             std::optional<std::array<double, 3>> color; // Red, green and blue from 0 to 1
@@ -1279,9 +1311,83 @@ private:
     friend class SketchShapeCommands;
     friend class SketchConstraintCommands;
     friend class AnnotationCommands;
+    friend class AnnotationViewCommands;
+    friend class AnnotationReports;
+    friend class PartsToShare;
     friend class PointCloudCommands;
     friend class WeldCommands;        // Many welds at once
     friend class CustomPartsWindow;   // The user's parts in the Content Center
+    friend class SurfaceFitting; // The panel that fits exact surfaces to a scan
+    friend class ParameterTable; // The window with the parameters and sizes of a part
+    friend class ConfigurationWindow; // The window with the versions of a part
+    friend class FreeformFitting; // The panel that fits freeform surfaces to a scan
+    friend class LoadForm; // The panel of one load of a study
+    friend class FormsWindow; // The window where input forms are made
+    friend class GoalWindow; // The window that looks for sizes that meet goals
+    friend class HoleForm; // The questions of a Hole
+    friend class StackUpPanel; // The panel for the tolerances that add up
+    friend class DocumentReading; // Opens one file
+    friend class RegionFinding; // The panel that divides a scan into regions
+    friend class ConstraintDriving; // The panel that drives a constraint
+    friend class FormEditing; // The questions of a change to a freeform body
+    friend class ViewEditing; // The panel of a view of a drawing
+    friend class InterferencePanel; // The panel that looks for parts that touch or overlap
+    friend class DrawingInsertion; // Puts the lines of a file into the sketch
+    friend class FormStarting; // The questions of a new freeform body
+    friend class BaseViewPanel; // The panel of a base view
+    friend class PlyPatternWindow; // The window with the cut patterns of layers
+    friend class LayupForm; // The questions of a composite layup
+    friend class HarnessForm; // The questions of a wire harness
+    friend class LoftForm; // The questions of a Loft
+    friend class DrawingPrinting; // Prints several drawings
+    friend class RulesWindow; // The window for design rules
+    friend class ScanSolidPanel; // The panel that makes a solid from a scan
+    friend class ScriptWindow; // The window for scripts
+    friend class SheetMetalDefaults; // The panel for the rule of sheet metal
+    friend class BoardHeatPanel; // The panel that makes a study from the heat of a board
+    friend class PrintingPanel; // The panel for how a part is printed
+    friend class SymbolDrawing; // The signs of loads and supports in the 3D view
+    friend class DimensionEditing; // The panel of a dimension of a drawing
+    friend class AnnotationEditing; // The panel of an annotation in the 3D view
+    friend class SizeAdapting; // The panel for parts that take their size from others
+    friend class MatePanel; // The panel for iMates
+    friend class AssistantWindow; // The window for the link with AI programs
+    friend class RemovalPanel; // The panel that looks for a way to take a part out
+    friend class CostPanel; // The panel that estimates what a part costs
+    friend class Deriving; // Takes bodies, sketches, and parameters of another part
+    friend class LayerPanel; // The panel for the layers of a drawing
+    friend class StylePanel; // The panel for the styles of a drawing
+    friend class StackWindow; // The window with the fasteners and what they hold
+    friend class FaceForm; // The questions of a change to faces
+    friend class FilletForm; // The questions of a Fillet
+    friend class DeviationPanel; // The panel that compares a scan with the model
+    friend class ScanPlacing; // The panel that moves a scan to the model
+    friend class StudyComparison; // The window that shows two studies side by side
+    friend class ComponentMaking; // Makes a part of each body
+    friend class AutomaticDrawing; // The panel that makes drawings by itself
+    friend class VersionComparison; // The panel that compares two versions of a part
+    friend class SheetPanel; // The panel of a sheet of a drawing
+    friend class LatticeForm; // The questions of a Lattice
+    friend class DecalForm; // The questions of a Decal
+    friend class BridgeForm; // The questions of a curve between two others
+    friend class ExtrudeForm; // The questions of an Extrude
+    friend class AreaPicks; // The choice of the areas of a sketch
+    friend class FlatPatternPanel; // The panel with the flat pattern of a part
+    friend class DrawingReading; // The panel that makes a part from a drawing
+    friend class PrinterSending; // Sends a part to the program of a 3D printer
+    friend class EdgeFoldForm; // The questions of a flange or hem at an edge
+    friend class ContactPanel; // The panel for what happens where parts touch
+    friend class ShapeWindow; // The window with the lighter shapes that were found
+    friend class StudyQuestions; // The panel for a new or changed study
+    friend class SuggestionPanel; // The panel that suggests constraints
+    friend class CombPanel; // The panel that shows how edges and curves bend
+    friend class TableEditing; // The panel of a table with own texts
+    friend class FileImport; // Reads a file into bodies or a mesh
+    friend class FeatureInserting; // Puts a saved feature into the part
+    friend class FeatureSaving; // Saves features for other parts
+    friend class AnimationWindow; // The window where an animation is made
+    friend class FeatureCreation; // Asks for a new feature and adds it
+    friend class FeatureByVoice; // Adds a feature that the user said
 
     document::ICommandSession& session_;
     document::ComponentLibrary components_;

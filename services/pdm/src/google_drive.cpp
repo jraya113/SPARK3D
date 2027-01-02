@@ -110,7 +110,7 @@ void WaitFor(QNetworkReply& reply, const std::function<bool()>& stopped) {
 std::string LastingIn(const json& answer) {
     // The user can take away the tick for the files on Google's page.
     if (answer.contains("scope") && !Q(Field<std::string>(answer, "scope")).split(QLatin1Char(' ')).contains(QLatin1String(kScope))) {
-        throw VaultError("SPARK3D was not allowed to keep files in Google Drive. Connect again, and leave the tick for Google Drive on Google's page.");
+        throw VaultError("Spark Designer was not allowed to keep files in Google Drive. Connect again, and leave the tick for Google Drive on Google's page.");
     }
     const auto token = Field<std::string>(answer, "refresh_token");
     if (token.empty()) {
@@ -183,7 +183,7 @@ std::string SignInToGoogle(const GoogleClient& client, const GoogleAddresses& ad
     // The browser brings the answer to this port, which only this computer can reach.
     QTcpServer server;
     if (!server.listen(QHostAddress::LocalHost)) {
-        throw VaultError("SPARK3D cannot receive the answer of the browser. " + server.errorString().toStdString());
+        throw VaultError("Spark Designer cannot receive the answer of the browser. " + server.errorString().toStdString());
     }
     const QString back = QStringLiteral("http://127.0.0.1:%1").arg(server.serverPort());
     const QString state = Secret();
@@ -208,10 +208,10 @@ std::string SignInToGoogle(const GoogleClient& client, const GoogleAddresses& ad
                 const QUrlQuery query(QUrl(QString::fromLatin1(words.value(1))));
                 const bool ours = words.value(0) == "GET" && query.queryItemValue(QStringLiteral("state")) == state;
                 const QString got = ours ? query.queryItemValue(QStringLiteral("code"), QUrl::FullyDecoded) : QString();
-                const QByteArray text = !ours            ? QByteArrayLiteral("Nothing here.")
-                                        : got.isEmpty() ? QByteArrayLiteral("SPARK3D may not use Google Drive. You can close this page.")
-                                                        : QByteArrayLiteral("SPARK3D is connected to Google Drive. Close this page and go back to SPARK3D.");
-                const QByteArray page = "<!DOCTYPE html><meta charset=\"utf-8\"><title>SPARK3D</title><p style=\"font: 18px sans-serif; margin: 3em\">" + text;
+                const QByteArray text = !ours           ? QByteArrayLiteral("Nothing here.")
+                                        : got.isEmpty() ? QByteArrayLiteral("Spark Designer may not use Google Drive. You can close this page.")
+                                                        : QByteArrayLiteral("Spark Designer is connected to Google Drive. Close this page and go back to Spark Designer.");
+                const QByteArray page = "<!DOCTYPE html><meta charset=\"utf-8\"><title>Spark Designer</title><p style=\"font: 18px sans-serif; margin: 3em\">" + text;
                 socket->write((ours ? "HTTP/1.1 200 OK" : "HTTP/1.1 404 Not Found") +
                               QByteArrayLiteral("\r\nContent-Type: text/html; charset=utf-8\r\nReferrer-Policy: no-referrer\r\nConnection: close\r\nContent-Length: ") +
                               QByteArray::number(page.size()) + "\r\n\r\n" + page);
@@ -252,7 +252,7 @@ std::string SignInToGoogle(const GoogleClient& client, const GoogleAddresses& ad
         throw VaultError("Cancelled.");
     }
     if (code.isEmpty()) {
-        throw VaultError(refused ? "Google did not let SPARK3D in, or you declined." : "Nobody signed in at Google. Connect again.");
+        throw VaultError(refused ? "Google did not let Spark Designer in, or you declined." : "Nobody signed in at Google. Connect again.");
     }
     QNetworkAccessManager manager;
     manager.setAutoDeleteReplies(false);
@@ -326,7 +326,7 @@ std::string SignInToGoogleWithCode(const GoogleClient& client, const GoogleAddre
         if (error == "slow_down") {
             wait += 5000;
         } else if (error == "access_denied") {
-            throw VaultError("Google did not let SPARK3D in, or you declined.");
+            throw VaultError("Google did not let Spark Designer in, or you declined.");
         } else if (told >= 400 && told < 500 && told != 429 && error != "authorization_pending") {
             throw VaultError("The code is no longer valid. Connect again.");
         } // Without an answer it asks again: a phone often has no connection while another app is in front.

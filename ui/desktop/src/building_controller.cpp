@@ -138,7 +138,7 @@ void BuildingController::BuildTab() {
                                               item("railingButton", tr("Railing"), "bim.railing", tr("Adds a railing along a line or on both sides of a stair")),
                                               item("glassWallButton", tr("Glass Wall"), "bim.glasswall", tr("Adds a wall of glass panes in frames"))}),
                large("ductButton", tr("Duct or\nPipe"), "bim.duct", tr("Adds a duct or a pipe between two points")),
-               large("placedPartButton", tr("Place\nPart"), "bim.part", tr("Puts a part from a SPARK3D file or a STEP file into the building")),
+               large("placedPartButton", tr("Place\nPart"), "bim.part", tr("Puts a part from a Spark Designer file or a STEP file into the building")),
                large("buildingTypesButton", tr("Types"), "bim.types", tr("Layers and sizes that many walls, floors, doors or other parts have in common"))}},
              {tr("Change"),
               {large("moveBuildingPartButton", tr("Move or\nTurn"), "bim.move", tr("Moves or turns the selected parts. They can also be dragged in the view")),
@@ -602,7 +602,7 @@ void BuildingController::WorkTogether() {
         team_->Show();
 #endif
     } else {
-        workspace_.Refuse(tr("Working together needs Spark Vault, which this version of SPARK3D does not have."));
+        workspace_.Refuse(tr("Working together needs Spark Vault, which this version of Spark Designer does not have."));
     }
 }
 

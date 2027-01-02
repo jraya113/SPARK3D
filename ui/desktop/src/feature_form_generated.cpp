@@ -387,6 +387,78 @@ void FeatureForm::Bearing() {
     OnRead([size](FeatureNode& f) { f.parameters[param::kBore] = size->currentData().toDouble(); });
 }
 
+namespace {
+
+/// What a bolt can hold, and how its strength classes are called
+void ShowBoltFacts(const generators::BoltSize& bolt, QComboBox& grade, QLabel& note) {
+    const QStringList grades = bolt.inch ? QStringList{DesktopWorkspace::tr("SAE grade 5"), DesktopWorkspace::tr("SAE grade 8"), DesktopWorkspace::tr("ASTM A574")}
+                                          : QStringList{DesktopWorkspace::tr("8.8"), DesktopWorkspace::tr("10.9"), DesktopWorkspace::tr("12.9")};
+    for (int i = 0; i < grades.size(); ++i) {
+        grade.setItemText(i, grades[i]);
+    }
+    const auto strength = generators::StrengthOf(bolt, static_cast<generators::BoltClass>(grade.currentIndex()));
+    note.setText(DesktopWorkspace::tr("Each bolt can clamp with %1 kN. That takes about %2 N m, with an ordinary dry thread.")
+                      .arg(strength.preload / 1000.0, 0, 'f', 1)
+                      .arg(strength.torque, 0, 'g', 3));
+}
+
+} // namespace
+
+/// The bodies under the first one that the bolts go through
+PickField* FeatureForm::BoltBodies(const PickField* face) {
+    PickField others;
+    others.request = Tr("Select the other bodies that the bolts go through");
+    others.kinds = {Kind::Body};
+    others.many = true;
+    others.manyBodies = true;
+    others.optional = true;
+    auto* bodies = panel_.AddPickField(QStringLiteral("toolBodies"), Tr("Other bodies:"), others);
+    Fill(bodies, Kind::Body, {}, start_.toolBodyIds);
+    if (const auto all = workspace_.session_.ListBodies(); IsNew() && all.size() == 2 && !face->items.empty()) {
+        Fill(bodies, Kind::Body, {}, {all[0].id == face->BodyId() ? all[1].id : all[0].id});
+    }
+    OnRead([bodies](FeatureNode& f) { f.toolBodyIds = bodies->Ids(Kind::Body); });
+    return bodies;
+}
+
+/// Takes the flat face that a sketch was drawn on, if it is still there.
+void FeatureForm::TakeFaceOfSketch(PickField* face, const QComboBox* sketch) {
+    const auto chosen = workspace_.session_.GetFeature(sketch->currentData().toString().toStdString());
+    if (!chosen || chosen->targetFaceId.empty()) {
+        return;
+    }
+    const auto faces = workspace_.session_.ListFaces(chosen->targetBodyId);
+    if (std::ranges::any_of(faces, [&](const auto& each) { return each.id == chosen->targetFaceId; })) {
+        Fill(face, Kind::Face, chosen->targetBodyId, {chosen->targetFaceId});
+    }
+}
+
+/// Takes the bodies behind the click, until the user picks others. The bolt skips those that it misses.
+void FeatureForm::FindBodiesBehind(PickField* bodies, const HolePlaceInputs& at, const std::function<bool()>& inHoles) {
+    auto filled = std::make_shared<std::vector<std::string>>(bodies->Ids(Kind::Body));
+    OnChange([=, this]() {
+        if (inHoles() && !filled->empty() && bodies->Ids(Kind::Body) == *filled) {
+            filled->clear(); // Each hole finds the bodies under it.
+            panel_.SetItems(bodies, {});
+        }
+        const auto axis = HoleAt(at);
+        if (!axis || bodies->Ids(Kind::Body) != *filled) {
+            return;
+        }
+        std::vector<std::string> behind;
+        for (const auto& body : workspace_.session_.ListBodies()) {
+            if (body.id != at.face->BodyId() && !workspace_.hiddenBodies_.contains(body.id) && Crosses(*axis, body.bounds)) {
+                behind.push_back(body.id);
+            }
+        }
+        if (behind != *filled) {
+            *filled = behind;
+            bodies->items.clear();
+            Fill(bodies, Kind::Body, {}, behind);
+        }
+    });
+}
+
 void FeatureForm::BoltedJoint() {
     using generators::BoltHead;
     auto* place = panel_.AddChoice(QStringLiteral("place"), Tr("Place:"), {Tr("At one point of a face")});
@@ -404,6 +476,7 @@ void FeatureForm::BoltedJoint() {
         place->setCurrentIndex((IsNew() ? hasPoints : !start_.referenceFeatureId.empty()) ? 1 : 0);
     }
     place->addItem(Tr("In holes that are there"), true);
+    at.needsFace = [inHoles]() { return !inHoles(); }; // The heads of a sketch's bolts lie on it too.
     if (!holes->items.empty()) {
         place->setCurrentIndex(place->count() - 1);
     }
@@ -411,18 +484,17 @@ void FeatureForm::BoltedJoint() {
         f.referenceFeatureId = place->currentIndex() == 1 && sketch ? sketch->currentData().toString().toStdString() : std::string();
         ReadHolePlace(at, f);
     });
-    PickField others;
-    others.request = Tr("Select the other bodies that the bolts go through");
-    others.kinds = {Kind::Body};
-    others.many = true;
-    others.manyBodies = true;
-    others.optional = true;
-    auto* bodies = panel_.AddPickField(QStringLiteral("toolBodies"), Tr("Other bodies:"), others);
-    Fill(bodies, Kind::Body, {}, start_.toolBodyIds);
-    if (const auto all = workspace_.session_.ListBodies(); IsNew() && all.size() == 2 && !face->items.empty()) {
-        Fill(bodies, Kind::Body, {}, {all[0].id == face->BodyId() ? all[1].id : all[0].id});
+    if (sketch && IsNew()) {
+        const auto take = [=, this]() {
+            if (place->currentIndex() == 1 && face->items.empty()) {
+                TakeFaceOfSketch(face, sketch);
+            }
+        };
+        take();
+        connect(place, &QComboBox::currentIndexChanged, this, take);
+        connect(sketch, &QComboBox::currentIndexChanged, this, take);
     }
-    OnRead([bodies](FeatureNode& f) { f.toolBodyIds = bodies->Ids(Kind::Body); });
+    auto* bodies = BoltBodies(face);
 
     auto* head = Choice(param::kKind, "head", Tr("Bolt:"),
                         {Tr("Hex head"), Tr("Socket head"), Tr("Countersunk")}, 0);
@@ -444,29 +516,7 @@ void FeatureForm::BoltedJoint() {
     auto* note = panel_.AddNote(QStringLiteral("facts"));
     PlaceByClicks(at);
     if (IsNew()) {
-        // The bodies behind the click, until the user picks others. The bolt skips those that it misses.
-        auto filled = std::make_shared<std::vector<std::string>>(bodies->Ids(Kind::Body));
-        OnChange([=, this]() {
-            if (inHoles() && !filled->empty() && bodies->Ids(Kind::Body) == *filled) {
-                filled->clear(); // Each hole finds the bodies under it.
-                panel_.SetItems(bodies, {});
-            }
-            const auto axis = HoleAt(at);
-            if (!axis || bodies->Ids(Kind::Body) != *filled) {
-                return;
-            }
-            std::vector<std::string> behind;
-            for (const auto& body : workspace_.session_.ListBodies()) {
-                if (body.id != face->BodyId() && !workspace_.hiddenBodies_.contains(body.id) && Crosses(*axis, body.bounds)) {
-                    behind.push_back(body.id);
-                }
-            }
-            if (behind != *filled) {
-                *filled = behind;
-                bodies->items.clear();
-                Fill(bodies, Kind::Body, {}, behind);
-            }
-        });
+        FindBodiesBehind(bodies, at, inHoles);
     }
     OnChange([=, this]() {
         const bool atPoint = place->currentIndex() == 0;
@@ -480,15 +530,7 @@ void FeatureForm::BoltedJoint() {
         panel_.SetShown(nutWasher, nut);
         panel_.SetShown(engagement, !nut);
         if (const auto* bolt = generators::FindBoltSize(size->currentData().toDouble())) {
-            const QStringList grades = bolt->inch ? QStringList{Tr("SAE grade 5"), Tr("SAE grade 8"), Tr("ASTM A574")}
-                                                  : QStringList{Tr("8.8"), Tr("10.9"), Tr("12.9")};
-            for (int i = 0; i < grades.size(); ++i) {
-                grade->setItemText(i, grades[i]);
-            }
-            const auto strength = generators::StrengthOf(*bolt, static_cast<generators::BoltClass>(grade->currentIndex()));
-            note->setText(Tr("Each bolt can clamp with %1 kN. That takes about %2 N m, with an ordinary dry thread.")
-                              .arg(strength.preload / 1000.0, 0, 'f', 1)
-                              .arg(strength.torque, 0, 'g', 3));
+            ShowBoltFacts(*bolt, *grade, *note);
         }
     });
     FitBoltToHoles(size, holes, inHoles);

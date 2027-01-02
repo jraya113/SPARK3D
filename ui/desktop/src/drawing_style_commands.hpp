@@ -24,6 +24,8 @@ public:
     void AddLookMenus(QMenu& menu, int id);
 
 private:
+    friend class LayerPanel; // The panel for the layers of a drawing
+    friend class StylePanel; // The panel for the styles of a drawing
     DesktopWorkspace& workspace_;
 };
 

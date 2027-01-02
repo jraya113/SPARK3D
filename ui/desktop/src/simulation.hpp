@@ -98,6 +98,25 @@ public:
     bool DeleteBrowserItem(const QTreeWidgetItem* item);
 
 private:
+    friend class LoadForm; // The panel of one load of a study
+    friend class BoardHeatPanel; // The panel that makes a study from the heat of a board
+    friend class PrintingPanel; // The panel for how a part is printed
+    friend class MaterialPanel; // The panel for the material of a study
+    friend class SymbolDrawing; // The signs of loads and supports in the 3D view
+    friend class StudyComparison; // The window that shows two studies side by side
+    friend class ContactPanel; // The panel for what happens where parts touch
+    friend class ShapeWindow; // The window with the lighter shapes that were found
+    friend class StudyQuestions; // The panel for a new or changed study
+    friend class SimulationRibbon; // Builds the buttons of the Simulate tab
+    bool Lost(const simulation::Study& study, const std::vector<std::string>& faces);
+    /// The rows below a study
+    void AddStudyItems(const simulation::Study& study, QTreeWidgetItem* top, bool isNew,
+                       const std::map<int, Solved>::const_iterator& solved, const QString& gone,
+                       const std::function<QTreeWidgetItem*(QTreeWidgetItem*, const QString&, const QString&)>& add);
+    /// The rows of the loads and of the finer places of a study
+    void AddLoadItems(const simulation::Study& study, bool isNew, const std::map<int, Solved>::const_iterator& solved,
+                      QTreeWidgetItem* top, const QString& gone,
+                      const std::function<QTreeWidgetItem*(QTreeWidgetItem*, const QString&, const QString&)>& add);
     using Study = simulation::Study;
 
     void OnNewStudy();

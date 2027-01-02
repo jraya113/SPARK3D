@@ -11,6 +11,7 @@
 #include <limits>
 #include <map>
 #include <numbers>
+#include <optional>
 #include <string>
 #include <string_view>
 #include <utility>
@@ -83,131 +84,179 @@ kernel::Result<double> LegToFace(
     return leg > 1.0e-3 ? Out::Success(leg) : Out::Failure("That face lies before the end of the bend");
 }
 
-kernel::Result<ReadyFold> ReadFold(const FeatureNode& f, const FeatureContext& context) {
+/// Reads the values of a flange or hem
+class FoldReading {
+public:
+    FoldReading(const FeatureNode& f, const FeatureContext& context) : f_(f), context_(context) {}
+
+    kernel::Result<ReadyFold> Run();
+
+private:
     using Out = kernel::Result<ReadyFold>;
-    const auto Fail = [](std::string message) { return Out::Failure(std::move(message)); };
-    const BodyView body = context.findBody(f.targetBodyId);
-    if (!body.shape) {
-        return Fail(f.targetBodyId.empty() ? "Select an edge of a sheet metal part first"
-                                           : "Body not found: '" + f.targetBodyId + "'");
+
+    static kernel::Result<ReadyFold> Refuse(std::string message);
+    std::optional<kernel::Result<ReadyFold>> ReadHem();
+    std::optional<kernel::Result<ReadyFold>> ReadFlange();
+    kernel::Result<ReadyFold> ReadEnds();
+
+    const FeatureNode& f_;
+    const FeatureContext& context_;
+    BodyView body_;
+    bool isHem_ = false;
+    sheetmetal::EdgeFoldSpec spec_;
+    bool atEnd_ = false;
+    SheetMetalRule rule_;
+    double t_ = 0.0;
+    double radius_ = 0.0;
+};
+
+kernel::Result<ReadyFold> FoldReading::Run() {
+    body_ = context_.findBody(f_.targetBodyId);
+    if (!body_.shape) {
+        return Refuse(f_.targetBodyId.empty() ? "Select an edge of a sheet metal part first"
+                                              : "Body not found: '" + f_.targetBodyId + "'");
     }
-    const bool isHem = f.type == FeatureType::SheetMetalHem;
-    const auto known = FindSheetMetalRule(context.earlierFeatures, f.targetBodyId);
-    sheetmetal::EdgeFoldSpec spec;
-    for (const auto& id : f.targetEdgeIds) {
+    isHem_ = f_.type == FeatureType::SheetMetalHem;
+    const auto known = FindSheetMetalRule(context_.earlierFeatures, f_.targetBodyId);
+    for (const auto& id : f_.targetEdgeIds) {
         const auto edge =
-            std::find_if(body.edges->begin(), body.edges->end(), [&](const EdgeRef& e) { return e.id == id; });
-        if (edge == body.edges->end()) {
-            return Fail("Edge not found: '" + id + "'");
+            std::find_if(body_.edges->begin(), body_.edges->end(), [&](const EdgeRef& e) { return e.id == id; });
+        if (edge == body_.edges->end()) {
+            return Refuse("Edge not found: '" + id + "'");
         }
-        spec.edges.push_back(edge->currentIndex);
+        spec_.edges.push_back(edge->currentIndex);
     }
-    const bool atEnd = spec.edges.empty();
-    if (atEnd) {
-        const int end = known ? EndOfSheet(f, context, body) : -1;
+    atEnd_ = spec_.edges.empty();
+    if (atEnd_) {
+        const int end = known ? EndOfSheet(f_, context_, body_) : -1;
         if (end < 0) {
-            return Fail("Select a straight edge of the sheet to fold at");
+            return Refuse("Select a straight edge of the sheet to fold at");
         }
-        spec.edges = {end};
-        spec.cornerReliefs = true;
+        spec_.edges = {end};
+        spec_.cornerReliefs = true;
     }
 
-    SheetMetalRule rule;
     if (known) {
-        rule = *known;
-        for (const int edge : spec.edges) {
-            const auto depth = SheetMetalEngine::MeasureThickness(*body.shape, edge);
-            if (depth && depth.value > rule.thicknessMm + 0.01) {
-                return Fail("Select a long edge of the sheet, not one that crosses its thickness");
+        rule_ = *known;
+        for (const int edge : spec_.edges) {
+            const auto depth = SheetMetalEngine::MeasureThickness(*body_.shape, edge);
+            if (depth && depth.value > rule_.thicknessMm + 0.01) {
+                return Refuse("Select a long edge of the sheet, not one that crosses its thickness");
             }
         }
     } else {
-        const auto thickness = SheetMetalEngine::MeasureThickness(*body.shape, spec.edges.front());
+        const auto thickness = SheetMetalEngine::MeasureThickness(*body_.shape, spec_.edges.front());
         if (!thickness) {
-            return Fail(thickness.error);
+            return Refuse(thickness.error);
         }
         const double t = thickness.value;
-        rule = {t, t, 0.44, t, 1.5 * t};
+        rule_ = {t, t, 0.44, t, 1.5 * t};
     }
-    const double t = rule.thicknessMm;
-    rule.reliefWidthMm = Get(f, param::kReliefWidth, rule.reliefWidthMm);
-    rule.reliefDepthMm = Get(f, param::kReliefDepth, rule.reliefDepthMm);
-    const double radius = Get(f, param::kBendRadius, rule.bendRadiusMm);
-    if (isHem) {
-        const double gap = Get(f, param::kGap, 0.5);
-        if (atEnd && !f.parameters.contains(param::kKind)) {
-            // The first versions kept hems from being folded tighter than this.
-            const auto step = SheetMetalEngine::FlangeStep(Get(f, param::kLength, 12.0), 180.0,
-                                                           std::max(0.5 * gap, 0.25 * t), t);
-            if (!step) {
-                return Fail(step.error);
-            }
-            spec.steps = {step.value};
-        } else {
-            const int kind = GetInt(f, param::kKind, 0);
-            if (kind < 0 || kind > static_cast<int>(sheetmetal::HemKind::Rope)) {
-                return Fail("Unknown kind of hem");
-            }
-            auto steps = SheetMetalEngine::HemSteps(static_cast<sheetmetal::HemKind>(kind),
-                                                    Get(f, param::kLength, 12.0), gap, Get(f, param::kRadius, t),
-                                                    Get(f, param::kAngleDeg, 270.0), t);
-            if (!steps) {
-                return Fail(steps.error);
-            }
-            spec.steps = std::move(steps.value);
+    t_ = rule_.thicknessMm;
+    rule_.reliefWidthMm = Get(f_, param::kReliefWidth, rule_.reliefWidthMm);
+    rule_.reliefDepthMm = Get(f_, param::kReliefDepth, rule_.reliefDepthMm);
+    radius_ = Get(f_, param::kBendRadius, rule_.bendRadiusMm);
+    if (isHem_) {
+        if (auto early = ReadHem()) {
+            return std::move(*early);
         }
     } else {
-        const int from = GetInt(f, param::kHeightFrom, 0);
-        if (from < 0 || from > static_cast<int>(sheetmetal::HeightFrom::BendEnd)) {
-            return Fail("Unknown way to measure the height");
+        if (auto early = ReadFlange()) {
+            return std::move(*early);
         }
-        const double angle = Get(f, param::kAngleDeg, 90.0);
-        double height = Get(f, param::kLength, 30.0);
-        if (GetInt(f, param::kUpright, 0) != 0) {
-            const double rise = std::sin(angle * std::numbers::pi / 180.0);
-            if (rise < 0.01) {
-                return Fail("A flange that lies flat has no height above the sheet. Measure it along the wall");
-            }
-            height /= rise;
-        }
-        const bool toFace = GetInt(f, param::kHeightExtent, 0) != 0;
-        const auto step = toFace ? kernel::Result<sheetmetal::FoldStep>::Success({angle, radius, 0.0})
-                                 : SheetMetalEngine::FlangeStep(height, angle, radius, t,
-                                                                static_cast<sheetmetal::HeightFrom>(from));
-        if (!step) {
-            return Fail(step.error);
-        }
-        spec.steps = {step.value};
     }
 
-    const int relief = GetInt(f, param::kRelief, atEnd && isHem ? 0 : 1);
-    const int position = GetInt(f, param::kPosition, 0);
-    const int extent = GetInt(f, param::kExtent, 0);
-    if (relief < 0 || relief > 2 || position < 0 || position > 2 || extent < 0 || extent > 2) {
-        return Fail("Unknown option for a fold");
-    }
-    spec.relief = static_cast<sheetmetal::BendReliefType>(relief);
-    spec.position = static_cast<sheetmetal::BendPosition>(position);
-    spec.width = static_cast<sheetmetal::FlangeWidth>(extent);
-    spec.widthMm = Get(f, param::kWidth, 20.0);
-    spec.startOffsetMm = Get(f, param::kStartOffset, 0.0);
-    spec.endOffsetMm = Get(f, param::kEndOffset, 0.0);
-    spec.miterGapMm = Get(f, param::kMiterGap, 0.5);
-    const int corner = GetInt(f, param::kCornerRelief, 0);
-    if (corner < 0 || corner > static_cast<int>(sheetmetal::CornerRelief::Square)) {
-        return Fail("Unknown option for a fold");
-    }
-    spec.cornerRelief = static_cast<sheetmetal::CornerRelief>(corner);
-    spec.cornerSizeMm = Get(f, param::kCornerSize, 4.0 * t);
-    spec.flipped = GetInt(f, param::kFlipped, 0) != 0;
-    if (!isHem && GetInt(f, param::kHeightExtent, 0) != 0) {
-        const auto leg = LegToFace(f, context, *body.shape, spec);
-        if (!leg) {
-            return Fail(leg.error);
+    return ReadEnds();
+}
+
+kernel::Result<ReadyFold> FoldReading::Refuse(std::string message) {
+    return Out::Failure(std::move(message));
+}
+
+std::optional<kernel::Result<ReadyFold>> FoldReading::ReadHem() {
+    const double gap = Get(f_, param::kGap, 0.5);
+    if (atEnd_ && !f_.parameters.contains(param::kKind)) {
+        // The first versions kept hems from being folded tighter than this.
+        const auto step = SheetMetalEngine::FlangeStep(Get(f_, param::kLength, 12.0), 180.0,
+                                                       std::max(0.5 * gap, 0.25 * t_), t_);
+        if (!step) {
+            return Refuse(step.error);
         }
-        spec.steps.front().legMm = leg.value;
+        spec_.steps = {step.value};
+    } else {
+        const int kind = GetInt(f_, param::kKind, 0);
+        if (kind < 0 || kind > static_cast<int>(sheetmetal::HemKind::Rope)) {
+            return Refuse("Unknown kind of hem");
+        }
+        auto steps = SheetMetalEngine::HemSteps(static_cast<sheetmetal::HemKind>(kind),
+                                                Get(f_, param::kLength, 12.0), gap, Get(f_, param::kRadius, t_),
+                                                Get(f_, param::kAngleDeg, 270.0), t_);
+        if (!steps) {
+            return Refuse(steps.error);
+        }
+        spec_.steps = std::move(steps.value);
     }
-    return Out::Success({std::move(spec), rule});
+    return std::nullopt;
+}
+
+std::optional<kernel::Result<ReadyFold>> FoldReading::ReadFlange() {
+    const int from = GetInt(f_, param::kHeightFrom, 0);
+    if (from < 0 || from > static_cast<int>(sheetmetal::HeightFrom::BendEnd)) {
+        return Refuse("Unknown way to measure the height");
+    }
+    const double angle = Get(f_, param::kAngleDeg, 90.0);
+    double height = Get(f_, param::kLength, 30.0);
+    if (GetInt(f_, param::kUpright, 0) != 0) {
+        const double rise = std::sin(angle * std::numbers::pi / 180.0);
+        if (rise < 0.01) {
+            return Refuse("A flange that lies flat has no height above the sheet. Measure it along the wall");
+        }
+        height /= rise;
+    }
+    const bool toFace = GetInt(f_, param::kHeightExtent, 0) != 0;
+    const auto step = toFace ? kernel::Result<sheetmetal::FoldStep>::Success({angle, radius_, 0.0})
+                             : SheetMetalEngine::FlangeStep(height, angle, radius_, t_,
+                                                            static_cast<sheetmetal::HeightFrom>(from));
+    if (!step) {
+        return Refuse(step.error);
+    }
+    spec_.steps = {step.value};
+    return std::nullopt;
+}
+
+kernel::Result<ReadyFold> FoldReading::ReadEnds() {
+    const int relief = GetInt(f_, param::kRelief, atEnd_ && isHem_ ? 0 : 1);
+    const int position = GetInt(f_, param::kPosition, 0);
+    const int extent = GetInt(f_, param::kExtent, 0);
+    if (relief < 0 || relief > 2 || position < 0 || position > 2 || extent < 0 || extent > 2) {
+        return Refuse("Unknown option for a fold");
+    }
+    spec_.relief = static_cast<sheetmetal::BendReliefType>(relief);
+    spec_.position = static_cast<sheetmetal::BendPosition>(position);
+    spec_.width = static_cast<sheetmetal::FlangeWidth>(extent);
+    spec_.widthMm = Get(f_, param::kWidth, 20.0);
+    spec_.startOffsetMm = Get(f_, param::kStartOffset, 0.0);
+    spec_.endOffsetMm = Get(f_, param::kEndOffset, 0.0);
+    spec_.miterGapMm = Get(f_, param::kMiterGap, 0.5);
+    const int corner = GetInt(f_, param::kCornerRelief, 0);
+    if (corner < 0 || corner > static_cast<int>(sheetmetal::CornerRelief::Square)) {
+        return Refuse("Unknown option for a fold");
+    }
+    spec_.cornerRelief = static_cast<sheetmetal::CornerRelief>(corner);
+    spec_.cornerSizeMm = Get(f_, param::kCornerSize, 4.0 * t_);
+    spec_.flipped = GetInt(f_, param::kFlipped, 0) != 0;
+    if (!isHem_ && GetInt(f_, param::kHeightExtent, 0) != 0) {
+        const auto leg = LegToFace(f_, context_, *body_.shape, spec_);
+        if (!leg) {
+            return Refuse(leg.error);
+        }
+        spec_.steps.front().legMm = leg.value;
+    }
+    return Out::Success({std::move(spec_), rule_});
+}
+
+kernel::Result<ReadyFold> ReadFold(const FeatureNode& f, const FeatureContext& context) {
+    return FoldReading(f, context).Run();
 }
 
 } // namespace

@@ -2,6 +2,7 @@
 
 #include "spark3d/ui/desktop/desktop_workspace.hpp"
 
+#include "spark3d/mbd/component_annotations.hpp"
 #include "spark3d/mbd/advice.hpp"
 #include "spark3d/mbd/sketch_sizes.hpp"
 
@@ -9,8 +10,10 @@
 #include "parameter_dialog.hpp"
 #include "ribbon_builder.hpp"
 #include "sign_form.hpp"
+#include "workspace_commands.hpp"
 #include "spark3d/mbd/annotations.hpp"
 #include "spark3d/mbd/checks.hpp"
+#include "spark3d/mbd/hole_callout.hpp"
 #include "spark3d/mbd/welds.hpp"
 #include "spark3d/viewport/measurement.hpp"
 
@@ -28,7 +31,7 @@
 #include <algorithm>
 #include <array>
 #include <cmath>
-#include <iterator>
+#include <optional>
 #include <utility>
 
 namespace spark3d::ui::desktop {
@@ -50,17 +53,6 @@ QString NameOf(SizeKind kind) {
     case SizeKind::Angle: return DesktopWorkspace::tr("Angle");
     }
     return {};
-}
-
-mbd::Sight SightOf(const viewport::CameraState& camera) {
-    const auto minus = [](const std::array<double, 3>& a, const std::array<double, 3>& b) {
-        return kernel::Vec3{a[0] - b[0], a[1] - b[1], a[2] - b[2]};
-    };
-    const auto unit = [](const kernel::Vec3& v) {
-        const double length = std::hypot(v.x, v.y, v.z);
-        return length > 0.0 ? kernel::Vec3{v.x / length, v.y / length, v.z / length} : kernel::Vec3{0.0, 0.0, 1.0};
-    };
-    return {unit(minus(camera.position, camera.focalPoint)), unit({camera.viewUp[0], camera.viewUp[1], camera.viewUp[2]})};
 }
 
 std::vector<mbd::Reference> ReferencesOf(const std::vector<SelectionInfo>& items) {
@@ -100,6 +92,9 @@ struct SizeForm {
     QSpinBox* decimals = nullptr;
     QLineEdit* prefix = nullptr;
     QLineEdit* suffix = nullptr;
+    QCheckBox* wholeHole = nullptr;
+    QCheckBox* allEqual = nullptr; // Says "4X" for the holes that are like this one
+    bool isHole = false;
 
     void AddTo(ParameterDialog& panel, const mbd::Size& size) {
         const auto tr = [](const char* text) { return DesktopWorkspace::tr(text); };
@@ -115,6 +110,15 @@ struct SizeForm {
         decimals = panel.AddCount(QStringLiteral("decimals"), tr("Decimals:"), size.decimals, 0, 6);
         prefix = panel.AddText(QStringLiteral("prefix"), tr("Text before:"), QString::fromStdString(size.prefix));
         suffix = panel.AddText(QStringLiteral("suffix"), tr("Text after:"), QString::fromStdString(size.suffix));
+        wholeHole = panel.AddCheck(QStringLiteral("wholeHole"), tr("With depth, counterbore, countersink and thread"), size.wholeHole);
+        allEqual = panel.AddCheck(QStringLiteral("allEqual"), tr("For all equal holes"), false);
+    }
+    /// Asks about the hole only when it is one, and about equal ones only when there are others.
+    void AskAboutHole(ParameterDialog& panel, std::size_t others) const {
+        const bool isDiameter = kind->currentIndex() >= 0 && kind->currentData().toInt() == static_cast<int>(SizeKind::Diameter);
+        panel.SetShown(wholeHole, isHole && isDiameter);
+        panel.SetShown(allEqual, others > 0 && isDiameter);
+        allEqual->setText(DesktopWorkspace::tr("For all %1 equal holes").arg(others + 1));
     }
     /// Offers the sizes that the picked items have. Keeps the chosen one if it is among them.
     void Offer(const std::vector<SizeKind>& kinds, SizeKind wanted) const {
@@ -136,6 +140,7 @@ struct SizeForm {
         size.decimals = decimals->value();
         size.prefix = prefix->text().toStdString();
         size.suffix = suffix->text().toStdString();
+        size.wholeHole = isHole && size.kind == SizeKind::Diameter && wholeHole->isChecked();
         return size;
     }
     void Show(ParameterDialog& panel, std::optional<double> nominal, const mbd::AnnotationSet& set) const {
@@ -185,6 +190,17 @@ struct SizeForm {
 
 } // namespace
 
+mbd::Sight SightOf(const viewport::CameraState& camera) {
+    const auto minus = [](const std::array<double, 3>& a, const std::array<double, 3>& b) {
+        return kernel::Vec3{a[0] - b[0], a[1] - b[1], a[2] - b[2]};
+    };
+    const auto unit = [](const kernel::Vec3& v) {
+        const double length = std::hypot(v.x, v.y, v.z);
+        return length > 0.0 ? kernel::Vec3{v.x / length, v.y / length, v.z / length} : kernel::Vec3{0.0, 0.0, 1.0};
+    };
+    return {unit(minus(camera.position, camera.focalPoint)), unit({camera.viewUp[0], camera.viewUp[1], camera.viewUp[2]})};
+}
+
 AnnotationModel& AnnotationCommands::Annotations() {
     if (!annotations_ || annotations_->contentId != workspace_.session_.ContentId()) {
         annotations_ = std::make_shared<AnnotationModel>(workspace_.session_);
@@ -194,7 +210,12 @@ AnnotationModel& AnnotationCommands::Annotations() {
 
 std::vector<drawing::ModelAnnotation> AnnotationCommands::ShownAnnotations() {
     const auto& model = Annotations();
-    return mbd::Shown(model.set, model.part);
+    auto shown = mbd::Shown(model.InView(model.set), model.part);
+    if (model.set.partsShown) {
+        const auto onParts = mbd::ShownOnParts(workspace_.session_, model.part);
+        shown.insert(shown.end(), onParts.begin(), onParts.end());
+    }
+    return shown;
 }
 
 std::vector<AnnotationCommands::AnnotationRow> AnnotationCommands::AnnotationRows() {
@@ -205,6 +226,7 @@ std::vector<AnnotationCommands::AnnotationRow> AnnotationCommands::AnnotationRow
         row.id = item.id;
         row.text = QString::fromStdString(mbd::Describe(item, model.part, model.set.standard)).simplified();
         row.hidden = item.hidden;
+        row.otherView = !mbd::IsInView(item, model.representations.ActiveView());
         row.lost = std::any_of(item.on.begin(), item.on.end(), [&](const auto& on) { return !model.part.Find(on); });
         if (const auto* sign = std::get_if<drawing::Sign>(&item.content)) {
             row.kind = SignTitle(*sign);
@@ -223,7 +245,7 @@ std::vector<AnnotationCommands::AnnotationRow> AnnotationCommands::AnnotationRow
 }
 
 bool AnnotationCommands::StoreAnnotations(const AnnotationSet& set, const QString& success) {
-    return workspace_.Report(workspace_.session_.SetRecord(mbd::kAnnotationsRecord, mbd::Serialize(set)), success);
+    return workspace_.Report(mbd::StoreInActiveView(workspace_.session_, set), success);
 }
 
 /// The annotations, and the sizes of sketches that show theirs.
@@ -293,7 +315,7 @@ void AnnotationCommands::DragAnnotation(int id, const kernel::Vec3& by, bool don
     if (done) {
         StoreAnnotations(set, tr("Moved the annotation."));
     } else if (workspace_.viewport_) {
-        ShowOnModel(mbd::Shown(set, Annotations().part), id);
+        ShowOnModel(mbd::Shown(Annotations().InView(set), Annotations().part), id);
     }
 }
 
@@ -340,6 +362,241 @@ void AnnotationCommands::HideAnnotation(int id, bool hide) {
     }
 }
 
+/// The panel of an annotation in the 3D view
+class AnnotationEditing {
+public:
+    AnnotationEditing(AnnotationCommands& workspace, Annotation item, const std::shared_ptr<AnnotationModel>& model,
+                      const mbd::PartFeatures& part, bool isNew, mbd::AnnotationSet& set,
+                      std::variant<drawing::Balloon, drawing::Datum, drawing::SurfaceTexture, drawing::GeometricTolerance,
+                                   drawing::Weld, drawing::OwnSign> const* sign,
+                      mbd::Size const* size, const QString& title, bool isWeld, bool takesTwo)
+        : workspace_(workspace),
+          item_(std::move(item)),
+          model_(model),
+          part_(part),
+          isNew_(isNew),
+          set_(set),
+          sign_(sign),
+          size_(size),
+          title_(title),
+          isWeld_(isWeld),
+          takesTwo_(takesTwo) {}
+
+    void Run();
+
+private:
+    void BuildPanel();
+    void Place();
+    void Update();
+    void ShowSizes(bool isMoved);
+    void CountEqualHoles(bool isMoved);
+    void ShowPreview(bool isMoved);
+    void Finish();
+
+    AnnotationCommands& workspace_;
+    Annotation item_;
+    const std::shared_ptr<AnnotationModel>& model_;
+    const mbd::PartFeatures& part_;
+    bool isNew_;
+    mbd::AnnotationSet& set_;
+    std::variant<drawing::Balloon, drawing::Datum, drawing::SurfaceTexture, drawing::GeometricTolerance, drawing::Weld,
+                 drawing::OwnSign> const* sign_;
+    mbd::Size const* size_;
+    const QString& title_;
+    bool isWeld_;
+    bool takesTwo_;
+    ParameterDialog panel_{title_, &workspace_.workspace_};
+    PickField* field_ = nullptr;
+    SizeForm sizes_;
+    std::vector<mbd::Reference> equal_; // The other holes that are like the picked one
+    SignForm signs_;
+    QPlainTextEdit* text_ = nullptr;
+    QLabel* made_ = nullptr;
+    QCheckBox* turn_ = nullptr;
+    Annotation before_;
+    bool isPlaced_ = false;
+    bool isOffered_ = false;
+    std::vector<SelectionInfo> items_;
+};
+
+void AnnotationEditing::Run() {
+    BuildPanel();
+
+    before_ = item_;
+    isPlaced_ = !isNew_;
+    QObject::connect(&panel_, &ParameterDialog::ValueChanged, &panel_, [this]() { Update(); });
+    QObject::connect(&panel_, &ParameterDialog::FieldActivated, &workspace_,
+                     [this]() { workspace_.workspace_.ShowPickField(*panel_.ActiveField()); });
+    panel_.SetCheck([&]() {
+        Update();
+        if (size_) {
+            const auto nominal = mbd::Nominal(item_, part_);
+            if (size_->wholeHole && isNew_ && !sizes_.isHole) {
+                return AnnotationCommands::tr("Pick the wall of a hole. With a counterbore or a countersink, pick the narrow wall.");
+            }
+            return !nominal
+                       ? AnnotationCommands::tr(
+                             "These have no size in common. Pick a round face or edge, a straight edge, or two flat or round ones.")
+                       : sizes_.Problem(*nominal);
+        }
+        return sign_ ? signs_.check() : std::get<mbd::Note>(item_.content).text.empty() ? AnnotationCommands::tr("Write the text first.")
+                                                                                        : QString();
+    });
+    if (isNew_) {
+        for (const auto& each : workspace_.workspace_.selectedItems_) {
+            if (each.kind == SelectionKind::Face || each.kind == SelectionKind::Edge) {
+                items_.push_back(each);
+            }
+        }
+    } else {
+        for (const auto& reference : item_.on) {
+            if (auto each = workspace_.ItemOf(reference); each.kind != SelectionKind::None) {
+                items_.push_back(std::move(each));
+            }
+        }
+    }
+    Finish();
+}
+
+void AnnotationEditing::BuildPanel() {
+    PickField wanted;
+    wanted.request = isWeld_     ? AnnotationCommands::tr("Select the two faces that are welded together, or one face or edge")
+                     : takesTwo_ ? AnnotationCommands::tr("Select one or two faces or edges")
+                                 : AnnotationCommands::tr("Select a face or an edge");
+    wanted.kinds = {SelectionKind::Face, SelectionKind::Edge};
+    wanted.many = wanted.manyBodies = wanted.mixed = true;
+    field_ = panel_.AddPickField(QStringLiteral("items"), AnnotationCommands::tr("On:"), wanted);
+    if (size_) {
+        sizes_.AddTo(panel_, *size_);
+        sizes_.allEqual->setChecked(isNew_ ? size_->wholeHole : !item_.also.empty());
+    } else if (sign_) {
+        signs_ = AddSignFields(panel_, *sign_, set_.standard);
+    } else {
+        text_ = panel_.AddLines(QStringLiteral("text"), AnnotationCommands::tr("Text:"),
+                                QString::fromStdString(std::get<mbd::Note>(item_.content).text));
+    }
+    made_ = isWeld_ ? panel_.AddNote(QStringLiteral("weldResult")) : nullptr;
+    turn_ = isNew_ ? nullptr : panel_.AddCheck(QStringLiteral("turn"), AnnotationCommands::tr("Place it again for this view"), false);
+}
+
+void AnnotationEditing::Place() {
+    const auto camera = workspace_.workspace_.viewport_ ? SightOf(workspace_.workspace_.viewport_->CaptureCameraState()) : mbd::Sight{};
+    mbd::Place(item_, part_, camera, set_.textHeight, mbd::Shown(model_->InView(model_->set), part_));
+    isPlaced_ = true;
+}
+
+void AnnotationEditing::Update() {
+    const std::size_t most = takesTwo_ ? 2 : 1;
+    if (field_->items.size() > most) {
+        // The oldest makes room for the newest.
+        const std::vector<SelectionInfo> newest(field_->items.end() - static_cast<std::ptrdiff_t>(most), field_->items.end());
+        if (workspace_.workspace_.viewport_) {
+            workspace_.workspace_.viewport_->SetSelectedItems(newest);
+            return; // Comes back here
+        }
+        panel_.SetItems(field_, newest);
+    }
+    const auto on = ReferencesOf(field_->items);
+    const bool isMoved = on != item_.on;
+    item_.on = on;
+    ShowSizes(isMoved);
+    ShowPreview(isMoved);
+}
+
+void AnnotationEditing::ShowSizes(bool isMoved) {
+    if (size_) {
+        const auto old = std::get<mbd::Size>(item_.content).kind;
+        if (isMoved || !isOffered_) {
+            sizes_.Offer(mbd::PossibleSizes(item_.on, part_), old);
+            isOffered_ = true;
+            sizes_.isHole = item_.on.size() == 1 && part_.HoleAt(item_.on.front());
+            equal_ = sizes_.isHole ? mbd::EqualHoles(item_.on.front(), part_) : std::vector<mbd::Reference>{};
+        }
+        CountEqualHoles(isMoved);
+        const auto now = sizes_.Read(old);
+        isPlaced_ = isPlaced_ && now.kind == old;
+        item_.content = now;
+    } else if (sign_) {
+        item_.content = signs_.read();
+        signs_.show();
+    } else {
+        item_.content = mbd::Note{text_->toPlainText().trimmed().toStdString()};
+    }
+}
+
+void AnnotationEditing::CountEqualHoles(bool isMoved) {
+    sizes_.AskAboutHole(panel_, equal_.size());
+    const bool isSame = item_.on == before_.on;
+    const bool wasAll = !before_.also.empty();
+    if (isMoved && isSame && !isNew_) {
+        const QSignalBlocker quiet(sizes_.allEqual);
+        sizes_.allEqual->setChecked(wasAll);
+    }
+    if (isSame && (equal_.empty() || sizes_.allEqual->isChecked() == wasAll)) {
+        item_.also = before_.also; // A file can name others than those that are found here.
+    } else {
+        item_.also = sizes_.allEqual->isChecked() ? equal_ : std::vector<mbd::Reference>{};
+    }
+}
+
+void AnnotationEditing::ShowPreview(bool isMoved) {
+    if (!item_.on.empty() && (isMoved || !isPlaced_)) {
+        Place();
+    } else if (turn_ && turn_->isChecked()) {
+        Place();
+    } else if (turn_ && item_.on == before_.on) {
+        item_.frame = before_.frame;
+        item_.tip = before_.tip;
+        item_.offset = before_.offset;
+    }
+    if (size_) {
+        sizes_.Show(panel_, mbd::Nominal(item_, part_), set_);
+    }
+    if (made_) {
+        const auto& weldSign = std::get<drawing::Weld>(std::get<drawing::Sign>(item_.content));
+        made_->setText(item_.on.size() == 2
+                           ? WeldText(mbd::WeldOf(weldSign, item_.on, part_), drawing::SplitTail(weldSign.tail).places,
+                                      workspace_.workspace_.activeMaterialDensityKgM3_, workspace_.workspace_.Unit())
+                           : AnnotationCommands::tr("Pick both faces of the joint to see the weld with its length and weight."));
+    }
+    auto shown = model_->InView(set_);
+    *shown.Find(item_.id) = item_;
+    if (item_.on.empty()) {
+        std::erase_if(shown.items, [&](const auto& each) { return each.id == item_.id; });
+    }
+    if (workspace_.workspace_.viewport_) {
+        workspace_.ShowOnModel(mbd::Shown(shown, part_), item_.id);
+    }
+}
+
+void AnnotationEditing::Finish() {
+    if (items_.size() > (takesTwo_ ? 2U : 1U)) {
+        items_.erase(items_.begin(), items_.end() - (takesTwo_ ? 2 : 1));
+    }
+    panel_.SetItems(field_, items_);
+    panel_.Activate(field_);
+    if (text_) {
+        text_->setFocus();
+    }
+    Update();
+    const bool accepted = panel_.Run();
+    workspace_.workspace_.ResetPicking();
+    if (accepted) {
+        if (isNew_) { // Or the next one would be about the same face too.
+            if (auto* view = workspace_.workspace_.viewport_) {
+                view->ClearSelection();
+            }
+            workspace_.workspace_.OnSelectionChanged({});
+        }
+        *set_.Find(item_.id) = item_;
+        workspace_.selectedAnnotation_ = item_.id;
+        workspace_.StoreAnnotations(set_,
+                                    AnnotationCommands::tr("%1: %2").arg(
+                                        title_, QString::fromStdString(mbd::Describe(item_, part_, set_.standard)).simplified()));
+    }
+    workspace_.RefreshAnnotations();
+}
+
 void AnnotationCommands::EditAnnotation(Annotation item) {
     if (!MayAnnotate()) {
         return;
@@ -361,134 +618,11 @@ void AnnotationCommands::EditAnnotation(Annotation item) {
 
     const auto* sign = std::get_if<drawing::Sign>(&item.content);
     const auto* size = std::get_if<mbd::Size>(&item.content);
-    const QString title = sign ? SignTitle(*sign) : size ? tr("Size") : tr("Note");
+    const QString title = sign ? SignTitle(*sign) : size ? (size->wholeHole ? tr("Hole Callout") : tr("Size"))
+                                                         : tr("Note");
     const bool isWeld = sign && std::holds_alternative<drawing::Weld>(*sign);
     const bool takesTwo = size || isWeld || (sign && (std::holds_alternative<drawing::Datum>(*sign) || std::holds_alternative<drawing::GeometricTolerance>(*sign)));
-
-    ParameterDialog panel(title, &workspace_);
-    PickField wanted;
-    wanted.request = isWeld ? tr("Select the two faces that are welded together, or one face or edge") : takesTwo ? tr("Select one or two faces or edges") : tr("Select a face or an edge");
-    wanted.kinds = {SelectionKind::Face, SelectionKind::Edge};
-    wanted.many = wanted.manyBodies = wanted.mixed = true;
-    auto* field = panel.AddPickField(QStringLiteral("items"), tr("On:"), wanted);
-    SizeForm sizes;
-    SignForm signs;
-    QPlainTextEdit* text = nullptr;
-    if (size) {
-        sizes.AddTo(panel, *size);
-    } else if (sign) {
-        signs = AddSignFields(panel, *sign, set.standard);
-    } else {
-        text = panel.AddLines(QStringLiteral("text"), tr("Text:"), QString::fromStdString(std::get<mbd::Note>(item.content).text));
-    }
-    auto* made = isWeld ? panel.AddNote(QStringLiteral("weldResult")) : nullptr;
-    auto* turn = isNew ? nullptr : panel.AddCheck(QStringLiteral("turn"), tr("Place it again for this view"), false);
-
-    const Annotation before = item;
-    bool isPlaced = !isNew;
-    bool isOffered = false;
-    const auto place = [&]() {
-        const auto camera = workspace_.viewport_ ? SightOf(workspace_.viewport_->CaptureCameraState()) : mbd::Sight{};
-        mbd::Place(item, part, camera, set.textHeight, mbd::Shown(model->set, part));
-        isPlaced = true;
-    };
-    const auto update = [&]() {
-        const std::size_t most = takesTwo ? 2 : 1;
-        if (field->items.size() > most) {
-            // The oldest makes room for the newest.
-            const std::vector<SelectionInfo> newest(field->items.end() - static_cast<std::ptrdiff_t>(most), field->items.end());
-            if (workspace_.viewport_) {
-                workspace_.viewport_->SetSelectedItems(newest);
-                return; // Comes back here
-            }
-            panel.SetItems(field, newest);
-        }
-        const auto on = ReferencesOf(field->items);
-        const bool isMoved = on != item.on;
-        item.on = on;
-        if (size) {
-            const auto old = std::get<mbd::Size>(item.content).kind;
-            if (isMoved || !isOffered) {
-                sizes.Offer(mbd::PossibleSizes(item.on, part), old);
-                isOffered = true;
-            }
-            const auto now = sizes.Read(old);
-            isPlaced = isPlaced && now.kind == old;
-            item.content = now;
-        } else if (sign) {
-            item.content = signs.read();
-            signs.show();
-        } else {
-            item.content = mbd::Note{text->toPlainText().trimmed().toStdString()};
-        }
-        if (!item.on.empty() && (isMoved || !isPlaced)) {
-            place();
-        } else if (turn && turn->isChecked()) {
-            place();
-        } else if (turn && item.on == before.on) {
-            item.frame = before.frame;
-            item.tip = before.tip;
-            item.offset = before.offset;
-        }
-        if (size) {
-            sizes.Show(panel, mbd::Nominal(item, part), set);
-        }
-        if (made) {
-            const auto& weldSign = std::get<drawing::Weld>(std::get<drawing::Sign>(item.content));
-            made->setText(item.on.size() == 2 ? WeldText(mbd::WeldOf(weldSign, item.on, part), drawing::SplitTail(weldSign.tail).places, workspace_.activeMaterialDensityKgM3_, workspace_.Unit())
-                                              : tr("Pick both faces of the joint to see the weld with its length and weight."));
-        }
-        auto shown = set;
-        *shown.Find(item.id) = item;
-        if (item.on.empty()) {
-            std::erase_if(shown.items, [&](const auto& each) { return each.id == item.id; });
-        }
-        if (workspace_.viewport_) {
-            ShowOnModel(mbd::Shown(shown, part), item.id);
-        }
-    };
-    connect(&panel, &ParameterDialog::ValueChanged, &panel, update);
-    connect(&panel, &ParameterDialog::FieldActivated, this, [this, &panel]() { workspace_.ShowPickField(*panel.ActiveField()); });
-    panel.SetCheck([&]() {
-        update();
-        if (size) {
-            const auto nominal = mbd::Nominal(item, part);
-            return !nominal ? tr("These have no size in common. Pick a round face or edge, a straight edge, or two flat or round ones.")
-                            : sizes.Problem(*nominal);
-        }
-        return sign ? signs.check() : std::get<mbd::Note>(item.content).text.empty() ? tr("Write the text first.") : QString();
-    });
-    std::vector<SelectionInfo> items;
-    if (isNew) {
-        for (const auto& each : workspace_.selectedItems_) {
-            if (each.kind == SelectionKind::Face || each.kind == SelectionKind::Edge) {
-                items.push_back(each);
-            }
-        }
-    } else {
-        for (const auto& reference : item.on) {
-            if (auto each = ItemOf(reference); each.kind != SelectionKind::None) {
-                items.push_back(std::move(each));
-            }
-        }
-    }
-    if (items.size() > (takesTwo ? 2U : 1U)) {
-        items.erase(items.begin(), items.end() - (takesTwo ? 2 : 1));
-    }
-    panel.SetItems(field, items);
-    panel.Activate(field);
-    if (text) {
-        text->setFocus();
-    }
-    update();
-    const bool accepted = panel.Run();
-    workspace_.ResetPicking();
-    if (accepted) {
-        *set.Find(item.id) = item;
-        selectedAnnotation_ = item.id;
-        StoreAnnotations(set, tr("%1: %2").arg(title, QString::fromStdString(mbd::Describe(item, part, set.standard)).simplified()));
-    }
-    RefreshAnnotations();
+    AnnotationEditing(*this, item, model, part, isNew, set, sign, size, title, isWeld, takesTwo).Run();
 }
 
 void AnnotationCommands::OnAnnotationSettings() {
@@ -529,6 +663,11 @@ void AnnotationCommands::OnAnnotationSettings() {
     };
     show();
     auto* height = panel.AddLength(QStringLiteral("textHeight"), tr("Letter height:"), set.textHeight, 0.01, 10000.0);
+    auto* notes = panel.AddLines(QStringLiteral("generalNotes"), tr("General notes:"), QString::fromStdString(set.notes));
+    notes->setToolTip(tr("About the whole part, such as how to treat edges without a size. STEP files and web pages have them too."));
+    auto* partsShown = panel.AddCheck(QStringLiteral("partsShown"), tr("Show what is written on the parts"), set.partsShown);
+    partsShown->setToolTip(tr("The annotations that the files of the placed parts have. STEP files and web pages always have them."));
+    panel.SetShown(partsShown, set.partsShown || !mbd::ComponentAnnotations(workspace_.session_).empty());
     const auto read = [&]() {
         set.general = mbd::kGeneralTolerances[static_cast<std::size_t>(general->currentIndex())];
         for (std::size_t i = 0; i < lengths.size(); ++i) {
@@ -537,137 +676,19 @@ void AnnotationCommands::OnAnnotationSettings() {
         set.byDecimals.angle = angle->value();
         set.standard = static_cast<drawing::DimensionStandard>(standard->currentIndex());
         set.textHeight = height->value();
+        set.partsShown = partsShown->isChecked();
+        set.notes = notes->toPlainText().trimmed().toStdString();
     };
     connect(&panel, &ParameterDialog::ValueChanged, &panel, [&]() {
         read();
         show();
         if (workspace_.viewport_ && set.shown) {
-            ShowOnModel(mbd::Shown(set, Annotations().part), selectedAnnotation_);
+            ShowOnModel(mbd::Shown(Annotations().InView(set), Annotations().part), selectedAnnotation_);
         }
     });
     if (panel.Run()) {
         read();
         StoreAnnotations(set, tr("Changed the settings of the annotations."));
-    }
-    RefreshAnnotations();
-}
-
-void AnnotationCommands::OnCheckAnnotations() {
-    if (!MayAnnotate()) {
-        return;
-    }
-    const auto model = annotations_; // Stays while the panel is open.
-    const auto findings = mbd::Check(model->set, model->part);
-    if (findings.empty()) {
-        emit workspace_.StatusMessage(tr("The annotations are complete and agree with each other."));
-        return;
-    }
-    using Level = mbd::Finding::Level;
-    const auto count = [&](Level level) {
-        return static_cast<int>(std::count_if(findings.begin(), findings.end(), [level](const auto& each) { return each.level == level; }));
-    };
-    ParameterDialog panel(tr("Check Annotations"), &workspace_);
-    panel.SetSection(ParameterDialog::Section::Output);
-    panel.AddNote(QStringLiteral("summary"))
-        ->setText(tr("Errors: %1. Warnings: %2. Hints: %3.").arg(count(Level::Error)).arg(count(Level::Warning)).arg(count(Level::Hint)));
-    auto* list = panel.AddList(QStringLiteral("findings"), tr("Click one to see where it is:"), false);
-    list->setWordWrap(true);
-    list->setFixedHeight(260);
-    {
-        const QSignalBlocker quiet(list);
-        for (const auto& finding : findings) {
-            const QString level = finding.level == Level::Error ? tr("Error") : finding.level == Level::Warning ? tr("Warning") : tr("Hint");
-            list->addItem(tr("%1: %2").arg(level, QString::fromStdString(finding.text)));
-        }
-    }
-    connect(list, &QListWidget::currentRowChanged, &panel, [&](int row) {
-        if (row < 0 || row >= static_cast<int>(findings.size())) {
-            return;
-        }
-        const auto& finding = findings[static_cast<std::size_t>(row)];
-        if (finding.annotation != 0) {
-            SelectAnnotation(finding.annotation);
-        } else if (workspace_.viewport_) {
-            std::vector<SelectionInfo> items;
-            for (const auto& face : finding.faces) {
-                items.push_back(ItemOf(face));
-            }
-            workspace_.viewport_->SetSelectedItems(items);
-        }
-    });
-    static_cast<void>(panel.Run());
-}
-
-void AnnotationCommands::OnSuggestTolerances() {
-    if (!MayAnnotate() || !workspace_.RequireBodies()) {
-        return;
-    }
-    const auto model = annotations_; // Stays while the panel is open.
-    auto set = model->set;
-    if (set.items.empty()) {
-        set.textHeight = mbd::SuggestTextHeight(model->part.Box());
-    }
-    set.shown = true;
-    ParameterDialog panel(tr("Suggest Tolerances"), &workspace_);
-    auto* body = workspace_.AddCheckedBody(panel);
-    auto* accuracy = panel.AddChoice(QStringLiteral("accuracy"), tr("How exact:"), {tr("Fine"), tr("Medium"), tr("Coarse")});
-    accuracy->setCurrentIndex(1);
-    auto* datums = panel.AddCheck(QStringLiteral("datums"), tr("Datums to measure from"), true);
-    auto* holes = panel.AddCheck(QStringLiteral("holes"), tr("Where the holes are"), true);
-    auto* faces = panel.AddCheck(QStringLiteral("faces"), tr("Form and direction of the main faces"), true);
-    auto* list = panel.AddList(QStringLiteral("suggestions"), tr("Suggestions:"), false);
-    list->setWordWrap(true);
-    list->setFixedHeight(260);
-    const auto sight = workspace_.viewport_ ? SightOf(workspace_.viewport_->CaptureCameraState()) : mbd::Sight{};
-    std::vector<mbd::Advice> advice;
-    // The set with what is checked in the list
-    const auto chosen = [&]() {
-        auto out = set;
-        for (int i = 0; i < list->count(); ++i) {
-            if (list->item(i)->checkState() == Qt::Checked) {
-                auto item = advice[static_cast<std::size_t>(i)].item;
-                item.id = out.nextId++;
-                out.items.push_back(std::move(item));
-            }
-        }
-        return out;
-    };
-    const auto show = [&]() {
-        if (workspace_.viewport_) {
-            ShowOnModel(mbd::Shown(chosen(), model->part), 0);
-        }
-    };
-    const auto suggest = [&]() {
-        mbd::AdviceOptions options;
-        options.accuracy = static_cast<mbd::AdviceOptions::Accuracy>(std::max(0, accuracy->currentIndex()));
-        options.datums = datums->isChecked();
-        options.holes = holes->isChecked();
-        options.faces = faces->isChecked();
-        options.sight = sight;
-        advice = body->items.empty() ? std::vector<mbd::Advice>{} : mbd::SuggestTolerances(set, model->part, body->BodyId(), options);
-        {
-            const QSignalBlocker quiet(list);
-            list->clear();
-            for (const auto& each : advice) {
-                const auto& sign = std::get<drawing::Sign>(each.item.content);
-                const auto* tolerance = std::get_if<drawing::GeometricTolerance>(&sign);
-                const QString kind = tolerance ? CharacteristicTitle(tolerance->characteristic, set.standard) : SignTitle(sign);
-                auto* row = new QListWidgetItem(tr("%1 %2. %3").arg(kind, QString::fromStdString(mbd::Describe(each.item, model->part, set.standard)).simplified(), QString::fromStdString(each.reason)), list);
-                row->setCheckState(Qt::Checked);
-            }
-        }
-        panel.SetMessage(advice.empty() && !body->items.empty() ? tr("Nothing to add here.") : QString());
-        show();
-    };
-    connect(&panel, &ParameterDialog::ValueChanged, &panel, suggest);
-    connect(&panel, &ParameterDialog::FieldActivated, this, [this, &panel]() { workspace_.ShowPickField(*panel.ActiveField()); });
-    connect(list, &QListWidget::itemChanged, &panel, show);
-    suggest();
-    const bool accepted = panel.Run();
-    workspace_.ResetPicking();
-    if (const auto result = chosen(); accepted && result.items.size() > set.items.size()) {
-        const auto count = static_cast<int>(result.items.size() - set.items.size());
-        StoreAnnotations(result, count == 1 ? tr("Added one annotation.") : tr("Added %1 annotations.").arg(count));
     }
     RefreshAnnotations();
 }
@@ -700,6 +721,13 @@ void AnnotationCommands::BuildAnnotateTab() {
     using drawing::Sign;
     auto* size = MakeLargeButton(&workspace_, add("modelSizeButton", tr("Size"), "model-size", tr("Writes a size with its tolerance on the model"),
                                                   []() { return mbd::Size{}; }));
+    auto* hole = MakeLargeButton(&workspace_, add("holeCalloutButton", tr("Hole\nCallout"), "model-hole",
+                                                  tr("Writes the diameter, depth, counterbore, countersink and thread of a hole as one size"), []() {
+                                                      mbd::Size whole;
+                                                      whole.kind = SizeKind::Diameter;
+                                                      whole.wholeHole = true;
+                                                      return whole;
+                                                  }));
     auto* note = MakeLargeButton(&workspace_, add("modelNoteButton", tr("Note"), "model-note", tr("Writes a text with an arrow on the model"),
                                                   []() { return mbd::Note{}; }));
     auto* datum = MakeLargeButton(&workspace_, add("modelDatumButton", tr("Datum"), "model-datum", tr("Names a face or a hole that tolerances refer to"),
@@ -722,10 +750,27 @@ void AnnotationCommands::BuildAnnotateTab() {
                               [this]() { OnAnnotationSettings(); }),
                       command("showAnnotationsButton", tr("Show or Hide"), "annotations-show", tr("Shows or hides all annotations in the 3D view"),
                               [this]() { OnShowAnnotations(); })});
-    workspace_.modelAnnotateTabIndex_ = workspace_.ribbon_->addTab(MakeRibbonTab(workspace_.ribbon_, {{tr("Sizes"), {size, note}, true},
+    auto* newView = MakeLargeButton(&workspace_, command("newAnnotationViewButton", tr("New\nView"), "annotation-view",
+                                                         tr("Keeps the camera, the section and some of the annotations under a name"),
+                                                         [this]() { workspace_.commands_->annotationViews.OnNewView(); }));
+    auto* inView = MakeLargeButton(&workspace_, command("annotationsInViewButton", tr("Choose\nfor View"), "annotation-view-edit",
+                                                        tr("Chooses which annotations the view that is shown has"),
+                                                        [this]() { workspace_.commands_->annotationViews.OnChooseAnnotations(); }));
+    auto* control = MakeLargeButton(&workspace_, command("checkControlButton", tr("Open\nFaces"), "annotation-control",
+                                                         tr("Colors the faces whose size or place no annotation gives"),
+                                                         [this]() { workspace_.commands_->annotationReports.OnCheckControl(); }));
+    auto* webPage = MakeLargeButton(&workspace_, command("modelWebPageButton", tr("Web\nPage"), "model-web-page",
+                                                         tr("Saves the model with its annotations as one file that every web browser opens"),
+                                                         [this]() { workspace_.commands_->annotationReports.OnSaveWebPage(); }));
+    auto* inspection = MakeLargeButton(&workspace_, command("inspectionListButton", tr("Inspection\nList"), "inspection-list",
+                                                            tr("Numbers what has to be measured, and saves it as a table or a QIF file"),
+                                                            [this]() { workspace_.commands_->annotationReports.OnInspectionList(); }));
+    workspace_.modelAnnotateTabIndex_ = workspace_.ribbon_->addTab(MakeRibbonTab(workspace_.ribbon_, {{tr("Sizes"), {size, hole, note}, true},
                                                                                                       {tr("Tolerances"), {datum, tolerance, surface}, true},
                                                                                                       {tr("Welding"), {weld}},
-                                                                                                      {tr("Analyze"), {check, stackUp}, true},
+                                                                                                      {tr("Analyze"), {check, control, stackUp}, true},
+                                                                                                      {tr("Views"), {newView, inView}},
+                                                                                                      {tr("Publish"), {webPage, inspection}},
                                                                                                       {tr("Manage"), {others}}}),
                                                                    tr("Annotate"));
 }

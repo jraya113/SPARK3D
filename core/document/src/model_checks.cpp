@@ -183,158 +183,225 @@ kernel::Result<std::vector<ModelCheck>> ParseChecks(std::string_view text) {
     }
 }
 
-std::vector<CheckFinding> RunChecks(const ICommandSession& session, const std::vector<ModelCheck>& checks, const CheckSources& sources) {
-    std::vector<Body> bodies;
-    for (const auto& summary : session.ListBodies()) {
-        if (auto shape = session.GetBodyShape(summary.id)) {
-            Body body{summary, std::move(shape.value), session.ListFaces(summary.id), session.ListEdges(summary.id), {}};
+namespace {
+
+/// Runs the checks of a model
+class ModelChecking {
+public:
+    ModelChecking(const ICommandSession& session, const std::vector<ModelCheck>& checks, const CheckSources& sources)
+        : session_(session), checks_(checks), sources_(sources) {}
+
+    std::vector<CheckFinding> Run();
+
+private:
+    void RunCheck(const ModelCheck& check);
+    void Report(const std::string& usual, const std::string& body = {}, std::vector<std::string> faces = {},
+                std::vector<std::string> edges = {}, const std::string& feature = {});
+    void CheckHealth();
+    void CheckInnerCorners();
+    void CheckRoom();
+    void CheckMass();
+
+    const ICommandSession& session_;
+    const std::vector<ModelCheck>& checks_;
+    const CheckSources& sources_;
+    std::vector<Body> bodies_;
+    ParameterTable table_;
+    std::vector<FeatureNode> features_;
+    std::vector<CheckFinding> out_;
+    std::size_t at_ = 0; // The check that runs
+};
+
+std::vector<CheckFinding> ModelChecking::Run() {
+    for (const auto& summary : session_.ListBodies()) {
+        if (auto shape = session_.GetBodyShape(summary.id)) {
+            Body body{summary, std::move(shape.value), session_.ListFaces(summary.id), session_.ListEdges(summary.id), {}};
             if (!kernel::IsMesh(body.shape)) {
                 body.holes = HolesOf(body);
             }
-            bodies.push_back(std::move(body));
+            bodies_.push_back(std::move(body));
         }
     }
-    ParameterTable table;
     std::vector<ParameterInput> inputs;
-    for (const auto& p : session.ListGlobalParameters()) {
+    for (const auto& p : session_.ListGlobalParameters()) {
         inputs.push_back({p.name, p.expression});
     }
-    static_cast<void>(table.SetExpressions(inputs));
-    const auto features = session.ListFeatures();
-    std::vector<CheckFinding> out;
-    for (std::size_t i = 0; i < checks.size(); ++i) {
-        const auto& check = checks[i];
-        if (!check.isOn) {
-            continue;
+    static_cast<void>(table_.SetExpressions(inputs));
+    features_ = session_.ListFeatures();
+    for (at_ = 0; at_ < checks_.size(); ++at_) {
+        RunCheck(checks_[at_]);
+    }
+    return out_;
+}
+
+void ModelChecking::RunCheck(const ModelCheck& check) {
+    if (!check.isOn) {
+        return;
+    }
+    const auto eachHole = [&](const auto& isWrong, const auto& textOf) {
+        for (const auto& body : bodies_) {
+            for (const auto& hole : body.holes) {
+                if (IsWhole(hole) && isWrong(hole)) {
+                    Report(textOf(hole), body.summary.id, hole.faces);
+                }
+            }
         }
-        const auto report = [&](const std::string& usual, const std::string& body = {}, std::vector<std::string> faces = {}, std::vector<std::string> edges = {}, const std::string& feature = {}) {
-            out.push_back({i, check.message.empty() ? usual : check.message, body, feature, std::move(faces), std::move(edges)});
-        };
-        const auto eachHole = [&](const auto& isWrong, const auto& textOf) {
-            for (const auto& body : bodies) {
-                for (const auto& hole : body.holes) {
-                    if (IsWhole(hole) && isWrong(hole)) {
-                        report(textOf(hole), body.summary.id, hole.faces);
-                    }
-                }
+    };
+    switch (check.kind) {
+    case CheckKind::Healthy:
+        CheckHealth();
+        break;
+    case CheckKind::Closed:
+        for (const auto& body : bodies_) {
+            if (kernel::IsMesh(body.shape)) {
+                Report("The body is a mesh, not a solid", body.summary.id);
+            } else if (body.summary.volume <= 0.0) {
+                Report("The body is a surface, not a solid", body.summary.id);
             }
-        };
-        switch (check.kind) {
-        case CheckKind::Healthy:
-            for (const auto& f : features) {
-                if (!f.error.empty() && !f.suppressed && !f.rolledBack) {
-                    report(f.name + ": " + f.error, {}, {}, {}, f.id);
-                }
-            }
-            for (const auto& body : bodies) {
-                if (const auto valid = session.ValidateBody(body.summary.id); !valid.isValid) {
-                    report("The body is damaged: " + valid.message, body.summary.id);
-                }
-                const auto faults = kernel::FindFaults({body.shape}, 0.0);
-                const auto has = [&](kernel::FaultKind kind) {
-                    return std::any_of(faults.value.begin(), faults.value.end(), [kind](const auto& fault) { return fault.kind == kind; });
-                };
-                if (has(kernel::FaultKind::LineTouch)) {
-                    report("Parts of the body touch only along a line, and such a part cannot be made", body.summary.id);
-                }
-                if (has(kernel::FaultKind::EmptyWall)) {
-                    report("A wall of the body has no thickness, because a round face just reaches another face", body.summary.id);
-                }
-            }
-            break;
-        case CheckKind::Closed:
-            for (const auto& body : bodies) {
-                if (kernel::IsMesh(body.shape)) {
-                    report("The body is a mesh, not a solid", body.summary.id);
-                } else if (body.summary.volume <= 0.0) {
-                    report("The body is a surface, not a solid", body.summary.id);
-                }
-            }
-            break;
-        case CheckKind::HasMaterial:
-            for (const auto& body : bodies) {
-                if (sources.materialOf && sources.materialOf(body.summary.id).empty()) {
-                    report("Nobody chose a material for this body", body.summary.id);
-                }
-            }
-            break;
-        case CheckKind::HasProperty:
-            if (TextOf(PropertiesOf(session), check.text).empty()) {
-                report("The property '" + check.text + "' is empty");
-            }
-            break;
-        case CheckKind::HoleSizes: {
-            const auto sizes = NumbersIn(check.text);
-            eachHole([&](const Hole& hole) { return std::none_of(sizes.begin(), sizes.end(), [&](double size) { return std::abs(size - 2.0 * hole.radius) < kClose; }); },
-                     [](const Hole& hole) { return "A hole of " + Number(2.0 * hole.radius) + " mm is not in the list of allowed sizes"; });
-            break;
         }
-        case CheckKind::LeastHole:
-            eachHole([&](const Hole& hole) { return 2.0 * hole.radius < check.value - kClose; },
-                     [&](const Hole& hole) { return "A hole of " + Number(2.0 * hole.radius) + " mm is smaller than " + Number(check.value) + " mm"; });
-            break;
-        case CheckKind::DeepestHole:
-            eachHole([&](const Hole& hole) { return hole.length > 2.0 * hole.radius * check.value + kClose; },
-                     [&](const Hole& hole) {
-                         return "A hole is " + Number(hole.length / (2.0 * hole.radius)) + " times as deep as wide, and " + Number(check.value) + " times is the most";
-                     });
-            break;
-        case CheckKind::InnerRadius:
-            for (const auto& body : bodies) {
-                if (kernel::IsMesh(body.shape)) {
-                    continue;
-                }
-                if (auto edges = SharpInnerEdges(body); !edges.empty()) {
-                    report("A mill can't make " + std::to_string(edges.size()) + " sharp inner corner" + (edges.size() == 1 ? "" : "s") + ". Round them with at least " + Number(check.value) + " mm",
-                           body.summary.id, {}, std::move(edges));
-                }
-                for (const auto& hole : body.holes) {
-                    if (!IsWhole(hole) && hole.sweep < 0.9 * std::numbers::pi && hole.radius < check.value - kClose) {
-                        report("An inner corner has a radius of " + Number(hole.radius) + " mm, and " + Number(check.value) + " mm is the least", body.summary.id, hole.faces);
-                    }
-                }
+        break;
+    case CheckKind::HasMaterial:
+        for (const auto& body : bodies_) {
+            if (sources_.materialOf && sources_.materialOf(body.summary.id).empty()) {
+                Report("Nobody chose a material for this body", body.summary.id);
             }
-            break;
-        case CheckKind::FitsInto: {
-            auto room = NumbersIn(check.text);
-            if (room.size() != 3) {
-                report("Write the largest size as 400 x 300 x 200");
-                break;
-            }
-            std::sort(room.begin(), room.end());
-            for (const auto& body : bodies) {
-                std::array size{body.summary.bounds.SizeX(), body.summary.bounds.SizeY(), body.summary.bounds.SizeZ()};
-                std::sort(size.begin(), size.end());
-                if (size[0] > room[0] + kClose || size[1] > room[1] + kClose || size[2] > room[2] + kClose) {
-                    report("The body is " + Number(size[2]) + " x " + Number(size[1]) + " x " + Number(size[0]) + " mm, which is larger than " + check.text, body.summary.id);
-                }
-            }
-            break;
         }
-        case CheckKind::MostMass: {
-            std::vector<std::string> ids;
-            for (const auto& body : bodies) {
-                ids.push_back(body.summary.id);
-            }
-            const auto mass = ids.empty() ? kernel::Result<MassReport>::Failure("") : MassOf(session, ids, sources.densityOf ? sources.densityOf : [](const std::string&) { return 1000.0; });
-            if (mass && mass.value.kg > check.value * (1.0 + 1.0e-9)) {
-                report("The model weighs " + Number(mass.value.kg) + " kg, and " + Number(check.value) + " kg is the most");
-            }
-            break;
+        break;
+    case CheckKind::HasProperty:
+        if (TextOf(PropertiesOf(session_), check.text).empty()) {
+            Report("The property '" + check.text + "' is empty");
         }
-        case CheckKind::Formula: {
-            // The language of the rules knows comparisons, which the formulas of sizes don't have.
-            const auto run = RunRule({"Check", "if (" + check.text + ") note('yes'); else note('no');"}, table, features);
-            if (!run) {
-                report("The check '" + check.text + "' can't be worked out: " + run.error);
-            } else if (run.value.notes != std::vector<std::string>{"yes"}) {
-                report("This is not true: " + check.text);
-            }
-            break;
+        break;
+    case CheckKind::HoleSizes: {
+        const auto sizes = NumbersIn(check.text);
+        eachHole(
+            [&](const Hole& hole) {
+                return std::none_of(sizes.begin(), sizes.end(),
+                                    [&](double size) { return std::abs(size - 2.0 * hole.radius) < kClose; });
+            },
+            [](const Hole& hole) {
+                return "A hole of " + Number(2.0 * hole.radius) + " mm is not in the list of allowed sizes";
+            });
+        break;
+    }
+    case CheckKind::LeastHole:
+        eachHole([&](const Hole& hole) { return 2.0 * hole.radius < check.value - kClose; },
+                 [&](const Hole& hole) { return "A hole of " + Number(2.0 * hole.radius) + " mm is smaller than " + Number(check.value) + " mm"; });
+        break;
+    case CheckKind::DeepestHole:
+        eachHole([&](const Hole& hole) { return hole.length > 2.0 * hole.radius * check.value + kClose; },
+                 [&](const Hole& hole) {
+                     return "A hole is " + Number(hole.length / (2.0 * hole.radius)) + " times as deep as wide, and " +
+                            Number(check.value) + " times is the most";
+                 });
+        break;
+    case CheckKind::InnerRadius:
+        CheckInnerCorners();
+        break;
+    case CheckKind::FitsInto: {
+        CheckRoom();
+        break;
+    }
+    case CheckKind::MostMass: CheckMass(); break;
+    case CheckKind::Formula: {
+        // The language of the rules knows comparisons, which the formulas of sizes don't have.
+        const auto run = RunRule({"Check", "if (" + check.text + ") note('yes'); else note('no');"}, table_, features_);
+        if (!run) {
+            Report("The check '" + check.text + "' can't be worked out: " + run.error);
+        } else if (run.value.notes != std::vector<std::string>{"yes"}) {
+            Report("This is not true: " + check.text);
         }
+        break;
+    }
+    }
+}
+
+void ModelChecking::Report(const std::string& usual, const std::string& body, std::vector<std::string> faces,
+                           std::vector<std::string> edges, const std::string& feature) {
+    out_.push_back({at_, checks_[at_].message.empty() ? usual : checks_[at_].message, body, feature, std::move(faces), std::move(edges)});
+}
+
+void ModelChecking::CheckHealth() {
+    for (const auto& f : features_) {
+        if (!f.error.empty() && !f.suppressed && !f.rolledBack) {
+            Report(f.name + ": " + f.error, {}, {}, {}, f.id);
         }
     }
-    return out;
+    for (const auto& body : bodies_) {
+        if (const auto valid = session_.ValidateBody(body.summary.id); !valid.isValid) {
+            Report("The body is damaged: " + valid.message, body.summary.id);
+        }
+        const auto faults = kernel::FindFaults({body.shape}, 0.0);
+        const auto has = [&](kernel::FaultKind kind) {
+            return std::any_of(faults.value.begin(), faults.value.end(), [kind](const auto& fault) { return fault.kind == kind; });
+        };
+        if (has(kernel::FaultKind::LineTouch)) {
+            Report("Parts of the body touch only along a line, and such a part cannot be made", body.summary.id);
+        }
+        if (has(kernel::FaultKind::EmptyWall)) {
+            Report("A wall of the body has no thickness, because a round face just reaches another face", body.summary.id);
+        }
+    }
+}
+
+void ModelChecking::CheckInnerCorners() {
+    const auto& check = checks_[at_];
+    for (const auto& body : bodies_) {
+        if (kernel::IsMesh(body.shape)) {
+            continue;
+        }
+        if (auto edges = SharpInnerEdges(body); !edges.empty()) {
+            Report("A mill can't make " + std::to_string(edges.size()) + " sharp inner corner" + (edges.size() == 1 ? "" : "s") +
+                       ". Round them with at least " + Number(check.value) + " mm",
+                   body.summary.id, {}, std::move(edges));
+        }
+        for (const auto& hole : body.holes) {
+            if (!IsWhole(hole) && hole.sweep < 0.9 * std::numbers::pi && hole.radius < check.value - kClose) {
+                Report("An inner corner has a radius of " + Number(hole.radius) + " mm, and " + Number(check.value) +
+                           " mm is the least",
+                       body.summary.id, hole.faces);
+            }
+        }
+    }
+}
+
+void ModelChecking::CheckRoom() {
+    const auto& check = checks_[at_];
+    auto room = NumbersIn(check.text);
+    if (room.size() != 3) {
+        Report("Write the largest size as 400 x 300 x 200");
+        return;
+    }
+    std::sort(room.begin(), room.end());
+    for (const auto& body : bodies_) {
+        std::array size{body.summary.bounds.SizeX(), body.summary.bounds.SizeY(), body.summary.bounds.SizeZ()};
+        std::sort(size.begin(), size.end());
+        if (size[0] > room[0] + kClose || size[1] > room[1] + kClose || size[2] > room[2] + kClose) {
+            Report("The body is " + Number(size[2]) + " x " + Number(size[1]) + " x " + Number(size[0]) +
+                       " mm, which is larger than " + check.text,
+                   body.summary.id);
+        }
+    }
+}
+
+void ModelChecking::CheckMass() {
+    const auto& check = checks_[at_];
+    std::vector<std::string> ids;
+    for (const auto& body : bodies_) {
+        ids.push_back(body.summary.id);
+    }
+    const auto mass =
+        ids.empty() ? kernel::Result<MassReport>::Failure("")
+                    : MassOf(session_, ids, sources_.densityOf ? sources_.densityOf : [](const std::string&) { return 1000.0; });
+    if (mass && mass.value.kg > check.value * (1.0 + 1.0e-9)) {
+        Report("The model weighs " + Number(mass.value.kg) + " kg, and " + Number(check.value) + " kg is the most");
+    }
+}
+
+} // namespace
+
+std::vector<CheckFinding> RunChecks(const ICommandSession& session, const std::vector<ModelCheck>& checks, const CheckSources& sources) {
+    return ModelChecking(session, checks, sources).Run();
 }
 
 } // namespace spark3d::document

@@ -18,6 +18,8 @@ using io::MaterialCondition;
 
 constexpr const char* kDegree = "\u00b0";
 constexpr const char* kProjected = "(P)";
+constexpr const char* kUneven = "(U)";
+constexpr const char* kRound = "\u00d8";
 constexpr const char* kLargest = "MAX";
 constexpr const char* kAngle = "ANGLE";
 constexpr const char* kSphere = "SPHERICAL";
@@ -94,12 +96,39 @@ private:
     std::size_t at_ = 0;
 };
 
-/// What stands after the number of a tolerance. Open CASCADE writes signs with a number of their own, such
-/// as "(P)20", wrong or not at all.
+/// What stands after the stroke of "0.1/25 X 25".
+bool TakeEach(Reader& in, io::StepTolerance& out) {
+    io::StepUnitArea each;
+    each.circle = in.Take(kRound);
+    const auto length = in.TakeNumber();
+    const auto width = length && !each.circle && in.Take("X") ? in.TakeNumber() : std::optional(0.0);
+    if (!length || !width) {
+        return false;
+    }
+    each.length = *length;
+    each.width = *width;
+    out.each = each;
+    return true;
+}
+
+/// What stands after the number of a tolerance.
 bool TakeRest(Reader& in, io::StepTolerance& out) {
+    if (in.Take("/") && !TakeEach(in, out)) {
+        return false;
+    }
     while (!in.AtEnd()) {
         if (in.Take(kSphere)) {
             out.sphere = true;
+        } else if (in.Take(kProjected)) {
+            out.projected = in.TakeNumber();
+            if (!out.projected) {
+                return false;
+            }
+        } else if (in.Take(kUneven)) {
+            out.outside = in.TakeNumber();
+            if (!out.outside) {
+                return false;
+            }
         } else if (!in.TakeCondition(out.condition) && !in.TakeOneOf(io::ToleranceSigns(), out.signs)) {
             return false;
         }
@@ -127,13 +156,21 @@ std::optional<io::StepDatum> ToDatum(const std::string& text) {
 } // namespace
 
 std::string ValueText(const io::StepTolerance& tolerance, const LengthText& length) {
-    std::string out = length(tolerance.value) + TextOf(tolerance.condition);
+    std::string out = length(tolerance.value);
+    if (const auto& each = tolerance.each) {
+        out += std::string("/") + (each->circle ? kRound : "") + length(each->length) + (each->width > 0.0 ? " X " + length(each->width) : "");
+        out += tolerance.condition == MaterialCondition::None ? "" : " ";
+    }
+    out += TextOf(tolerance.condition);
     std::string words;
     for (const auto& sign : tolerance.signs) {
         (IsWord(sign) ? words : out) += (IsWord(sign) ? " " : "") + sign;
     }
     if (tolerance.projected) {
         out += kProjected + length(*tolerance.projected);
+    }
+    if (tolerance.outside) {
+        out += kUneven + length(*tolerance.outside);
     }
     out += words;
     if (tolerance.largest) {
@@ -168,12 +205,13 @@ std::string TargetText(const io::StepTarget& target, const std::string& letter, 
     return out;
 }
 
-std::optional<io::StepTolerance> ToFile(const drawing::GeometricTolerance& from, double unit) {
-    if (!from.more.empty() || from.reach != drawing::ToleranceReach::Feature) {
-        return std::nullopt; // The file still shows it and says it in words.
-    }
+namespace {
+
+/// One row of a frame, which is a tolerance or one of its further rows
+template <typename Row>
+std::optional<io::StepTolerance> RowToFile(const Row& from, drawing::Characteristic characteristic, double unit) {
     io::StepTolerance out;
-    out.kind = static_cast<io::ToleranceKind>(from.characteristic);
+    out.kind = static_cast<io::ToleranceKind>(characteristic);
     out.diameter = from.diameter;
     Reader value(from.value);
     const auto number = value.TakeNumber();
@@ -181,6 +219,13 @@ std::optional<io::StepTolerance> ToFile(const drawing::GeometricTolerance& from,
         return std::nullopt;
     }
     out.value = *number * unit;
+    for (auto* length : {&out.projected, &out.outside}) {
+        *length = *length ? std::optional(**length * unit) : std::nullopt;
+    }
+    if (out.each) {
+        out.each->length *= unit;
+        out.each->width *= unit;
+    }
     for (const auto& name : from.datums) {
         auto& together = out.datums.emplace_back();
         std::istringstream letters(name);
@@ -197,6 +242,72 @@ std::optional<io::StepTolerance> ToFile(const drawing::GeometricTolerance& from,
         }
     }
     return out;
+}
+
+/// A further row is written without Open CASCADE, which has only the plain ones.
+bool IsPlain(const io::StepTolerance& row) {
+    const auto isPlain = [](const auto& together) { return std::all_of(together.begin(), together.end(), [](const auto& datum) { return datum.signs.empty(); }); };
+    return row.signs.empty() && !row.sphere && !row.each && !row.outside && !row.projected && std::all_of(row.datums.begin(), row.datums.end(), isPlain);
+}
+
+} // namespace
+
+std::optional<io::StepTolerance> ToFile(const drawing::GeometricTolerance& from, double unit) {
+    auto out = RowToFile(from, from.characteristic, unit);
+    for (std::size_t i = 0; out && i < from.more.size(); ++i) {
+        auto row = RowToFile(from.more[i], from.more[i].characteristic.value_or(from.characteristic), unit);
+        if (!row || !IsPlain(*row)) {
+            return std::nullopt;
+        }
+        row->hasOwnSign = from.more[i].characteristic.has_value();
+        out->more.push_back(std::move(*row));
+    }
+    if (out) {
+        out->allAround = from.reach == drawing::ToleranceReach::AllAround;
+        out->allOver = from.reach == drawing::ToleranceReach::AllOver;
+    }
+    return out;
+}
+
+std::optional<io::StepTarget> TargetFromText(const std::string& text, double unit) {
+    constexpr std::string_view kTarget = "DATUM TARGET ";
+    if (!text.starts_with(kTarget) || text.find('\n') != std::string::npos) {
+        return std::nullopt;
+    }
+    io::StepTarget out;
+    const auto digits = text.find_first_of("0123456789", kTarget.size());
+    const auto end = std::min(text.find(',', kTarget.size()), text.size());
+    if (digits == std::string::npos || digits == kTarget.size() || digits >= end || end - digits > 4) {
+        return std::nullopt;
+    }
+    out.letter = text.substr(kTarget.size(), digits - kTarget.size());
+    for (const char c : text.substr(digits, end - digits)) {
+        if (std::isdigit(static_cast<unsigned char>(c)) == 0) {
+            return std::nullopt;
+        }
+        out.number = out.number * 10 + (c - '0');
+    }
+    if (end == text.size()) {
+        return out;
+    }
+    Reader in(text.substr(end + 1));
+    const bool isRound = in.Take(kRound);
+    const auto length = in.TakeNumber();
+    if (!length) {
+        return std::nullopt; // An area has an outline, which the text does not say.
+    }
+    out.length = *length * unit;
+    if (isRound) {
+        out.kind = io::StepTarget::Kind::Circle;
+    } else if (in.Take("LONG")) {
+        out.kind = io::StepTarget::Kind::Line;
+    } else if (const auto width = in.Take("X") ? in.TakeNumber() : std::nullopt) {
+        out.kind = io::StepTarget::Kind::Rectangle;
+        out.width = *width * unit;
+    } else {
+        return std::nullopt;
+    }
+    return in.AtEnd() ? std::optional(out) : std::nullopt;
 }
 
 } // namespace spark3d::mbd

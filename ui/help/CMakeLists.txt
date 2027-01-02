@@ -34,6 +34,13 @@ add_library(spark3d_ui_help STATIC
     help_resources.qrc
 )
 add_library(spark3d::ui_help ALIAS spark3d_ui_help)
+if(NOT SPARK3D_MOBILE) # Android and iPadOS show a picture of their own while an app starts.
+    target_sources(spark3d_ui_help PRIVATE
+        include/spark3d/ui/help/startup_screen.hpp
+        src/startup_screen.cpp
+        startup_pictures.qrc
+    )
+endif()
 
 set_target_properties(spark3d_ui_help PROPERTIES
     AUTOMOC ON
@@ -52,6 +59,7 @@ target_link_libraries(spark3d_ui_help
         Qt6::Gui
         Qt6::Widgets
     PRIVATE
+        spark3d::package
         spark3d::ui_icons
         spark3d::ui_registry
         spark3d::ui_touch

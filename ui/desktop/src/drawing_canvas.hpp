@@ -15,9 +15,15 @@
 #include <utility>
 #include <vector>
 
+class QColor;
 class QFrame;
 class QLabel;
+class QPainter;
 class QPushButton;
+
+namespace spark3d::ui::sheets {
+struct SheetLook;
+}
 
 namespace spark3d::ui::desktop {
 
@@ -206,6 +212,20 @@ protected:
     void leaveEvent(QEvent* event) override;
 
 private:
+    /// The chosen view and the one at the pointer
+    void PaintSelection(QPainter& painter, const sheets::SheetLook& look, const QColor& chosen, const QColor& under, const QRectF& paper);
+    /// What the running tool has so far
+    void PaintTool(const drawing::View* view, QPainter& painter, const QColor& chosen, const QColor& under);
+    /// Tools with clicks of their own; false for other tools
+    bool ClickWithTool(const kernel::Vec2& at);
+    /// Finds the view that a tool works on; true when the click is used up
+    bool PickView(const drawing::View*& view, const kernel::Vec2& at);
+    /// The edge that an auxiliary view looks at
+    bool PickEdge(const drawing::View* view, const kernel::Vec2& at);
+    /// One more corner of a cutting line
+    bool AddCut(const kernel::Vec2& at, const drawing::View* view);
+    /// The first places of details and leaders
+    bool AddPlace(const drawing::View* view, const kernel::Vec2& at);
     void Paint(QPainter& painter);
     /// How far from something a click still hits it, in mm on the sheet.
     [[nodiscard]] double Reach() const;

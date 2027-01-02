@@ -302,10 +302,11 @@ void ViewCubeWidget::DrawCube(QPainter& p, const Screen& screen) const {
             continue;
         }
         const double bright = std::clamp(Dot(viewport::DirectionOf(side.normal, view_.frame), light), 0.0, 1.0);
-        const int shade = static_cast<int>(theme.dark ? 150.0 + 55.0 * bright : 196.0 + 54.0 * bright);
+        const auto between = [bright](int shade, int light) { return static_cast<int>(shade + bright * (light - shade)); };
         const QPolygonF all = screen.Area(side, -1.0, -1.0, 1.0, 1.0);
         p.setPen(Qt::NoPen);
-        p.setBrush(QColor(shade, shade + 2, std::min(255, shade + 6)));
+        p.setBrush(QColor(between(theme.cubeShade.red(), theme.cubeLight.red()), between(theme.cubeShade.green(), theme.cubeLight.green()),
+                          between(theme.cubeShade.blue(), theme.cubeLight.blue())));
         p.drawPolygon(all);
 
         for (int row = -1; row <= 1; ++row) {
@@ -347,7 +348,7 @@ void ViewCubeWidget::DrawCompass(QPainter& p, const Screen& screen) const {
     const Theme& theme = CurrentTheme();
     const bool onRing = hover_.part == Part::Compass;
     p.setPen(QPen(onRing ? theme.accent : QColor(120, 134, 152), 1.0));
-    p.setBrush(theme.dark ? QColor(96, 106, 120, 190) : QColor(214, 221, 230, 210));
+    p.setBrush(theme.compass);
     p.drawPath(screen.Ring());
     QFont font = this->font();
     font.setPixelSize(11);

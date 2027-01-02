@@ -20,6 +20,7 @@
 #include <algorithm>
 #include <array>
 #include <cmath>
+#include <numbers>
 #include <optional>
 
 namespace spark3d::recognition {
@@ -190,9 +191,48 @@ std::optional<LoftStep> AsLoft(const FaceGraph& graph, const Layer& layer, const
     return weighted && fits(*weighted) ? weighted : std::nullopt;
 }
 
+/// How much a side leans inwards along the direction, in degrees. None when it does not lean the same everywhere.
+std::optional<double> LeanOf(const GraphFace& face, const gp_Dir& direction) {
+    if (face.type == GeomAbs_Cylinder && !AreParallel(face.axis, direction)) {
+        return std::nullopt;
+    }
+    if (face.type == GeomAbs_Cone ? !AreParallel(face.axis, direction) : face.type != GeomAbs_Plane && face.type != GeomAbs_Cylinder) {
+        return std::nullopt;
+    }
+    return std::asin(std::clamp(face.normal.Dot(direction), -1.0, 1.0)) * 180.0 / std::numbers::pi;
+}
+
+/// A layer whose sides all lean at the same angle.
+std::optional<PrismStep> AsTapered(const FaceGraph& graph, const Layer& layer, const gp_Dir& direction) {
+    constexpr double kSameLean = 1.0e-3;
+    constexpr double kMostLean = 60.0;
+    std::optional<double> lean;
+    for (const int f : layer.faces) {
+        const auto here = LeanOf(graph.Face(f), direction);
+        if (!here || std::abs(*here) > kMostLean || (lean && std::abs(*here - *lean) > kSameLean)) {
+            return std::nullopt;
+        }
+        lean = lean ? lean : here;
+    }
+    if (!lean || std::abs(*lean) < kSameLean) {
+        return std::nullopt;
+    }
+    PrismStep step;
+    step.profile = SectionAt(graph, layer, layer.from, direction);
+    step.end = SectionAt(graph, layer, layer.to, direction);
+    step.direction = direction;
+    step.length = layer.to - layer.from;
+    step.taper = Clean(*lean);
+    if (step.profile.IsNull() || step.end.IsNull()) {
+        return std::nullopt;
+    }
+    const TopoDS_Shape wanted = SolidOf(graph, layer, step.profile, step.end);
+    return !wanted.IsNull() && AreSame(SolidOf(step), wanted, 1.0e-4 * AreaOf(wanted)) ? std::optional(step) : std::nullopt;
+}
+
 std::vector<Step> ExplainAlong(const FaceGraph& graph, const gp_Dir& direction, const Deadline& deadline) {
     std::vector<Step> out;
-    bool hasLoft = false;
+    bool hasSlant = false;
     for (const auto& layer : LayersAlong(graph, direction)) {
         const bool isStraight = std::all_of(layer.faces.begin(), layer.faces.end(), [&](int f) {
             const GraphFace& face = graph.Face(f);
@@ -207,17 +247,48 @@ std::vector<Step> ExplainAlong(const FaceGraph& graph, const gp_Dir& direction, 
                 return {};
             }
             out.emplace_back().what = std::move(step); // GCC takes a moved Step for one without values.
+        } else if (auto tapered = AsTapered(graph, layer, direction)) {
+            hasSlant = true;
+            out.emplace_back().what = std::move(*tapered);
         } else if (auto loft = AsLoft(graph, layer, direction, deadline)) {
-            hasLoft = true;
+            hasSlant = true;
             out.emplace_back().what = std::move(*loft);
         } else {
             return {};
         }
     }
-    return hasLoft ? out : std::vector<Step>();
+    return hasSlant ? out : std::vector<Step>();
 }
 
 } // namespace
+
+TopoDS_Shape SolidOf(const PrismStep& step) {
+    if (step.taper == 0.0) {
+        return Extruded(step.profile, step.direction, step.length);
+    }
+    const auto way = ToVec(step.direction);
+    const auto made = kernel::ExtrudeTapered(kernel::FromOcctShape(step.profile),
+                                             {way.x * step.length, way.y * step.length, way.z * step.length}, step.taper);
+    return made ? kernel::OcctShape(made.value) : TopoDS_Shape();
+}
+
+std::optional<PrismStep> AsTapered(const FaceGraph& graph) {
+    std::vector<gp_Dir> known;
+    for (const auto& face : graph.faces) {
+        if (face.type != GeomAbs_Plane || std::any_of(known.begin(), known.end(), [&](const auto& d) { return AreParallel(d, face.normal); })) {
+            continue;
+        }
+        known.push_back(face.normal);
+        const auto layers = LayersAlong(graph, face.normal);
+        if (layers.size() != 1) {
+            continue;
+        }
+        if (auto found = Try(std::optional<PrismStep>(), [&] { return AsTapered(graph, layers.front(), face.normal); })) {
+            return found;
+        }
+    }
+    return std::nullopt;
+}
 
 TopoDS_Shape SolidOf(const LoftStep& step) {
     const std::vector sections{kernel::FromOcctShape(step.bottom), kernel::FromOcctShape(step.top)};

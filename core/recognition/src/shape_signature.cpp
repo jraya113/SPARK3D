@@ -15,9 +15,11 @@
 #include <math_Matrix.hxx>
 
 #include <algorithm>
+#include <array>
 #include <cmath>
 #include <locale>
 #include <numeric>
+#include <optional>
 #include <random>
 #include <sstream>
 #include <vector>
@@ -54,6 +56,69 @@ double Difference(const std::array<double, N>& a, const std::array<double, N>& b
         sum += std::abs(a[i] - b[i]);
     }
     return sum / 2.0; // 1 when they have nothing in common
+}
+
+} // namespace
+
+namespace {
+
+std::string MeasureSpread(const std::vector<Triangle>& triangles, const std::vector<double>& upTo, double total, ShapeSignature& out) {
+    // The spread around the center, from the middles and corners of the triangles (exact for a flat one).
+    gp_XYZ center(0.0, 0.0, 0.0);
+    for (std::size_t i = 0; i < triangles.size(); ++i) {
+        const double area = upTo[i] - (i == 0 ? 0.0 : upTo[i - 1]);
+        center += (triangles[i].a + triangles[i].b + triangles[i].c) * (area / 3.0 / total);
+    }
+    math_Matrix around(1, 3, 1, 3, 0.0);
+    for (std::size_t i = 0; i < triangles.size(); ++i) {
+        const double area = upTo[i] - (i == 0 ? 0.0 : upTo[i - 1]);
+        const Triangle& t = triangles[i];
+        for (const gp_XYZ& middle : {(t.a + t.b) / 2.0, (t.b + t.c) / 2.0, (t.c + t.a) / 2.0}) {
+            const gp_XYZ d = middle - center;
+            for (int row = 1; row <= 3; ++row) {
+                for (int column = 1; column <= 3; ++column) {
+                    around(row, column) += d.Coord(row) * d.Coord(column) * area / 3.0 / total;
+                }
+            }
+        }
+    }
+    const math_Jacobi solved(around);
+    if (!solved.IsDone()) {
+        return "The shape cannot be described";
+    }
+    out.spread = {std::max(0.0, solved.Value(1)), std::max(0.0, solved.Value(2)), std::max(0.0, solved.Value(3))};
+    std::sort(out.spread.begin(), out.spread.end());
+    const double spread = std::accumulate(out.spread.begin(), out.spread.end(), 0.0);
+    for (double& part : out.spread) {
+        part /= spread;
+    }
+    return {};
+}
+
+kernel::Result<ShapeSignature> MeasureDistances(std::vector<double>& upTo, double total, const std::vector<Triangle>& triangles,
+                                                ShapeSignature& out) {
+    using Out = kernel::Result<ShapeSignature>;
+    // Distances between random points. Always the same ones, so that the same shape gives the same numbers.
+    std::mt19937 random(20260523U);
+    const auto fraction = [&random]() { return static_cast<double>(random()) / 4294967296.0; };
+    const auto point = [&]() {
+        const auto found = std::upper_bound(upTo.begin(), upTo.end(), fraction() * total);
+        const Triangle& t = triangles[static_cast<std::size_t>(std::min(found - upTo.begin(), static_cast<std::ptrdiff_t>(upTo.size()) - 1))];
+        const double root = std::sqrt(fraction());
+        const double along = fraction();
+        return t.a * (1.0 - root) + t.b * (root * (1.0 - along)) + t.c * (root * along);
+    };
+    std::vector<double> distances(static_cast<std::size_t>(kPairs));
+    for (double& distance : distances) {
+        const gp_XYZ from = point();
+        distance = (point() - from).Modulus();
+    }
+    const double average = std::accumulate(distances.begin(), distances.end(), 0.0) / kPairs;
+    for (const double distance : distances) {
+        const auto bin = static_cast<std::size_t>(distance / average / kReach * static_cast<double>(out.distances.size()));
+        out.distances[std::min(bin, out.distances.size() - 1)] += 1.0 / kPairs;
+    }
+    return Out::Success(out);
 }
 
 } // namespace
@@ -109,57 +174,11 @@ kernel::Result<ShapeSignature> DescribeShape(const kernel::Shape& shape) {
         const bool isSolid = TopExp_Explorer(copy, TopAbs_SOLID).More();
         out.volume = isSolid ? std::abs(VolumeOf(copy)) : 0.0;
 
-        // The spread around the center, from the middles and corners of the triangles (exact for a flat one).
-        gp_XYZ center(0.0, 0.0, 0.0);
-        for (std::size_t i = 0; i < triangles.size(); ++i) {
-            const double area = upTo[i] - (i == 0 ? 0.0 : upTo[i - 1]);
-            center += (triangles[i].a + triangles[i].b + triangles[i].c) * (area / 3.0 / total);
-        }
-        math_Matrix around(1, 3, 1, 3, 0.0);
-        for (std::size_t i = 0; i < triangles.size(); ++i) {
-            const double area = upTo[i] - (i == 0 ? 0.0 : upTo[i - 1]);
-            const Triangle& t = triangles[i];
-            for (const gp_XYZ& middle : {(t.a + t.b) / 2.0, (t.b + t.c) / 2.0, (t.c + t.a) / 2.0}) {
-                const gp_XYZ d = middle - center;
-                for (int row = 1; row <= 3; ++row) {
-                    for (int column = 1; column <= 3; ++column) {
-                        around(row, column) += d.Coord(row) * d.Coord(column) * area / 3.0 / total;
-                    }
-                }
-            }
-        }
-        const math_Jacobi solved(around);
-        if (!solved.IsDone()) {
-            return Out::Failure("The shape cannot be described");
-        }
-        out.spread = {std::max(0.0, solved.Value(1)), std::max(0.0, solved.Value(2)), std::max(0.0, solved.Value(3))};
-        std::sort(out.spread.begin(), out.spread.end());
-        const double spread = std::accumulate(out.spread.begin(), out.spread.end(), 0.0);
-        for (double& part : out.spread) {
-            part /= spread;
+        if (const std::string problem = MeasureSpread(triangles, upTo, total, out); !problem.empty()) {
+            return Out::Failure(problem);
         }
 
-        // Distances between random points. Always the same ones, so that the same shape gives the same numbers.
-        std::mt19937 random(20260523U);
-        const auto fraction = [&random]() { return static_cast<double>(random()) / 4294967296.0; };
-        const auto point = [&]() {
-            const auto found = std::upper_bound(upTo.begin(), upTo.end(), fraction() * total);
-            const Triangle& t = triangles[static_cast<std::size_t>(std::min(found - upTo.begin(), static_cast<std::ptrdiff_t>(upTo.size()) - 1))];
-            const double root = std::sqrt(fraction());
-            const double along = fraction();
-            return t.a * (1.0 - root) + t.b * (root * (1.0 - along)) + t.c * (root * along);
-        };
-        std::vector<double> distances(static_cast<std::size_t>(kPairs));
-        for (double& distance : distances) {
-            const gp_XYZ from = point();
-            distance = (point() - from).Modulus();
-        }
-        const double average = std::accumulate(distances.begin(), distances.end(), 0.0) / kPairs;
-        for (const double distance : distances) {
-            const auto bin = static_cast<std::size_t>(distance / average / kReach * static_cast<double>(out.distances.size()));
-            out.distances[std::min(bin, out.distances.size() - 1)] += 1.0 / kPairs;
-        }
-        return Out::Success(out);
+        return MeasureDistances(upTo, total, triangles, out);
     } catch (const Standard_Failure& failure) {
         return Out::Failure(std::string("The shape cannot be described: ") + failure.what());
     }

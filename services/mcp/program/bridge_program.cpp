@@ -1,5 +1,5 @@
 // The small program that the Claude desktop app starts to reach the running SPARK3D. It is packed
-// into SPARK3D.mcpb, see manifest.json.in.
+// into Spark-Designer.mcpb, see manifest.json.in.
 #include "spark3d/services/mcp/bridge.hpp"
 
 #include <iostream>

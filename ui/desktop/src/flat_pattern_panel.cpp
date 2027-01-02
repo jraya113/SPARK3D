@@ -26,6 +26,7 @@
 #include <algorithm>
 #include <cmath>
 #include <memory>
+#include <optional>
 
 namespace spark3d::ui::desktop {
 
@@ -111,6 +112,140 @@ QString ConcernsText(const sheetmetal::FlatPattern& sheet, document::LengthUnit 
 
 } // namespace
 
+/// The panel with the flat pattern of a part
+class FlatPatternPanel {
+public:
+    FlatPatternPanel(DesktopWorkspace& workspace, const std::optional<std::string>& body, const sheetmetal::FlatPattern& sheet,
+                     kernel::Result<sheetmetal::SheetMotion>& motion, document::LengthUnit unit)
+        : workspace_(workspace), body_(body), sheet_(sheet), motion_(motion), unit_(unit) {}
+
+    void Run();
+
+private:
+    void AddSlider();
+    void OnRow(int current);
+    void FoldBack();
+    void SaveBends();
+
+    DesktopWorkspace& workspace_;
+    const std::optional<std::string>& body_;
+    const sheetmetal::FlatPattern& sheet_;
+    kernel::Result<sheetmetal::SheetMotion>& motion_;
+    document::LengthUnit unit_;
+    ParameterDialog panel_{DesktopWorkspace::tr("Flat Pattern"), &workspace_};
+    FlatDrawing* drawing_ = nullptr;
+    int kSteps_ = 1000;
+    QWidget* row_ = nullptr;
+    QSlider* slider_ = nullptr;
+    QLabel* details_ = nullptr;
+    std::unique_ptr<FlatSheetView> flat_;
+};
+
+void FlatPatternPanel::Run() {
+    panel_.AddNote(QStringLiteral("flatPatternSize"))
+        ->setText(DesktopWorkspace::tr("%1 × %2, %3 thick, %4")
+                      .arg(viewport::LengthText(sheet_.lengthMm, unit_, 2), viewport::LengthText(sheet_.widthMm, unit_, 2),
+                           viewport::LengthText(sheet_.thicknessMm, unit_, 2), viewport::AreaText(sheet_.areaMm2, unit_, 1)));
+
+    drawing_ = new FlatDrawing(sheet_, &panel_);
+    panel_.AddWidget(drawing_);
+
+    AddSlider();
+
+    auto* table = AddBendTable(panel_, sheet_.bends, unit_);
+    panel_.AddWidget(table);
+    details_ = panel_.AddNote(QStringLiteral("bendDetails"));
+    QObject::connect(panel_.AddButton(QStringLiteral("saveFlatPattern"), DesktopWorkspace::tr("Export DXF…")), &QPushButton::clicked, &panel_,
+                     [this]() { workspace_.SaveFlatPattern(sheet_); });
+    panel_.SetShown(row_, workspace_.viewport_ && motion_.ok && !sheet_.bends.empty());
+    panel_.SetShown(table, !sheet_.bends.empty());
+    details_->setText(sheet_.bends.empty() ? DesktopWorkspace::tr("This part has no bends.")
+                                           : DesktopWorkspace::tr("Select a bend to see its values."));
+    details_->setMinimumHeight(sheet_.bends.empty() ? 0 : 3 * details_->fontMetrics().lineSpacing()); // For the values
+    if (!motion_) {
+        panel_.SetMessage(QString::fromStdString(motion_.error));
+    } else if (sheet_.lostMarks > 0) {
+        panel_.SetMessage(DesktopWorkspace::tr("%n forming line(s) no longer lie on a flat face and are left out.", nullptr, sheet_.lostMarks));
+    }
+
+    if (workspace_.viewport_ && motion_) {
+        flat_ = std::make_unique<FlatSheetView>(
+            *workspace_.viewport_, panel_, *body_, sheet_, std::move(motion_.value),
+            [this](const viewport::CameraState& camera) { return workspace_.viewCube_->InProjection(camera); },
+            workspace_.viewCube_->Options().animate);
+        QObject::connect(flat_.get(), &FlatSheetView::Moved, slider_, [this, slider = slider_](double at) {
+            const QSignalBlocker quiet(slider);
+            slider->setValue(static_cast<int>(std::lround(at * kSteps_)));
+        });
+        QObject::connect(slider_, &QSlider::valueChanged, flat_.get(),
+                         [this, view = flat_.get()](int value) { view->ShowAt(static_cast<double>(value) / kSteps_); });
+        // The panel gets its place when it is shown, and the sheet has to fit
+        // beside it.
+        QTimer::singleShot(0, flat_.get(), &FlatSheetView::Unfold);
+    }
+    QObject::connect(table, &QTableWidget::currentCellChanged, &panel_, [this](int current) { OnRow(current); });
+    QObject::connect(drawing_, &FlatDrawing::Picked, table, [table](int bend) { table->setCurrentCell(bend, 0); });
+    panel_.SetOnlyButton(DesktopWorkspace::tr("Fold Back"), [this]() { FoldBack(); });
+    auto* tab = FlatPatternTab::Of(*workspace_.ribbon_);
+    const auto closesTab = qScopeGuard([tab]() { tab->Close(); });
+    tab->Open({[this]() { SaveBends(); }, [this, unit = unit_]() { panel_.SetMessage(ConcernsText(sheet_, unit)); },
+               [this]() { workspace_.SaveFlatPattern(sheet_); }, [this]() { FoldBack(); }},
+              !sheet_.bends.empty());
+    // Another part is not what lies there flat.
+    QObject::connect(&workspace_, &DesktopWorkspace::DocumentMutated, &panel_, &QDialog::reject);
+    static_cast<void>(panel_.Run());
+}
+
+void FlatPatternPanel::AddSlider() {
+    row_ = new QWidget(&panel_);
+    auto* rowLayout = new QHBoxLayout(row_);
+    rowLayout->setContentsMargins(0, 0, 0, 0);
+    slider_ = new QSlider(Qt::Horizontal, row_);
+    slider_->setObjectName(QStringLiteral("unfolded"));
+    slider_->setRange(0, kSteps_);
+    slider_->setPageStep(kSteps_ / 10);
+    slider_->setAccessibleName(DesktopWorkspace::tr("How far the part is unfolded"));
+    slider_->setToolTip(DesktopWorkspace::tr("Drag to fold and unfold the part"));
+    rowLayout->addWidget(new QLabel(DesktopWorkspace::tr("Folded"), row_));
+    rowLayout->addWidget(slider_, 1);
+    rowLayout->addWidget(new QLabel(DesktopWorkspace::tr("Flat"), row_));
+    panel_.AddWidget(row_);
+}
+
+void FlatPatternPanel::OnRow(int current) {
+    if (current < 0) {
+        return;
+    }
+    const auto& bend = sheet_.bends[static_cast<std::size_t>(current)];
+    details_->setText(bend.isMark ? DesktopWorkspace::tr("A line for forming. It does not change the size of the flat sheet.")
+                                  : DesktopWorkspace::tr("K-factor: %1\nBend allowance: %2\nBend deduction: %3")
+                                        .arg(bend.kFactor, 0, 'f', 2)
+                                        .arg(viewport::LengthText(bend.bendAllowanceMm, unit_),
+                                             viewport::LengthText(bend.bendDeductionMm, unit_)));
+    drawing_->Highlight(current);
+    if (flat_) {
+        flat_->Highlight(current);
+    }
+}
+
+void FlatPatternPanel::FoldBack() {
+    if (flat_) {
+        flat_->Fold([this]() { panel_.accept(); });
+    } else {
+        panel_.accept();
+    }
+}
+
+void FlatPatternPanel::SaveBends() {
+    const QString file =
+        files::SaveFileName(&panel_, DesktopWorkspace::tr("Save Bend Table"),
+                            workspace_.documentName_ + QStringLiteral(" bends.csv"), DesktopWorkspace::tr("CSV Files (*.csv)"));
+    if (!file.isEmpty()) {
+        workspace_.ReportFile(WritePickedText(file, BendsAsCsv(sheet_.bends, unit_)),
+                              DesktopWorkspace::tr("Saved the bend table: %1").arg(ShownFile(file)));
+    }
+}
+
 void DesktopWorkspace::OnShowFlatPattern() {
     const auto body = TargetBody(tr("Select a sheet metal part"));
     if (!body) {
@@ -126,97 +261,7 @@ void DesktopWorkspace::OnShowFlatPattern() {
     ClearError();
 
     const auto unit = Unit();
-    ParameterDialog panel(tr("Flat Pattern"), this);
-    panel.AddNote(QStringLiteral("flatPatternSize"))
-        ->setText(tr("%1 × %2, %3 thick, %4")
-                      .arg(viewport::LengthText(sheet.lengthMm, unit, 2), viewport::LengthText(sheet.widthMm, unit, 2),
-                           viewport::LengthText(sheet.thicknessMm, unit, 2), viewport::AreaText(sheet.areaMm2, unit, 1)));
-
-    auto* drawing = new FlatDrawing(sheet, &panel);
-    panel.AddWidget(drawing);
-
-    constexpr int kSteps = 1000;
-    auto* row = new QWidget(&panel);
-    auto* rowLayout = new QHBoxLayout(row);
-    rowLayout->setContentsMargins(0, 0, 0, 0);
-    auto* slider = new QSlider(Qt::Horizontal, row);
-    slider->setObjectName(QStringLiteral("unfolded"));
-    slider->setRange(0, kSteps);
-    slider->setPageStep(kSteps / 10);
-    slider->setAccessibleName(tr("How far the part is unfolded"));
-    slider->setToolTip(tr("Drag to fold and unfold the part"));
-    rowLayout->addWidget(new QLabel(tr("Folded"), row));
-    rowLayout->addWidget(slider, 1);
-    rowLayout->addWidget(new QLabel(tr("Flat"), row));
-    panel.AddWidget(row);
-
-    auto* table = AddBendTable(panel, sheet.bends, unit);
-    panel.AddWidget(table);
-    auto* details = panel.AddNote(QStringLiteral("bendDetails"));
-    connect(panel.AddButton(QStringLiteral("saveFlatPattern"), tr("Export DXF…")), &QPushButton::clicked, &panel,
-            [this, &sheet]() { SaveFlatPattern(sheet); });
-    panel.SetShown(row, viewport_ && motion.ok && !sheet.bends.empty());
-    panel.SetShown(table, !sheet.bends.empty());
-    details->setText(sheet.bends.empty() ? tr("This part has no bends.") : tr("Select a bend to see its values."));
-    details->setMinimumHeight(sheet.bends.empty() ? 0 : 3 * details->fontMetrics().lineSpacing()); // For the values
-    if (!motion) {
-        panel.SetMessage(QString::fromStdString(motion.error));
-    } else if (sheet.lostMarks > 0) {
-        panel.SetMessage(tr("%n forming line(s) no longer lie on a flat face and are left out.", nullptr, sheet.lostMarks));
-    }
-
-    std::unique_ptr<FlatSheetView> flat;
-    if (viewport_ && motion) {
-        flat = std::make_unique<FlatSheetView>(
-            *viewport_, panel, *body, sheet, std::move(motion.value),
-            [this](const viewport::CameraState& camera) { return viewCube_->InProjection(camera); }, viewCube_->Options().animate);
-        connect(flat.get(), &FlatSheetView::Moved, slider, [slider](double at) {
-            const QSignalBlocker quiet(slider);
-            slider->setValue(static_cast<int>(std::lround(at * kSteps)));
-        });
-        connect(slider, &QSlider::valueChanged, flat.get(),
-                [view = flat.get()](int value) { view->ShowAt(static_cast<double>(value) / kSteps); });
-        // The panel gets its place when it is shown, and the sheet has to fit
-        // beside it.
-        QTimer::singleShot(0, flat.get(), &FlatSheetView::Unfold);
-    }
-    connect(table, &QTableWidget::currentCellChanged, &panel, [&](int current) {
-        if (current < 0) {
-            return;
-        }
-        const auto& bend = sheet.bends[static_cast<std::size_t>(current)];
-        details->setText(bend.isMark ? tr("A line for forming. It does not change the size of the flat sheet.")
-                                     : tr("K-factor: %1\nBend allowance: %2\nBend deduction: %3")
-                                           .arg(bend.kFactor, 0, 'f', 2)
-                                           .arg(viewport::LengthText(bend.bendAllowanceMm, unit),
-                                                viewport::LengthText(bend.bendDeductionMm, unit)));
-        drawing->Highlight(current);
-        if (flat) {
-            flat->Highlight(current);
-        }
-    });
-    connect(drawing, &FlatDrawing::Picked, table, [table](int bend) { table->setCurrentCell(bend, 0); });
-    const auto foldBack = [&panel, &flat]() {
-        if (flat) {
-            flat->Fold([&panel]() { panel.accept(); });
-        } else {
-            panel.accept();
-        }
-    };
-    panel.SetOnlyButton(tr("Fold Back"), foldBack);
-    const auto saveBends = [this, &panel, &sheet, unit]() {
-        const QString file = files::SaveFileName(&panel, tr("Save Bend Table"), documentName_ + QStringLiteral(" bends.csv"), tr("CSV Files (*.csv)"));
-        if (!file.isEmpty()) {
-            ReportFile(WritePickedText(file, BendsAsCsv(sheet.bends, unit)), tr("Saved the bend table: %1").arg(ShownFile(file)));
-        }
-    };
-    auto* tab = FlatPatternTab::Of(*ribbon_);
-    const auto closesTab = qScopeGuard([tab]() { tab->Close(); });
-    tab->Open({saveBends, [&panel, &sheet, unit]() { panel.SetMessage(ConcernsText(sheet, unit)); }, [this, &sheet]() { SaveFlatPattern(sheet); }, foldBack},
-              !sheet.bends.empty());
-    // Another part is not what lies there flat.
-    connect(this, &DesktopWorkspace::DocumentMutated, &panel, &QDialog::reject);
-    static_cast<void>(panel.Run());
+    FlatPatternPanel(*this, body, sheet, motion, unit).Run();
 }
 
 } // namespace spark3d::ui::desktop

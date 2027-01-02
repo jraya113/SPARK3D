@@ -160,6 +160,8 @@ public:
     [[nodiscard]] virtual std::string Record(std::string_view name) const = 0;
     /// Replaces a record in one undo step, without a change to the model. An empty text removes it.
     virtual CommandResult SetRecord(std::string_view name, std::string text) = 0;
+    /// The same for several records at once, by their names.
+    virtual CommandResult SetRecords(std::map<std::string, std::string> texts) = 0;
     /// From now on only this record can change, and every other command fails, until another document
     /// takes the place of this one. For a presentation, which shows a model that is in another file.
     virtual void AllowOnlyRecord(std::string_view name) = 0;

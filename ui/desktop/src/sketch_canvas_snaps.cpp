@@ -10,6 +10,7 @@
 #include <cmath>
 #include <limits>
 #include <numbers>
+#include <optional>
 
 namespace spark3d::ui::desktop {
 
@@ -89,59 +90,105 @@ void SketchCanvas::SetSnaps(const SketchSnaps& snaps) {
     update();
 }
 
-SketchCanvas::Snap SketchCanvas::SnapAt(const QPointF& screen) const {
-    Snap free;
-    free.at = ToSketch(screen).value_or(Vec2{});
-    if (!snaps_.on || snapsPaused_) {
+/// Finds the place that the cursor snaps to
+class SnapSearch {
+public:
+    SnapSearch(const SketchCanvas& canvas, const QPointF& screen) : canvas_(canvas), screen_(screen) {}
+
+    SketchCanvas::Snap Run();
+
+private:
+    bool Offer(const Vec2& at, const SketchCanvas::Snap& snap);
+    void OfferCurves();
+    void OfferCrossings();
+    const sketch::ProjectedEdge2D* OfferModel();
+
+    const SketchCanvas& canvas_;
+    const QPointF& screen_;
+    const document::SketchData* drawn_ = nullptr;
+    double limit_ = 0.0;
+    SketchCanvas::Snap best_;
+    double reach_ = 0.0;
+    std::vector<std::pair<int, ProfileCurve>> nearby_;
+};
+
+SketchCanvas::Snap SnapSearch::Run() {
+    SketchCanvas::Snap free;
+    free.at = canvas_.ToSketch(screen_).value_or(Vec2{});
+    if (!canvas_.snaps_.on || canvas_.snapsPaused_) {
         return free;
     }
-    const auto& drawn = editor_.Data();
-    const double limit = reach_ * kPointReach;
-    Snap best;
-    double reach = limit;
-    const auto offer = [&](const Vec2& at, const Snap& snap) {
-        // What comes first wins when two are at the same place.
-        if (const double distance = Distance(ToScreen(at), screen); distance < reach - (reach < limit ? 0.5 : 0.0)) {
-            reach = distance;
-            best = snap;
-            best.at = at;
-        }
-        return reach < limit;
-    };
+    drawn_ = &canvas_.editor_.Data();
+    limit_ = canvas_.reach_ * kPointReach;
+    reach_ = limit_;
 
     // What the sketch has comes before the model, because it needs no projection.
-    const auto hidden = document::HiddenPointsOf(drawn);
-    for (const auto& point : drawn.points) {
-        const bool isWanted = IsCenter(point.id) ? snaps_.centers : snaps_.ends;
-        if (isWanted && !IsAxisEnd(point.id) && std::find(hidden.begin(), hidden.end(), point.id) == hidden.end()) {
-            offer(point.at, {point.at, point.id});
+    const auto hidden = document::HiddenPointsOf(*drawn_);
+    for (const auto& point : drawn_->points) {
+        const bool isWanted = canvas_.IsCenter(point.id) ? canvas_.snaps_.centers : canvas_.snaps_.ends;
+        if (isWanted && !canvas_.IsAxisEnd(point.id) && std::find(hidden.begin(), hidden.end(), point.id) == hidden.end()) {
+            Offer(point.at, {point.at, point.id});
         }
     }
-    if (best.point != 0) {
-        return best;
+    if (best_.point != 0) {
+        return best_;
     }
-    if (Snap origin; snaps_.ends) {
+    if (SketchCanvas::Snap origin; canvas_.snaps_.ends) {
         origin.origin = true;
-        if (offer({}, origin)) {
-            return best;
+        if (Offer({}, origin)) {
+            return best_;
         }
     }
-    std::vector<std::pair<int, ProfileCurve>> nearby;
-    for (const auto& curve : drawn.curves) {
-        const bool isAxis = IsEndless(curve);
-        auto shape = document::GeometryOf(drawn, curve);
-        const auto samples = isAxis ? WholeAxis(curve) : kernel::SampleCurve(shape, 96);
-        if (PixelsTo(samples, screen) >= limit) {
+    OfferCurves();
+    OfferCrossings();
+    if (reach_ < limit_) {
+        return best_;
+    }
+    if (canvas_.snaps_.model) {
+        if (const auto* on = OfferModel()) {
+            best_.edge = std::make_shared<const sketch::ProjectedEdge2D>(*on);
+            return best_;
+        }
+    }
+    if (!canvas_.snaps_.curves) {
+        return free;
+    }
+    SketchCanvas::Snap along = canvas_.PickAt(screen_);
+    if (along.point != 0 || along.origin || along.middle) { // Those are off, but the curve is not.
+        along = {free.at, 0, canvas_.CurveAt(screen_)};
+        if (const auto* curve = document::FindCurve(*drawn_, along.curve)) {
+            along.at = PlaceOn(document::GeometryOf(*drawn_, *curve), free.at);
+        }
+    }
+    return along;
+}
+
+bool SnapSearch::Offer(const Vec2& at, const SketchCanvas::Snap& snap) {
+    // What comes first wins when two are at the same place.
+    if (const double distance = Distance(canvas_.ToScreen(at), screen_); distance < reach_ - (reach_ < limit_ ? 0.5 : 0.0)) {
+        reach_ = distance;
+        best_ = snap;
+        best_.at = at;
+    }
+    return reach_ < limit_;
+}
+
+void SnapSearch::OfferCurves() {
+    for (const auto& curve : drawn_->curves) {
+        const bool isAxis = SketchCanvas::IsEndless(curve);
+        auto shape = document::GeometryOf(*drawn_, curve);
+        const auto samples = isAxis ? canvas_.WholeAxis(curve) : kernel::SampleCurve(shape, 96);
+        if (canvas_.PixelsTo(samples, screen_) >= limit_) {
             continue;
         }
-        Snap snap;
+        SketchCanvas::Snap snap;
         snap.curve = curve.id;
-        if (shape.kind == SketchCurveKind::Line && !isAxis && snaps_.middles) {
+        if (shape.kind == SketchCurveKind::Line && !isAxis && canvas_.snaps_.middles) {
             snap.middle = true;
-            offer(Middle(shape.points[0], shape.points[1]), snap);
+            Offer(Middle(shape.points[0], shape.points[1]), snap);
             snap.middle = false;
         }
-        if (IsRound(shape) && snaps_.quadrants) {
+        if (IsRound(shape) && canvas_.snaps_.quadrants) {
             const Vec2& center = shape.points[0];
             const double radius = RadiusOf(shape);
             for (const auto& way : {Vec2{1.0, 0.0}, Vec2{0.0, 1.0}, Vec2{-1.0, 0.0}, Vec2{0.0, -1.0}}) {
@@ -149,84 +196,75 @@ SketchCanvas::Snap SketchCanvas::SnapAt(const QPointF& screen) const {
                 snap.level = way.v == 0.0;
                 snap.upright = way.u == 0.0;
                 if (IsWithin(shape, at)) {
-                    offer(at, snap);
+                    Offer(at, snap);
                 }
             }
         }
         if (isAxis) {
             shape.points = samples;
         }
-        nearby.emplace_back(curve.id, std::move(shape));
+        nearby_.emplace_back(curve.id, std::move(shape));
     }
-    for (std::size_t i = 0; snaps_.crossings && i < nearby.size(); ++i) {
-        for (std::size_t k = i + 1; k < nearby.size(); ++k) {
-            const auto a = kernel::SampleCurve(nearby[i].second, 96);
-            const auto b = kernel::SampleCurve(nearby[k].second, 96);
+}
+
+void SnapSearch::OfferCrossings() {
+    for (std::size_t i = 0; canvas_.snaps_.crossings && i < nearby_.size(); ++i) {
+        for (std::size_t k = i + 1; k < nearby_.size(); ++k) {
+            const auto a = kernel::SampleCurve(nearby_[i].second, 96);
+            const auto b = kernel::SampleCurve(nearby_[k].second, 96);
             for (std::size_t m = 1; m < a.size(); ++m) {
                 for (std::size_t n = 1; n < b.size(); ++n) {
                     auto at = Crossing(a[m - 1], a[m], b[n - 1], b[n]);
-                    if (!at || Distance(ToScreen(*at), screen) >= limit) {
+                    if (!at || Distance(canvas_.ToScreen(*at), screen_) >= limit_) {
                         continue;
                     }
                     for (int step = 0; step < 60; ++step) { // From the corners of the samples to the curves
-                        at = PlaceOn(nearby[k].second, PlaceOn(nearby[i].second, *at));
+                        at = PlaceOn(nearby_[k].second, PlaceOn(nearby_[i].second, *at));
                     }
-                    Snap snap;
-                    snap.curve = nearby[i].first;
-                    snap.crossing = nearby[k].first;
-                    offer(*at, snap);
+                    SketchCanvas::Snap snap;
+                    snap.curve = nearby_[i].first;
+                    snap.crossing = nearby_[k].first;
+                    Offer(*at, snap);
                 }
             }
         }
     }
-    if (reach < limit) {
-        return best;
-    }
-    if (snaps_.model) {
-        const sketch::ProjectedEdge2D* on = nullptr;
-        for (const auto& edge : model_) {
-            Snap snap;
-            const auto take = [&](const Vec2& at) {
-                const double before = reach;
-                offer(at, snap);
-                on = reach < before ? &edge : on;
-            };
-            using Kind = sketch::ProjectedCurveKind;
-            if (!edge.valid || edge.kind == Kind::Point) {
-                continue;
-            }
-            const bool isRound = edge.kind == Kind::Arc || edge.kind == Kind::Circle;
-            if (snaps_.ends && edge.kind == Kind::Polyline && !edge.points.empty()) {
-                take(edge.points.front());
-                take(edge.points.back());
-            } else if (snaps_.ends && edge.kind != Kind::Circle) {
-                take(edge.start);
-                take(edge.end);
-            }
-            if (snaps_.centers && isRound) {
-                take(edge.center);
-            }
-            if (snaps_.middles && edge.kind == Kind::Line) {
-                snap.middle = true;
-                take(Middle(edge.start, edge.end));
-            }
+}
+
+const sketch::ProjectedEdge2D* SnapSearch::OfferModel() {
+    const sketch::ProjectedEdge2D* on = nullptr;
+    for (const auto& edge : canvas_.model_) {
+        SketchCanvas::Snap snap;
+        const auto take = [&](const Vec2& at) {
+            const double before = reach_;
+            Offer(at, snap);
+            on = reach_ < before ? &edge : on;
+        };
+        using Kind = sketch::ProjectedCurveKind;
+        if (!edge.valid || edge.kind == Kind::Point) {
+            continue;
         }
-        if (on) {
-            best.edge = std::make_shared<const sketch::ProjectedEdge2D>(*on);
-            return best;
+        const bool isRound = edge.kind == Kind::Arc || edge.kind == Kind::Circle;
+        if (canvas_.snaps_.ends && edge.kind == Kind::Polyline && !edge.points.empty()) {
+            take(edge.points.front());
+            take(edge.points.back());
+        } else if (canvas_.snaps_.ends && edge.kind != Kind::Circle) {
+            take(edge.start);
+            take(edge.end);
+        }
+        if (canvas_.snaps_.centers && isRound) {
+            take(edge.center);
+        }
+        if (canvas_.snaps_.middles && edge.kind == Kind::Line) {
+            snap.middle = true;
+            take(Middle(edge.start, edge.end));
         }
     }
-    if (!snaps_.curves) {
-        return free;
-    }
-    Snap along = PickAt(screen);
-    if (along.point != 0 || along.origin || along.middle) { // Those are off, but the curve is not.
-        along = {free.at, 0, CurveAt(screen)};
-        if (const auto* curve = document::FindCurve(drawn, along.curve)) {
-            along.at = PlaceOn(document::GeometryOf(drawn, *curve), free.at);
-        }
-    }
-    return along;
+    return on;
+}
+
+SketchCanvas::Snap SketchCanvas::SnapAt(const QPointF& screen) const {
+    return SnapSearch(*this, screen).Run();
 }
 
 bool SketchCanvas::IsCenter(int point) const {

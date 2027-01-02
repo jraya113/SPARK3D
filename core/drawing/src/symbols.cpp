@@ -187,14 +187,40 @@ void Draw(Painter& paint, const Vec2& tip, const Vec2& at, const GeometricTolera
     }
 }
 
+kernel::Vec2 At(double u, double v, const Vec2& foot, double side) {
+    return Vec2{foot.u + u, foot.v + side * v};
+}
+
+void Line(double u1, double v1, double u2, double v2, Painter& paint, const Vec2& foot, double side) {
+    paint.Line(Pen::Thin, At(u1, v1, foot, side), At(u2, v2, foot, side));
+}
+
+/// `start` is for the sign above the line. Below it, the arc is mirrored.
+void DrawArc(double u, double v, double radius, double start, double sweep, Painter& paint, double side, const Vec2& foot) {
+    paint.Draw(Pen::Thin, Arc(At(u, v, foot, side), radius, side > 0.0 ? start : -(start + sweep), sweep));
+}
+
+void DrawContour(const WeldSign& weld, double& top, Painter& paint, double side, const Vec2& foot) {
+    switch (weld.contour) {
+    case WeldContour::None:
+        break;
+    case WeldContour::Flush:
+        Line(-2, top, 2, top, paint, foot, side);
+        top += 0.8;
+        break;
+    case WeldContour::Convex:
+        DrawArc(0, top - 2.0, 2.8, 0.25 * kPi, 0.5 * kPi, paint, side, foot);
+        top += 1.6;
+        break;
+    case WeldContour::Concave:
+        DrawArc(0, top + 2.8, 2.8, 1.25 * kPi, 0.5 * kPi, paint, side, foot);
+        top += 1.6;
+        break;
+    }
+}
+
 /// The sign of a weld on its line, above it (`side` 1) or below it (-1).
 void DrawWeldSign(Painter& paint, const WeldSign& weld, const Vec2& foot, double side) {
-    const auto at = [&](double u, double v) { return Vec2{foot.u + u, foot.v + side * v}; };
-    const auto line = [&](double u1, double v1, double u2, double v2) { paint.Line(Pen::Thin, at(u1, v1), at(u2, v2)); };
-    // `start` is for the sign above the line. Below it, the arc is mirrored.
-    const auto arc = [&](double u, double v, double radius, double start, double sweep) {
-        paint.Draw(Pen::Thin, Arc(at(u, v), radius, side > 0.0 ? start : -(start + sweep), sweep));
-    };
     // Texts stand upright on both sides, so they are placed by the edge that is nearer to the line.
     const auto text = [&](const std::string& what, double u, double v, double height) {
         paint.Text(what, {foot.u + u, foot.v + side * v - (side > 0.0 ? 0.0 : height)}, height, Align::Center);
@@ -204,68 +230,68 @@ void DrawWeldSign(Painter& paint, const WeldSign& weld, const Vec2& foot, double
     double top = 4.0;
     switch (weld.kind) {
     case WeldKind::Fillet:
-        line(-2, 0, -2, 4);
-        line(-2, 4, 2, 0);
+        Line(-2, 0, -2, 4, paint, foot, side);
+        Line(-2, 4, 2, 0, paint, foot, side);
         break;
     case WeldKind::Square: {
         const double half = weld.root.empty() ? 0.9 : 0.5 * TextWidth(weld.root, 2.0) + 0.6;
-        line(-half, 0, -half, 4);
-        line(half, 0, half, 4);
+        Line(-half, 0, -half, 4, paint, foot, side);
+        Line(half, 0, half, 4, paint, foot, side);
         rootAt = 1.0;
         break;
     }
     case WeldKind::V:
-        line(-2.3, 4, 0, 0);
-        line(0, 0, 2.3, 4);
+        Line(-2.3, 4, 0, 0, paint, foot, side);
+        Line(0, 0, 2.3, 4, paint, foot, side);
         break;
     case WeldKind::Bevel:
-        line(-1, 0, -1, 4);
-        line(-1, 0, 2, 4);
+        Line(-1, 0, -1, 4, paint, foot, side);
+        Line(-1, 0, 2, 4, paint, foot, side);
         break;
     case WeldKind::U:
-        line(0, 0, 0, 1.7);
-        arc(0, 3.7, 2.0, kPi, kPi);
+        Line(0, 0, 0, 1.7, paint, foot, side);
+        DrawArc(0, 3.7, 2.0, kPi, kPi, paint, side, foot);
         break;
     case WeldKind::J:
-        line(-1, 0, -1, 4);
-        arc(-1, 3.7, 2.0, 1.5 * kPi, 0.5 * kPi);
+        Line(-1, 0, -1, 4, paint, foot, side);
+        DrawArc(-1, 3.7, 2.0, 1.5 * kPi, 0.5 * kPi, paint, side, foot);
         break;
     case WeldKind::FlareV:
-        arc(-4.4, 0, 4.0, 0.0, 0.5 * kPi);
-        arc(4.4, 0, 4.0, 0.5 * kPi, 0.5 * kPi);
+        DrawArc(-4.4, 0, 4.0, 0.0, 0.5 * kPi, paint, side, foot);
+        DrawArc(4.4, 0, 4.0, 0.5 * kPi, 0.5 * kPi, paint, side, foot);
         break;
     case WeldKind::FlareBevel:
-        line(-1, 0, -1, 4);
-        arc(3.8, 0, 4.0, 0.5 * kPi, 0.5 * kPi);
+        Line(-1, 0, -1, 4, paint, foot, side);
+        DrawArc(3.8, 0, 4.0, 0.5 * kPi, 0.5 * kPi, paint, side, foot);
         break;
     case WeldKind::Plug:
-        line(-2.5, 0, -2.5, 3);
-        line(-2.5, 3, 2.5, 3);
-        line(2.5, 3, 2.5, 0);
+        Line(-2.5, 0, -2.5, 3, paint, foot, side);
+        Line(-2.5, 3, 2.5, 3, paint, foot, side);
+        Line(2.5, 3, 2.5, 0, paint, foot, side);
         rootAt = 0.5;
         top = 3.0;
         break;
     case WeldKind::Spot:
-        arc(0, 2, 2.0, 0.0, 2.0 * kPi);
+        DrawArc(0, 2, 2.0, 0.0, 2.0 * kPi, paint, side, foot);
         break;
     case WeldKind::Seam:
-        arc(0, 2, 2.0, 0.0, 2.0 * kPi);
-        line(-3.2, 1.4, 3.2, 1.4);
-        line(-3.2, 2.6, 3.2, 2.6);
+        DrawArc(0, 2, 2.0, 0.0, 2.0 * kPi, paint, side, foot);
+        Line(-3.2, 1.4, 3.2, 1.4, paint, foot, side);
+        Line(-3.2, 2.6, 3.2, 2.6, paint, foot, side);
         break;
     case WeldKind::Back:
-        arc(0, 0, 2.2, 0.0, kPi);
+        DrawArc(0, 0, 2.2, 0.0, kPi, paint, side, foot);
         top = 2.2;
         break;
     case WeldKind::Surfacing:
-        arc(-1.6, 0, 1.6, 0.0, kPi);
-        arc(1.6, 0, 1.6, 0.0, kPi);
+        DrawArc(-1.6, 0, 1.6, 0.0, kPi, paint, side, foot);
+        DrawArc(1.6, 0, 1.6, 0.0, kPi, paint, side, foot);
         top = 1.6;
         break;
     case WeldKind::Edge:
-        line(-1.4, 0, -1.4, 4);
-        line(0, 0, 0, 4);
-        line(1.4, 0, 1.4, 4);
+        Line(-1.4, 0, -1.4, 4, paint, foot, side);
+        Line(0, 0, 0, 4, paint, foot, side);
+        Line(1.4, 0, 1.4, 4, paint, foot, side);
         break;
     }
     text(weld.root, 0.0, rootAt, 2.0);
@@ -274,22 +300,7 @@ void DrawWeldSign(Painter& paint, const WeldSign& weld, const Vec2& foot, double
         text(weld.angle, 0.0, top, kSmall);
         top += kSmall + 0.8;
     }
-    switch (weld.contour) {
-    case WeldContour::None:
-        break;
-    case WeldContour::Flush:
-        line(-2, top, 2, top);
-        top += 0.8;
-        break;
-    case WeldContour::Convex:
-        arc(0, top - 2.0, 2.8, 0.25 * kPi, 0.5 * kPi);
-        top += 1.6;
-        break;
-    case WeldContour::Concave:
-        arc(0, top + 2.8, 2.8, 1.25 * kPi, 0.5 * kPi);
-        top += 1.6;
-        break;
-    }
+    DrawContour(weld, top, paint, side, foot);
     text(weld.finish, 0.0, top, kSmall);
 }
 

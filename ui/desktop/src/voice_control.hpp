@@ -45,6 +45,7 @@ signals:
     void Answered(const QString& heard, const QString& answer, bool done);
 
 private:
+    friend class FeatureByVoice; // Adds a feature that the user said
     struct Answer {
         bool done = false;
         QString text;

@@ -29,6 +29,7 @@ public:
         QString text;
         QString icon;
         bool hidden = false;
+        bool otherView = false; // The view that is shown leaves it out
         bool lost = false; // A face or edge that it is about is gone
     };
     /// The one that is selected, or 0
@@ -55,6 +56,9 @@ public:
     void BuildAnnotateTab();
 
 private:
+    friend class StackUpPanel; // The panel for the tolerances that add up
+    friend class AnnotationReports;
+    friend class AnnotationEditing; // The panel of an annotation in the 3D view
     bool StoreAnnotations(const mbd::AnnotationSet& set, const QString& success);
     void ShowOnModel(std::vector<drawing::ModelAnnotation> annotations, int selected);
     [[nodiscard]] viewport::SelectionInfo ItemOf(const mbd::Reference& reference) const;
@@ -73,5 +77,8 @@ private:
     std::shared_ptr<AnnotationModel> annotations_;
     int selectedAnnotation_ = 0;
 };
+
+/// How the user looks at the model, for annotations
+mbd::Sight SightOf(const viewport::CameraState& camera);
 
 } // namespace spark3d::ui::desktop

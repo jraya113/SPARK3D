@@ -97,66 +97,99 @@ bool WriteMesh(const std::filesystem::path& folder, const FlowMesh& mesh) {
 
 } // namespace
 
-bool WriteFlowCase(const std::filesystem::path& folder, const FlowMesh& mesh, const FlowCase& flow) {
-    const double nu = flow.viscosity / flow.density;
-    const double speed = std::max(std::abs(flow.referenceSpeed), 1.0e-9);
-    const double k = std::max(1.5 * speed * speed * flow.intensity * flow.intensity, 1.0e-12);
-    const double omega = std::sqrt(k) / (std::pow(kCmu, 0.25) * std::max(flow.referenceSize * kMetersPerMm, 1.0e-9));
-    const auto conditionOf = [&flow](const FlowMesh::Patch& patch) {
-        const auto it = std::find_if(flow.openings.begin(), flow.openings.end(),
-                                     [&](const FlowCondition& c) { return c.loadId == patch.loadId; });
-        return it == flow.openings.end() ? FlowCondition{} : *it;
-    };
-    /// One line for each patch. `write` adds what is between the braces.
-    const auto field = [&](const char* name, const char* kind, std::string_view units, const Text& start,
-                           const std::function<void(Text&, const FlowMesh::Patch&)>& write) {
-        Text t;
-        t << "dimensions " << units << ";\ninternalField uniform " << start.Get() << ";\nboundaryField\n{\n";
-        for (const auto& patch : mesh.patches) {
-            t << "    " << patch.name << " { ";
-            write(t, patch);
-            t << " }\n";
-        }
-        t << "}\n";
-        return Save(folder / "0" / name, kind, t);
-    };
+namespace {
 
-    const bool around = std::any_of(mesh.patches.begin(), mesh.patches.end(),
+/// Writes the files of a case for OpenFOAM
+class FlowCaseWriting {
+public:
+    FlowCaseWriting(const std::filesystem::path& folder, const FlowMesh& mesh, const FlowCase& flow) : folder_(folder), mesh_(mesh), flow_(flow) {}
+
+    bool Run();
+
+private:
+    FlowCondition ConditionOf(const FlowMesh::Patch& patch);
+    /// One line for each patch. `write` adds what is between the braces.
+    bool Field(const char* name, const char* kind, std::string_view units, const Text& start,
+               const std::function<void(Text&, const FlowMesh::Patch&)>& write);
+    void WriteFields();
+    bool WriteSettings();
+
+    const std::filesystem::path& folder_;
+    const FlowMesh& mesh_;
+    const FlowCase& flow_;
+    double nu_ = 0.0;
+    double k_ = 0.0;
+    double omega_ = 0.0;
+    bool ok_ = false;
+    Text zero_;
+};
+
+bool FlowCaseWriting::Run() {
+    nu_ = flow_.viscosity / flow_.density;
+    const double speed = std::max(std::abs(flow_.referenceSpeed), 1.0e-9);
+    k_ = std::max(1.5 * speed * speed * flow_.intensity * flow_.intensity, 1.0e-12);
+    omega_ = std::sqrt(k_) / (std::pow(kCmu, 0.25) * std::max(flow_.referenceSize * kMetersPerMm, 1.0e-9));
+
+    const bool around = std::any_of(mesh_.patches.begin(), mesh_.patches.end(),
                                     [](const auto& p) { return p.kind == FlowBoundary::Upwind; });
     Text startSpeed;
-    startSpeed << (around ? flow.wind : Vec3{});
-    bool ok = WriteMesh(folder / "constant" / "polyMesh", mesh);
-    ok = ok && field("U", "volVectorField", "[0 1 -1 0 0 0 0]", startSpeed, [&](Text& t, const FlowMesh::Patch& patch) {
-        switch (patch.kind) {
-        case FlowBoundary::Wall: t << "type noSlip;"; break;
-        case FlowBoundary::Upwind: t << "type fixedValue; value uniform " << flow.wind << ";"; break;
-        case FlowBoundary::Downwind: t << "type inletOutlet; inletValue uniform (0 0 0); value uniform " << flow.wind << ";"; break;
-        case FlowBoundary::Side: t << "type slip;"; break;
-        case FlowBoundary::Opening:
-            if (const auto c = conditionOf(patch); c.isPressure) {
-                t << "type pressureInletOutletVelocity; value uniform (0 0 0);";
-            } else {
-                t << "type surfaceNormalFixedValue; refValue uniform " << -c.speed << "; value uniform (0 0 0);";
-            }
-            break;
-        }
-    });
-    Text zero;
-    zero << 0;
-    ok = ok && field("p", "volScalarField", "[0 2 -2 0 0 0 0]", zero, [&](Text& t, const FlowMesh::Patch& patch) {
-        const auto c = conditionOf(patch);
-        if (patch.kind == FlowBoundary::Downwind) {
-            t << "type fixedValue; value uniform 0;";
-        } else if (patch.kind == FlowBoundary::Side) {
-            t << "type slip;";
-        } else if (patch.kind == FlowBoundary::Opening && c.isPressure) {
+    startSpeed << (around ? flow_.wind : Vec3{});
+    ok_ = WriteMesh(folder_ / "constant" / "polyMesh", mesh_);
+    ok_ = ok_ && Field("U", "volVectorField", "[0 1 -1 0 0 0 0]", startSpeed, [&](Text& t, const FlowMesh::Patch& patch) {
+              switch (patch.kind) {
+              case FlowBoundary::Wall: t << "type noSlip;"; break;
+              case FlowBoundary::Upwind: t << "type fixedValue; value uniform " << flow_.wind << ";"; break;
+              case FlowBoundary::Downwind: t << "type inletOutlet; inletValue uniform (0 0 0); value uniform " << flow_.wind << ";"; break;
+              case FlowBoundary::Side: t << "type slip;"; break;
+              case FlowBoundary::Opening:
+                  if (const auto c = ConditionOf(patch); c.isPressure) {
+                      t << "type pressureInletOutletVelocity; value uniform (0 0 0);";
+                  } else {
+                      t << "type surfaceNormalFixedValue; refValue uniform " << -c.speed << "; value uniform (0 0 0);";
+                  }
+                  break;
+              }
+          });
+    zero_ << 0;
+    WriteFields();
+
+    return WriteSettings();
+}
+
+FlowCondition FlowCaseWriting::ConditionOf(const FlowMesh::Patch& patch) {
+    const auto it = std::find_if(flow_.openings.begin(), flow_.openings.end(),
+                                 [&](const FlowCondition& c) { return c.loadId == patch.loadId; });
+    return it == flow_.openings.end() ? FlowCondition{} : *it;
+}
+
+bool FlowCaseWriting::Field(const char* name, const char* kind, std::string_view units, const Text& start,
+                            const std::function<void(Text&, const FlowMesh::Patch&)>& write) {
+    Text t;
+    t << "dimensions " << units << ";\ninternalField uniform " << start.Get() << ";\nboundaryField\n{\n";
+    for (const auto& patch : mesh_.patches) {
+        t << "    " << patch.name << " { ";
+        write(t, patch);
+        t << " }\n";
+    }
+    t << "}\n";
+    return Save(folder_ / "0" / name, kind, t);
+}
+
+void FlowCaseWriting::WriteFields() {
+    ok_ = ok_ && Field("p", "volScalarField", "[0 2 -2 0 0 0 0]", zero_, [&](Text& t, const FlowMesh::Patch& patch) {
+              const auto c = ConditionOf(patch);
+              if (patch.kind == FlowBoundary::Downwind) {
+                  t << "type fixedValue; value uniform 0;";
+              } else if (patch.kind == FlowBoundary::Side) {
+                  t << "type slip;";
+              } else if (patch.kind == FlowBoundary::Opening && c.isPressure) {
             // Where fluid comes in, its speed has to be made from this pressure.
-            t << "type totalPressure; p0 uniform " << c.pressure / flow.density << "; value uniform " << c.pressure / flow.density << ";";
-        } else {
-            t << "type zeroGradient;";
-        }
-    });
-    if (flow.turbulent) {
+                  t << "type totalPressure; p0 uniform " << c.pressure / flow_.density << "; value uniform " << c.pressure / flow_.density << ";";
+              } else {
+                  t << "type zeroGradient;";
+              }
+          });
+    if (flow_.turbulent) {
         const auto turbulence = [&](double value, std::string_view wall) {
             return [value, wall](Text& t, const FlowMesh::Patch& patch) {
                 switch (patch.kind) {
@@ -171,35 +204,37 @@ bool WriteFlowCase(const std::filesystem::path& folder, const FlowMesh& mesh, co
             };
         };
         Text startK;
-        startK << k;
+        startK << k_;
         Text startOmega;
-        startOmega << omega;
+        startOmega << omega_;
         Text startNut;
-        startNut << k / omega;
-        ok = ok && field("k", "volScalarField", "[0 2 -2 0 0 0 0]", startK, turbulence(k, "kqRWallFunction"));
-        ok = ok && field("omega", "volScalarField", "[0 0 -1 0 0 0 0]", startOmega, turbulence(omega, "omegaWallFunction"));
-        ok = ok && field("nut", "volScalarField", "[0 2 -1 0 0 0 0]", startNut, [&](Text& t, const FlowMesh::Patch& patch) {
-            t << "type " << (patch.kind == FlowBoundary::Wall ? "nutUSpaldingWallFunction" : "calculated") << "; value uniform "
-              << (patch.kind == FlowBoundary::Wall ? 0.0 : k / omega) << ";";
-        });
+        startNut << k_ / omega_;
+        ok_ = ok_ && Field("k", "volScalarField", "[0 2 -2 0 0 0 0]", startK, turbulence(k_, "kqRWallFunction"));
+        ok_ = ok_ && Field("omega", "volScalarField", "[0 0 -1 0 0 0 0]", startOmega, turbulence(omega_, "omegaWallFunction"));
+        ok_ = ok_ && Field("nut", "volScalarField", "[0 2 -1 0 0 0 0]", startNut, [&](Text& t, const FlowMesh::Patch& patch) {
+                  t << "type " << (patch.kind == FlowBoundary::Wall ? "nutUSpaldingWallFunction" : "calculated") << "; value uniform "
+                    << (patch.kind == FlowBoundary::Wall ? 0.0 : k_ / omega_) << ";";
+              });
     }
+}
 
+bool FlowCaseWriting::WriteSettings() {
     Text transport;
-    transport << "transportModel Newtonian;\nnu " << nu << ";\n";
-    ok = ok && Save(folder / "constant" / "transportProperties", "dictionary", transport);
+    transport << "transportModel Newtonian;\nnu " << nu_ << ";\n";
+    ok_ = ok_ && Save(folder_ / "constant" / "transportProperties", "dictionary", transport);
     Text model;
-    if (flow.turbulent) {
+    if (flow_.turbulent) {
         model << "simulationType RAS;\nRAS { RASModel kOmegaSST; turbulence on; printCoeffs off; }\n";
     } else {
         model << "simulationType laminar;\n";
     }
-    ok = ok && Save(folder / "constant" / "turbulenceProperties", "dictionary", model);
+    ok_ = ok_ && Save(folder_ / "constant" / "turbulenceProperties", "dictionary", model);
 
     Text control;
-    control << "application simpleFoam;\nstartFrom startTime;\nstartTime 0;\nstopAt endTime;\nendTime " << flow.iterations
+    control << "application simpleFoam;\nstartFrom startTime;\nstartTime 0;\nstopAt endTime;\nendTime " << flow_.iterations
             << ";\ndeltaT 1;\nwriteControl timeStep;\nwriteInterval " << kFlowInterval
             << ";\npurgeWrite 2;\nwriteFormat ascii;\nwritePrecision 8;\ntimeFormat general;\nrunTimeModifiable false;\n";
-    ok = ok && Save(folder / "system" / "controlDict", "dictionary", control);
+    ok_ = ok_ && Save(folder_ / "system" / "controlDict", "dictionary", control);
 
     Text schemes;
     schemes << "ddtSchemes { default steadyState; }\n"
@@ -209,7 +244,7 @@ bool WriteFlowCase(const std::filesystem::path& folder, const FlowMesh& mesh, co
                "    div((nuEff*dev2(T(grad(U))))) Gauss linear;\n}\n"
                "laplacianSchemes { default Gauss linear limited 0.5; }\ninterpolationSchemes { default linear; }\n"
                "snGradSchemes { default limited 0.5; }\nwallDist { method meshWave; }\n";
-    ok = ok && Save(folder / "system" / "fvSchemes", "dictionary", schemes);
+    ok_ = ok_ && Save(folder_ / "system" / "fvSchemes", "dictionary", schemes);
 
     Text solution;
     solution << "solvers\n{\n    p { solver GAMG; smoother GaussSeidel; tolerance 1e-12; relTol 0.05; }\n"
@@ -217,7 +252,13 @@ bool WriteFlowCase(const std::filesystem::path& folder, const FlowMesh& mesh, co
                 "SIMPLE\n{\n    consistent yes;\n    nNonOrthogonalCorrectors 1;\n"
                 "    residualControl { p 1e-4; U 1e-4; \"(k|omega)\" 1e-4; }\n}\n"
                 "relaxationFactors { equations { U 0.8; k 0.7; omega 0.7; } }\n";
-    return ok && Save(folder / "system" / "fvSolution", "dictionary", solution);
+    return ok_ && Save(folder_ / "system" / "fvSolution", "dictionary", solution);
+}
+
+} // namespace
+
+bool WriteFlowCase(const std::filesystem::path& folder, const FlowMesh& mesh, const FlowCase& flow) {
+    return FlowCaseWriting(folder, mesh, flow).Run();
 }
 
 } // namespace spark3d::simulation

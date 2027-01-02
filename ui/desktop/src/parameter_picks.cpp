@@ -12,6 +12,7 @@
 #include <QToolButton>
 
 #include <algorithm>
+#include <cstddef>
 #include <cstdlib>
 #include <functional>
 #include <utility>
@@ -88,6 +89,19 @@ protected:
         painter.drawComplexControl(QStyle::CC_ToolButton, option);
     }
 };
+
+/// When one item has come to those of the field and means the same as one of them, both go. True when they did.
+bool TakeOutTwin(const PickField& field, std::vector<viewport::SelectionInfo>& taken) {
+    if (!field.sameAs || taken.size() != field.items.size() + 1 || !std::equal(field.items.begin(), field.items.end(), taken.begin())) {
+        return false;
+    }
+    const auto twin = field.sameAs(field.items, taken.back());
+    if (twin) {
+        taken.pop_back();
+        taken.erase(taken.begin() + static_cast<std::ptrdiff_t>(*twin));
+    }
+    return twin.has_value();
+}
 
 } // namespace
 
@@ -245,6 +259,7 @@ void ParameterDialog::TakeSelection(const std::vector<viewport::SelectionInfo>& 
     if (taken == active_->items) {
         return;
     }
+    const bool isTakenOut = TakeOutTwin(*active_, taken);
     if (items.empty() && !active_->many && !active_->optional && !borrowed_) {
         emit FieldActivated(); // A click beside the model leaves what the command needs, and shows it again.
         return;
@@ -267,6 +282,9 @@ void ParameterDialog::TakeSelection(const std::vector<viewport::SelectionInfo>& 
         }
     }
     emit ValueChanged();
+    if (isTakenOut && active_) {
+        emit FieldActivated(); // The view still shows both.
+    }
 }
 
 } // namespace spark3d::ui::desktop

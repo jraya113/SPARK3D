@@ -16,6 +16,19 @@ namespace spark3d::document {
 /// The record of a session that holds its design views and positions.
 inline constexpr std::string_view kRepresentationsRecord = "representations";
 
+/// Where the picture of the model is cut open. The normals point to the side that is cut away.
+struct ViewSection {
+    enum class Kind {
+        Half,         // Cut at the first plane
+        Quarter,      // Only a quarter stays
+        ThreeQuarter, // Only a quarter is left out
+    };
+    Kind kind = Kind::Half;
+    kernel::Plane3 first{};
+    std::optional<kernel::Plane3> second{}; // Not for Half
+};
+[[nodiscard]] bool operator==(const ViewSection& a, const ViewSection& b);
+
 /// How to look at the model: what is visible, in which colors and from where. It changes no shape.
 struct DesignView {
     int id = 0;
@@ -23,6 +36,8 @@ struct DesignView {
     std::set<std::string> hiddenBodies;
     std::map<std::string, std::array<double, 3>> bodyColors; // On top of those of the document
     std::optional<PresentationCamera> camera;
+    std::optional<std::set<int>> annotations; // The IDs of those that it shows. All of them without a value
+    std::optional<ViewSection> section;
     bool isLocked = false; // Hiding a part or changing its color does not change the view.
 
     bool operator==(const DesignView&) const = default;
@@ -64,6 +79,8 @@ struct Representations {
 
 /// An unreadable record counts as empty.
 [[nodiscard]] Representations ReadRepresentations(const ICommandSession& session);
+/// The record as StoreRepresentations writes it, to change it together with another one.
+[[nodiscard]] std::string Serialize(const Representations& representations);
 /// One step for Undo.
 CommandResult StoreRepresentations(ICommandSession& session, const Representations& representations);
 

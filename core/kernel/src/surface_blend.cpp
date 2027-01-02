@@ -265,209 +265,284 @@ Out BlendEdges(const BlendRim& from, const BlendRim& to) {
     });
 }
 
-Out MatchEdge(const Shape& surface, int edge, const Shape& other, int otherEdge, const MatchSpec& spec) {
-    constexpr const char* kFailure = "The surface would cross itself. Try less smoothness or a longer reach";
-    return Guarded(kFailure, [&]() -> Out {
-        if (spec.reach < 0.05 || spec.reach > 1.0) {
-            return Out::Failure("The part that changes must be between 5 and 100 percent");
-        }
-        const TopoDS_Shape body = surface ? UnwrapShape(surface) : TopoDS_Shape();
-        const ShapeMap edges = SubShapes(body, TopAbs_EDGE);
-        if (edge < 0 || edge >= edges.Extent()) {
-            return Out::Failure("An edge is missing");
-        }
-        const auto own = BordersOf(body, TopoDS::Edge(edges(edge + 1)));
-        if (own.size() != 1) {
-            return Out::Failure("Select an open edge of a surface");
-        }
-        for (TopExp_Explorer it(own.front().face, TopAbs_VERTEX); it.More(); it.Next()) {
-            bool onEdge = false;
-            for (TopExp_Explorer end(own.front().edge, TopAbs_VERTEX); end.More(); end.Next()) {
-                onEdge = onEdge || end.Current().IsSame(it.Current());
-            }
-            if (!onEdge) {
-                continue;
-            }
-            for (TopExp_Explorer side(own.front().face, TopAbs_EDGE); side.More(); side.Next()) {
-                for (TopExp_Explorer end(side.Current(), TopAbs_VERTEX); end.More(); end.Next()) {
-                    if (end.Current().IsSame(it.Current()) && BordersOf(body, TopoDS::Edge(side.Current())).size() > 1) {
-                        return Out::Failure("Other faces are joined to the sides of this one, and would come apart");
-                    }
-                }
-            }
-        }
-        auto patch = PatchAt(own.front());
-        if (!patch) {
-            return Out::Failure(patch.error);
-        }
-        BlendRim rim{other, {otherEdge}, spec.smoothness, 1.0, spec.otherFace};
-        auto target = ChainOf(rim);
-        if (!target) {
-            return Out::Failure(target.error);
-        }
-        if (target.value.links.front().border.face.IsSame(own.front().face)) {
-            return Out::Failure("Select an edge of another surface");
-        }
-        const Geom_BSplineSurface& before = *patch.value.surface;
-        const bool closed = patch.value.closed;
-        if (!spec.nearest && closed != target.value.closed) {
-            return Out::Failure("One edge is closed and the other one is open. Use the nearest points instead");
-        }
-        // The places along the own edge, by length.
-        const occ::handle<Geom_Curve> border = before.VIso(0.0);
-        const GeomAdaptor_Curve borderCurve(border);
-        const double borderLength = GCPnts_AbscissaPoint::Length(borderCurve);
-        const auto partAt = [&](double u) { return GCPnts_AbscissaPoint::Length(borderCurve, 0.0, u) / borderLength; };
-        const auto spread = [&](const Chain& chain) {
-            double sum = 0.0;
-            for (int i = 0; i <= 24; ++i) {
-                const double u = i / 24.0;
-                sum += chain.PointAt(partAt(u)).SquareDistance(border->Value(u));
-            }
-            return sum;
-        };
-        Chain& goal = target.value;
-        if (!spec.nearest) {
-            Chain best = goal;
-            for (const bool turned : {false, true}) {
-                Chain one = goal;
-                if (turned) {
-                    one.Turn();
-                }
-                double step = one.IsRound() ? 1.0 / 48.0 : 0.0;
-                for (int i = 0; i < 48 && step > 0.0; ++i) {
-                    Chain moved = one;
-                    moved.shift = i * step;
-                    if (spread(moved) < spread(best)) {
-                        best = moved;
-                    }
-                }
-                if (spread(one) < spread(best)) {
-                    best = one;
-                }
-            }
-            for (double step = 1.0 / 96.0; best.IsRound() && step > 1.0e-7; step *= 0.5) {
-                for (const double way : {-step, step}) {
-                    Chain moved = best;
-                    moved.shift += way;
-                    if (spread(moved) < spread(best)) {
-                        best = moved;
-                    }
-                }
-            }
-            goal = best;
-        }
-        const Link& link = goal.links.front();
-        double first = 0.0;
-        double last = 0.0;
-        const occ::handle<Geom_Curve> line = BRep_Tool::Curve(link.border.edge, first, last);
-        std::string problem;
-        const auto placeOn = [&](double u) -> std::optional<double> {
-            if (!spec.nearest) {
-                const double part = closed ? partAt(u - std::floor(u)) : partAt(u);
-                return link.ParameterAt(goal.At(part, part).part);
-            }
-            const gp_Pnt at = border->Value(closed ? u - std::floor(u) : u);
-            const GeomAPI_ProjectPointOnCurve near(at, line, first, last);
-            double best = std::numeric_limits<double>::max();
-            double place = first;
-            if (near.NbPoints() > 0) {
-                best = near.LowerDistance();
-                place = near.LowerDistanceParameter();
-            }
-            for (const double end : {first, last}) {
-                const double distance = line->Value(end).Distance(at);
-                if (distance < best - 1.0e-7) {
-                    gp_Pnt there;
-                    gp_Vec run;
-                    line->D1(end, there, run);
-                    const gp_Vec way(there, at);
-                    if (way.Magnitude() > kSewing && std::abs(way.Dot(run)) > 1.0e-3 * way.Magnitude() * run.Magnitude()) {
-                        problem = "The other edge is too short for the nearest points. Use the whole edge instead";
-                        return std::nullopt;
-                    }
-                    best = distance;
-                    place = end;
-                }
-            }
-            return place;
-        };
+namespace {
 
-        // The surface as it is, with enough poles to be bent.
-        const int count = static_cast<int>(spec.smoothness) + 1;
-        occ::handle<Geom_BSplineSurface> fine = occ::down_cast<Geom_BSplineSurface>(before.Copy());
-        fine->IncreaseDegree(fine->UDegree(), std::max(fine->VDegree(), 2 * count - 1));
-        if (spec.reach < 1.0) {
-            fine->InsertVKnot(spec.reach, count, 1.0e-9, false);
+/// Moves the edge of a surface to another edge
+class EdgeMatching {
+public:
+    EdgeMatching(const Shape& surface, int edge, const Shape& other, int otherEdge, const MatchSpec& spec, const char* kFailure)
+        : surface_(surface), edge_(edge), other_(other), otherEdge_(otherEdge), spec_(spec), kFailure_(kFailure) {}
+
+    Out Run();
+
+private:
+    std::string ReadEdges();
+    void MatchDirections();
+    double PartAt(double u);
+    std::optional<double> PlaceOn(double u);
+    std::string FitBorder();
+    std::optional<Poles> CurveAt(double u);
+    Out MakeSurface();
+
+    const Shape& surface_;
+    int edge_;
+    const Shape& other_;
+    int otherEdge_;
+    const MatchSpec& spec_;
+    const char* kFailure_;
+    TopoDS_Shape body_;
+    std::vector<FaceBorder> own_;
+    Result<Patch> patch_;
+    Result<blending::Chain> target_;
+    const Geom_BSplineSurface* before_ = nullptr;
+    bool closed_ = false;
+    occ::handle<Geom_Curve> border_;
+    GeomAdaptor_Curve borderCurve_;
+    double borderLength_ = 0.0;
+    Chain* goal_ = nullptr;
+    const Link* link_ = nullptr;
+    double first_ = 0.0;
+    double last_ = 0.0;
+    occ::handle<Geom_Curve> line_;
+    std::string problem_;
+    int count_ = 0;
+    occ::handle<Geom_BSplineSurface> fine_;
+    double reach_ = 0.0;
+    std::vector<std::vector<double>> shares_;
+};
+
+Out EdgeMatching::Run() {
+    {
+        if (const std::string problem = ReadEdges(); !problem.empty()) {
+            return Out::Failure(problem);
         }
-        const double reach = spec.reach < 1.0 ? spec.reach : 1.0;
-        const auto shares = Shares(*fine, count, reach);
-        if (static_cast<int>(shares.front().size()) != fine->NbVPoles()) {
-            return Out::Failure(kFailure);
+        MatchDirections();
+        if (const std::string problem = FitBorder(); !problem.empty()) {
+            return Out::Failure(problem);
         }
-        const auto curveAt = [&](double u) -> std::optional<Poles> {
-            const double at = closed ? u - std::floor(u) : u;
-            const occ::handle<Geom_BSplineCurve> across = occ::down_cast<Geom_BSplineCurve>(fine->UIso(at));
-            Poles poles;
-            for (int k = 1; k <= across->NbPoles(); ++k) {
-                poles.push_back(across->Pole(k));
+        return MakeSurface();
+    }
+}
+
+std::string EdgeMatching::ReadEdges() {
+    if (spec_.reach < 0.05 || spec_.reach > 1.0) {
+        return "The part that changes must be between 5 and 100 percent";
+    }
+    body_ = surface_ ? UnwrapShape(surface_) : TopoDS_Shape();
+    const ShapeMap edges = SubShapes(body_, TopAbs_EDGE);
+    if (edge_ < 0 || edge_ >= edges.Extent()) {
+        return "An edge is missing";
+    }
+    own_ = BordersOf(body_, TopoDS::Edge(edges(edge_ + 1)));
+    if (own_.size() != 1) {
+        return "Select an open edge of a surface";
+    }
+    for (TopExp_Explorer it(own_.front().face, TopAbs_VERTEX); it.More(); it.Next()) {
+        bool onEdge = false;
+        for (TopExp_Explorer end(own_.front().edge, TopAbs_VERTEX); end.More(); end.Next()) {
+            onEdge = onEdge || end.Current().IsSame(it.Current());
+        }
+        if (!onEdge) {
+            continue;
+        }
+        for (TopExp_Explorer side(own_.front().face, TopAbs_EDGE); side.More(); side.Next()) {
+            for (TopExp_Explorer end(side.Current(), TopAbs_VERTEX); end.More(); end.Next()) {
+                if (end.Current().IsSame(it.Current()) && BordersOf(body_, TopoDS::Edge(side.Current())).size() > 1) {
+                    return "Other faces are joined to the sides of this one, and would come apart";
+                }
             }
-            const auto parameter = placeOn(u);
-            const auto point = parameter ? link.border.At(*parameter) : std::nullopt;
-            if (!point) {
+        }
+    }
+    patch_ = PatchAt(own_.front());
+    if (!patch_) {
+        return patch_.error;
+    }
+    BlendRim rim{other_, {otherEdge_}, spec_.smoothness, 1.0, spec_.otherFace};
+    target_ = ChainOf(rim);
+    if (!target_) {
+        return target_.error;
+    }
+    if (target_.value.links.front().border.face.IsSame(own_.front().face)) {
+        return "Select an edge of another surface";
+    }
+    before_ = &*patch_.value.surface;
+    closed_ = patch_.value.closed;
+    if (!spec_.nearest && closed_ != target_.value.closed) {
+        return "One edge is closed and the other one is open. Use the nearest points instead";
+    }
+    return {};
+}
+
+void EdgeMatching::MatchDirections() {
+    // The places along the own edge, by length.
+    border_ = before_->VIso(0.0);
+    borderCurve_ = GeomAdaptor_Curve(border_);
+    borderLength_ = GCPnts_AbscissaPoint::Length(borderCurve_);
+    const auto spread = [&](const Chain& chain) {
+        double sum = 0.0;
+        for (int i = 0; i <= 24; ++i) {
+            const double u = i / 24.0;
+            sum += chain.PointAt(PartAt(u)).SquareDistance(border_->Value(u));
+        }
+        return sum;
+    };
+    goal_ = &target_.value;
+    if (!spec_.nearest) {
+        Chain best = (*goal_);
+        for (const bool turned : {false, true}) {
+            Chain one = (*goal_);
+            if (turned) {
+                one.Turn();
+            }
+            double step = one.IsRound() ? 1.0 / 48.0 : 0.0;
+            for (int i = 0; i < 48 && step > 0.0; ++i) {
+                Chain moved = one;
+                moved.shift = i * step;
+                if (spread(moved) < spread(best)) {
+                    best = moved;
+                }
+            }
+            if (spread(one) < spread(best)) {
+                best = one;
+            }
+        }
+        for (double step = 1.0 / 96.0; best.IsRound() && step > 1.0e-7; step *= 0.5) {
+            for (const double way : {-step, step}) {
+                Chain moved = best;
+                moved.shift += way;
+                if (spread(moved) < spread(best)) {
+                    best = moved;
+                }
+            }
+        }
+        (*goal_) = best;
+    }
+    link_ = &goal_->links.front();
+    line_ = BRep_Tool::Curve(link_->border.edge, first_, last_);
+}
+
+double EdgeMatching::PartAt(double u) {
+    return GCPnts_AbscissaPoint::Length(borderCurve_, 0.0, u) / borderLength_;
+}
+
+std::optional<double> EdgeMatching::PlaceOn(double u) {
+    if (!spec_.nearest) {
+        const double part = closed_ ? PartAt(u - std::floor(u)) : PartAt(u);
+        return link_->ParameterAt(goal_->At(part, part).part);
+    }
+    const gp_Pnt at = border_->Value(closed_ ? u - std::floor(u) : u);
+    const GeomAPI_ProjectPointOnCurve near(at, line_, first_, last_);
+    double best = std::numeric_limits<double>::max();
+    double place = first_;
+    if (near.NbPoints() > 0) {
+        best = near.LowerDistance();
+        place = near.LowerDistanceParameter();
+    }
+    for (const double end : {first_, last_}) {
+        const double distance = line_->Value(end).Distance(at);
+        if (distance < best - 1.0e-7) {
+            gp_Pnt there;
+            gp_Vec run;
+            line_->D1(end, there, run);
+            const gp_Vec way(there, at);
+            if (way.Magnitude() > kSewing && std::abs(way.Dot(run)) > 1.0e-3 * way.Magnitude() * run.Magnitude()) {
+                problem_ = "The other edge is too short for the nearest points. Use the whole edge instead";
                 return std::nullopt;
             }
-            gp_Pnt start;
-            std::array<gp_Vec, 3> have;
-            across->D3(0.0, start, have[0], have[1], have[2]);
-            std::vector<gp_Vec> change;
-            if (spec.smoothness != Smoothness::Touching) {
-                // Keeps its speed and its slant along the edge.
-                const double slant = have[0].Dot(gp_Vec(point->along));
-                const double rest = std::sqrt(std::max(0.0, have[0].SquareMagnitude() - slant * slant));
-                const gp_Vec way = gp_Vec(point->along) * slant + gp_Vec(point->ahead) * rest;
-                const auto want = point->spot.Follow(way, have[1], have[2]);
-                for (int k = 0; k + 1 < count; ++k) {
-                    change.push_back(want[static_cast<std::size_t>(k)] - have[static_cast<std::size_t>(k)]);
-                }
-            }
-            const gp_Vec move(start, point->spot.at);
-            const auto offsets = FirstPoles(gp_Pnt().Translated(move), change, fine->VDegree(), reach);
-            for (std::size_t i = 0; i < offsets.size(); ++i) {
-                for (std::size_t k = 0; k < poles.size(); ++k) {
-                    poles[k].Translate(gp_Vec(gp_Pnt(), offsets[i]) * shares[i][k]);
-                }
-            }
-            return poles;
-        };
-        AcrossKnots across;
-        across.degree = fine->VDegree();
-        across.values.clear();
-        across.counts.clear();
-        for (int k = 1; k <= fine->NbVKnots(); ++k) {
-            across.values.push_back(fine->VKnot(k));
-            across.counts.push_back(fine->VMultiplicity(k));
+            best = distance;
+            place = end;
         }
-        const auto made = Skin(curveAt, closed, across);
-        if (made.IsNull()) {
-            return Out::Failure(problem.empty() ? "The edges are too uneven to be matched" : problem);
+    }
+    return place;
+}
+
+std::string EdgeMatching::FitBorder() {
+    // The surface as it is, with enough poles to be bent.
+    count_ = static_cast<int>(spec_.smoothness) + 1;
+    fine_ = occ::down_cast<Geom_BSplineSurface>(before_->Copy());
+    fine_->IncreaseDegree(fine_->UDegree(), std::max(fine_->VDegree(), 2 * count_ - 1));
+    if (spec_.reach < 1.0) {
+        fine_->InsertVKnot(spec_.reach, count_, 1.0e-9, false);
+    }
+    reach_ = spec_.reach < 1.0 ? spec_.reach : 1.0;
+    shares_ = Shares(*fine_, count_, reach_);
+    if (static_cast<int>(shares_.front().size()) != fine_->NbVPoles()) {
+        return kFailure_;
+    }
+    return {};
+}
+
+std::optional<Poles> EdgeMatching::CurveAt(double u) {
+    const double at = closed_ ? u - std::floor(u) : u;
+    const occ::handle<Geom_BSplineCurve> across = occ::down_cast<Geom_BSplineCurve>(fine_->UIso(at));
+    Poles poles;
+    for (int k = 1; k <= across->NbPoles(); ++k) {
+        poles.push_back(across->Pole(k));
+    }
+    const auto parameter = PlaceOn(u);
+    const auto point = parameter ? link_->border.At(*parameter) : std::nullopt;
+    if (!point) {
+        return std::nullopt;
+    }
+    gp_Pnt start;
+    std::array<gp_Vec, 3> have;
+    across->D3(0.0, start, have[0], have[1], have[2]);
+    std::vector<gp_Vec> change;
+    if (spec_.smoothness != Smoothness::Touching) {
+        // Keeps its speed and its slant along the edge.
+        const double slant = have[0].Dot(gp_Vec(point->along));
+        const double rest = std::sqrt(std::max(0.0, have[0].SquareMagnitude() - slant * slant));
+        const gp_Vec way = gp_Vec(point->along) * slant + gp_Vec(point->ahead) * rest;
+        const auto want = point->spot.Follow(way, have[1], have[2]);
+        for (int k = 0; k + 1 < count_; ++k) {
+            change.push_back(want[static_cast<std::size_t>(k)] - have[static_cast<std::size_t>(k)]);
         }
-        TopoDS_Shape face = FaceFrom(made);
-        if (face.IsNull()) {
-            return Out::Failure(kFailure);
+    }
+    const gp_Vec move(start, point->spot.at);
+    const auto offsets = FirstPoles(gp_Pnt().Translated(move), change, fine_->VDegree(), reach_);
+    for (std::size_t i = 0; i < offsets.size(); ++i) {
+        for (std::size_t k = 0; k < poles.size(); ++k) {
+            poles[k].Translate(gp_Vec(gp_Pnt(), offsets[i]) * shares_[i][k]);
         }
-        if (patch.value.turned != (own.front().face.Orientation() == TopAbs_REVERSED)) {
-            face.Reverse();
+    }
+    return poles;
+}
+
+Out EdgeMatching::MakeSurface() {
+    AcrossKnots across;
+    across.degree = fine_->VDegree();
+    across.values.clear();
+    across.counts.clear();
+    for (int k = 1; k <= fine_->NbVKnots(); ++k) {
+        across.values.push_back(fine_->VKnot(k));
+        across.counts.push_back(fine_->VMultiplicity(k));
+    }
+    const auto made = Skin([this](double u) { return CurveAt(u); }, closed_, across);
+    if (made.IsNull()) {
+        return Out::Failure(problem_.empty() ? "The edges are too uneven to be matched" : problem_);
+    }
+    TopoDS_Shape face = FaceFrom(made);
+    if (face.IsNull()) {
+        return Out::Failure(kFailure_);
+    }
+    if (patch_.value.turned != (own_.front().face.Orientation() == TopAbs_REVERSED)) {
+        face.Reverse();
+    }
+    std::vector<TopoDS_Shape> parts{face};
+    const ShapeMap faces = SubShapes(body_, TopAbs_FACE);
+    for (int i = 1; i <= faces.Extent(); ++i) {
+        if (!faces(i).IsSame(own_.front().face)) {
+            parts.push_back(faces(i));
         }
-        std::vector<TopoDS_Shape> parts{face};
-        const ShapeMap faces = SubShapes(body, TopAbs_FACE);
-        for (int i = 1; i <= faces.Extent(); ++i) {
-            if (!faces(i).IsSame(own.front().face)) {
-                parts.push_back(faces(i));
-            }
-        }
-        return Sewn(parts, kFailure);
-    });
+    }
+    return Sewn(parts, kFailure_);
+}
+
+} // namespace
+
+Out MatchEdge(const Shape& surface, int edge, const Shape& other, int otherEdge, const MatchSpec& spec) {
+    constexpr const char* kFailure = "The surface would cross itself. Try less smoothness or a longer reach";
+    return Guarded(kFailure, [&]() { return EdgeMatching(surface, edge, other, otherEdge, spec, kFailure).Run(); });
 }
 
 } // namespace spark3d::kernel

@@ -1,6 +1,7 @@
-; What the installers of SPARK3D and of Spark Vault share. Before this file, they define
+; What the installers of Spark Designer and of Spark Vault share. Before this file, they define
 ;   APP      the name of the program
 ;   PROGRAM  its file
+;   OLD_APP, OLD_PROGRAM  only for a program that had another name before
 ;   ABOUT    a sentence that says what it is
 ;   PACKED_ONE_BY_ONE  only for a program with more than 2 GB of files
 ;   APART    only for files that have a section of their own: what File needs to leave them out
@@ -33,6 +34,9 @@ SetCompressorDictSize 32
 !include "x64.nsh"
 
 !define UNINSTALL_KEY "Software\Microsoft\Windows\CurrentVersion\Uninstall\${APP}"
+!ifdef OLD_APP
+    !define OLD_UNINSTALL_KEY "Software\Microsoft\Windows\CurrentVersion\Uninstall\${OLD_APP}"
+!endif
 !define CLASSES "Software\Classes"
 !define RUNTIME_KEY "SOFTWARE\Microsoft\VisualStudio\14.0\VC\Runtimes\x64"
 !define RUNTIME_URL "https://aka.ms/vc14/vc_redist.x64.exe"
@@ -82,6 +86,11 @@ VIAddVersionKey "LegalCopyright" "GPL-3.0-only"
         ${If} $IsUpdate == 1
         ${AndIf} ${FileExists} "$INSTDIR\${PROGRAM}"
             Exec '"$INSTDIR\${PROGRAM}"'
+        !ifdef OLD_APP
+        ${ElseIf} $IsUpdate == 1
+        ${AndIf} ${FileExists} "$INSTDIR\${OLD_PROGRAM}"
+            Exec '"$INSTDIR\${OLD_PROGRAM}"'
+        !endif
         ${EndIf}
     !endif
 !macroend
@@ -126,9 +135,8 @@ Function CheckFolder
     RMDir "$INSTDIR" ; Only when it is empty.
 FunctionEnd
 
-; In the section with the program: removes an earlier version and puts this one in its place.
-!macro PutFiles
-    ReadRegStr $1 HKCU "${UNINSTALL_KEY}" "InstallLocation"
+!macro RemoveEarlier KEY
+    ReadRegStr $1 HKCU "${KEY}" "InstallLocation"
     ${If} $1 != ""
     ${AndIf} ${FileExists} "$1\Uninstall.exe"
         !insertmacro WaitUntilClosed "$1"
@@ -143,6 +151,15 @@ FunctionEnd
         Delete "$1\Uninstall.exe" ; It cannot delete itself when it runs in its own folder.
         RMDir "$1"
     ${EndIf}
+!macroend
+
+; In the section with the program: removes an earlier version and puts this one in its place.
+!macro PutFiles
+    !insertmacro RemoveEarlier "${UNINSTALL_KEY}"
+    !ifdef OLD_APP
+        !insertmacro RemoveEarlier "${OLD_UNINSTALL_KEY}"
+        DeleteRegKey HKCU "${OLD_UNINSTALL_KEY}" ; Also when its files were gone already.
+    !endif
     !insertmacro WaitUntilClosed "$INSTDIR"
 
     SetOutPath "$INSTDIR"
@@ -157,7 +174,7 @@ FunctionEnd
     WriteRegStr HKCU "${UNINSTALL_KEY}" "DisplayName" "${APP}"
     WriteRegStr HKCU "${UNINSTALL_KEY}" "DisplayVersion" "${VERSION}"
     WriteRegStr HKCU "${UNINSTALL_KEY}" "DisplayIcon" "$INSTDIR\${PROGRAM},0"
-    WriteRegStr HKCU "${UNINSTALL_KEY}" "Publisher" "SPARK3D"
+    WriteRegStr HKCU "${UNINSTALL_KEY}" "Publisher" "Spark Designer contributors"
     WriteRegStr HKCU "${UNINSTALL_KEY}" "InstallLocation" "$INSTDIR"
     WriteRegStr HKCU "${UNINSTALL_KEY}" "UninstallString" '"$INSTDIR\Uninstall.exe"'
     WriteRegStr HKCU "${UNINSTALL_KEY}" "QuietUninstallString" '"$INSTDIR\Uninstall.exe" /S'
@@ -175,6 +192,21 @@ FunctionEnd
 
     Delete "$SMPROGRAMS\${APP}.lnk"
     Delete "$DESKTOP\${APP}.lnk"
+!macroend
+
+!macro WaitForEnd PROGRAM
+    ${For} $2 1 120
+        ${IfNot} ${FileExists} "$INSTDIR\${PROGRAM}"
+            ${Break}
+        ${EndIf}
+        ClearErrors
+        FileOpen $1 "$INSTDIR\${PROGRAM}" a
+        ${IfNot} ${Errors}
+            FileClose $1
+            ${Break}
+        ${EndIf}
+        Sleep 500
+    ${Next}
 !macroend
 
 ; After the section with the program
@@ -197,6 +229,19 @@ Function .onInit
     ${AndIfNot} ${FileExists} "$DESKTOP\${APP}.lnk"
         !insertmacro UnselectSection ${SectionDesktop}
     ${EndIf}
+    !ifdef OLD_APP
+        ReadRegStr $1 HKCU "${OLD_UNINSTALL_KEY}" "InstallLocation"
+        ${If} $0 == ""
+        ${AndIf} $1 != ""
+            ${IfNot} ${FileExists} "$DESKTOP\${OLD_APP}.lnk"
+                !insertmacro UnselectSection ${SectionDesktop}
+            ${EndIf}
+            ; It stays in its folder, because tasks of Windows may start the server of a vault from there.
+            ${If} $INSTDIR == "$LOCALAPPDATA\Programs\${APP}"
+                StrCpy $INSTDIR $1
+            ${EndIf}
+        ${EndIf}
+    !endif
     !ifmacrodef OnStart
         !insertmacro OnStart
     !endif
@@ -208,18 +253,10 @@ Function .onInit
     ${IfNot} ${Errors}
         StrCpy $IsUpdate 1
         ; Up to a minute, because saving the settings and ending the calculations can take a while.
-        ${For} $2 1 120
-            ${IfNot} ${FileExists} "$INSTDIR\${PROGRAM}"
-                ${Break}
-            ${EndIf}
-            ClearErrors
-            FileOpen $1 "$INSTDIR\${PROGRAM}" a
-            ${IfNot} ${Errors}
-                FileClose $1
-                ${Break}
-            ${EndIf}
-            Sleep 500
-        ${Next}
+        !insertmacro WaitForEnd "${PROGRAM}"
+        !ifdef OLD_APP
+            !insertmacro WaitForEnd "${OLD_PROGRAM}"
+        !endif
     ${EndIf}
 FunctionEnd
 

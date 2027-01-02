@@ -361,7 +361,7 @@ TEST_F(DesktopBuildingTest, ACollisionBecomesAnIssueForOtherPrograms) {
     ASSERT_EQ(issues.size(), 1U);
     EXPECT_EQ(issues[0].title, shown.toStdString());
     EXPECT_EQ(issues[0].kind, "Clash");
-    EXPECT_EQ(issues[0].author, "SPARK3D"); // Nobody typed a name, and the file needs one.
+    EXPECT_EQ(issues[0].author, "Spark Designer"); // Nobody typed a name, and the file needs one.
 }
 
 TEST_F(DesktopBuildingTest, RequirementsNameThePartsThatDoNotFit) {

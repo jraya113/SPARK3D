@@ -61,8 +61,8 @@ void DesktopWorkspace::ApplyOptions(const AppOptions& options) {
     const AppOptions before = Options();
     SaveAppOptions(options);
     options_ = std::make_shared<AppOptions>(options);
-    if (options.dark != before.dark) {
-        ApplyTheme(options.dark);
+    if (options.theme != before.theme) {
+        ApplyTheme(options.theme);
     }
     if (options.style != CurrentStyle()) {
         ChooseStyle(options.style);

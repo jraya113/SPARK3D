@@ -17,7 +17,7 @@ using json = nlohmann::json;
 std::string BimMeshReports::ExportSceneMtl(const RenderScene& scene) {
     std::ostringstream out;
     out << std::fixed << std::setprecision(3);
-    out << "# SPARK3D Wavefront Material Library\n";
+    out << "# Spark Designer Wavefront Material Library\n";
     std::set<std::string> seen;
     for (const auto& node : scene.nodes) {
         if (!seen.insert(node.globalId).second) continue;

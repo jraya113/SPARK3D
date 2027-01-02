@@ -1,8 +1,8 @@
 #!/usr/bin/env python3
-"""Draws the SPARK3D logo, the app icons and the side picture of the Windows installer as SVG files.
+"""Draws the Spark Designer logo, the app icons and the side picture of the Windows installer as SVG files.
 
-The word SPARK is gold on royal blue. A symbol follows it that reads as 3D: two bursts of sparks start
-on the straight edge of a D. Fine sparks and small bursts form its round edge, which is the right side of a 3 too. Only shapes and gradients that Qt's SVG reader knows are used.
+The name is gold on royal blue, with a spark in its A. The icon is the frame of a cube with a spark at its front corner.
+Only shapes and gradients that Qt's SVG reader knows are used.
 """
 import math
 import pathlib
@@ -16,8 +16,9 @@ EDGE = "#0c1f66"
 SMALL_BLUE = "#2450cc"
 
 
-# The space after each letter
+# The space after each letter of SPARK, and after the others
 GAPS = {"S": 16, "P": 1, "A": 12, "R": 13, "K": 14}
+GAP = 14
 
 # Where thick lines end, and in which direction. The dark edge goes a little farther there.
 ENDS = {
@@ -25,6 +26,8 @@ ENDS = {
     "P": [(11, 100, 0, 1)],
     "R": [(11, 100, 0, 1)],
     "K": [(11, 0, 0, -1), (11, 100, 0, 1)],
+    "G": [(68, 33, 0.28, 0.96), (43, 57, -1, 0)],
+    "U": [(11, 0, 0, -1), (65, 0, 0, -1)],
 }
 
 
@@ -42,6 +45,15 @@ LETTERS = {
     "A": (88, "", "M31 0 H57 L89 100 H65 L59.500 82 H28.500 L23 100 H-1 Z M44 27 L34.500 62 H53.500 Z"),
     "R": (76, P_LINE, "M27 58 L51 54 L77 100 H51 Z"),
     "K": (82, "M11 0 V100", "M20 47 L54 0 H81 L47 45 L84 100 H57 L32.500 63 L20 79 Z"),
+    "D": (78, "M11 11 H34 C55 11 67 26 67 50 C67 74 55 89 34 89 H11 Z", ""),
+    "E": (66, "", "M0 0 H60 V22 H22 V39 H54 V60 H22 V78 H61 V100 H0 Z"),
+    "I": (22, "", "M0 0 H22 V100 H0 Z"),
+    "G": (80, "M68 33 C64 18 54 11 41 11 C22 11 12 26 12 50 C12 74 22 89 42 89 C55 89 65 82 68 71 V57 H43", ""),
+    "N": (80, "", "M0 0 H24 L56 58 V0 H78 V100 H55 L22 41 V100 H0 Z"),
+    "V": (88, "", "M-1 0 H23 L44 68 L65 0 H89 L57 100 H31 Z"),
+    "U": (76, "M11 0 V62 C11 80 21 89 38 89 C55 89 65 80 65 62 V0", ""),
+    "L": (58, "", "M0 0 H22 V78 H58 V100 H0 Z"),
+    "T": (72, "", "M0 0 H72 V22 H47 V100 H25 V22 H0 Z"),
 }
 
 
@@ -52,63 +64,6 @@ def polygon(points):
 def star(x, y, s):
     q = s * 0.16
     return polygon([(x, y - s), (x + q, y - q), (x + s, y), (x + q, y + q), (x, y + s), (x - q, y + q), (x - s, y), (x - q, y - q)])
-
-
-BURST = (4, 27)  # Where the upper burst starts, on the straight edge. The lower one is its mirror image.
-MARK_WIDTH = 98
-BAR = 49.4  # Where the sparks of the upper burst end that form the middle bar of the 3
-
-
-def edge_line():
-    """The line where the sparks of the upper burst end: top, round edge and middle bar, as many short steps."""
-    line = [(x, 0) for x in range(47)]
-    for i in range(1, 181):
-        y = i * 50 / 180
-        if y <= BAR:  # The round edge steps back a little in the middle.
-            line.append((46 + 50 * math.sqrt(1 - ((y - 50) / 50) ** 2) - 4 * math.exp(-(((y - 50) / 11) ** 2)), y))
-    right = line[-1][0]
-    steps = int(right - 38)
-    return line + [(right - (right - 38) * k / steps, BAR) for k in range(1, steps + 1)]
-
-
-def from_burst(point, further=0.0, aside=0.0):
-    """The point moved away from the start of the burst, and across that direction."""
-    dx, dy = point[0] - BURST[0], point[1] - BURST[1]
-    d = math.hypot(dx, dy)
-    return point[0] + (dx * further - dy * aside) / d, point[1] + (dy * further + dx * aside) / d
-
-
-class Edge:
-    """The line where the sparks end, measured along its way: the outer edge first, then the middle bar."""
-
-    def __init__(self):
-        self.line = edge_line()
-        self.ways = [0]
-        for a, b in zip(self.line, self.line[1:]):
-            self.ways.append(self.ways[-1] + math.dist(a, b))
-        self.bar = self.ways[max(i for i, q in enumerate(self.line) if q[1] < BAR - 0.01)]  # The middle bar starts here.
-        self.end = self.ways[-1]
-
-    def at(self, way):
-        i = max(1, next((k for k, w in enumerate(self.ways) if w >= way), len(self.ways) - 1))
-        k = max(0, min(1, (way - self.ways[i - 1]) / (self.ways[i] - self.ways[i - 1])))
-        return tuple(a + (b - a) * k for a, b in zip(self.line[i - 1], self.line[i]))
-
-    def inside(self, point, depth):
-        """The point on the way back to the burst that is this deep inside the edge."""
-        back = 0
-        while back < math.dist(point, BURST) - 5 and min(math.dist(from_burst(point, -back), q) for q in self.line[::3]) < depth:
-            back += 0.6
-        return from_burst(point, -back)
-
-
-def spark(start, end, width, widest=0.68):
-    """A streak that is thin at both ends."""
-    dx, dy = end[0] - start[0], end[1] - start[1]
-    d = math.hypot(dx, dy) or 1
-    x, y = start[0] + dx * widest, start[1] + dy * widest
-    nx, ny = -dy / d * width / 2, dx / d * width / 2
-    return [start, (x + nx, y + ny), end, (x - nx, y - ny)]
 
 
 def small_burst(middle, r, rays, thickness, chance):
@@ -122,77 +77,16 @@ def small_burst(middle, r, rays, thickness, chance):
     return points
 
 
-def edge_sparks(edge, chance):
-    """The fine sparks of the edge, in two shades."""
-    shades, count = ([], []), 74
-    for i in range(count):
-        way = edge.end * (i + 0.5 + 0.5 * (chance.random() - 0.5)) / count
-        end, in_bar = edge.at(way), way > edge.bar
-        depth = 14 * (0.36 if in_bar else 1) * (0.75 + 0.6 * chance.random())
-        further = 0.3 if in_bar else 5 * chance.random() ** 2 - 1
-        shades[i % 2].append(spark(edge.inside(end, depth), from_burst(end, further), 1.9 * (0.8 + 0.5 * chance.random())))
-    return shades
-
-
-def burst_places(edge, chance):
-    """Middle and size of the small bursts on the outer edge and on the middle bar."""
-    places = []
-    for i in range(9):
-        middle = from_burst(edge.at(2 + (edge.bar - 4) * i / 8), -1.68)
-        places.append((middle, 12 * (1 if i % 2 else 0.78) * (0.9 + 0.2 * chance.random())))
-    for i in range(3):
-        x, y = edge.at(edge.end - 2 - (edge.end - edge.bar - 12) * i / 2.6)
-        places.append(((x, y - 3.2), 12 * (0.72 if i else 0.8)))
-    return places
-
-
-def flying_sparks(edge, chance):
-    """Tiny sparks outside the edge, and long ones from the start of the burst."""
-    tiny, long = [], []
-    for i in range(11):
-        x, y = from_burst(edge.at(edge.bar * (i + 0.6) / 11), 6 + 5 * chance.random())
-        s = 0.7 + 0.7 * chance.random()
-        tiny.append([(x - s, y), (x, y - s), (x + s, y), (x, y + s)])
-    for i in range(9):
-        a = math.radians(-62 + i * 130 / 8)
-        d = (20 if abs(a) > 0.75 else 52) * (0.65 + 0.5 * chance.random())
-        long.append(spark(BURST, (BURST[0] + d * math.cos(a), BURST[1] + d * math.sin(a)), 1.3, 0.35))
-    return tiny, long
-
-
-def twice(shapes):
-    """The shapes and their mirror images below."""
-    return " ".join(polygon(q) + " " + polygon([(x, 100 - y) for x, y in q]) for q in shapes)
-
-
 def filled(path, fill, dark=0):
     """A filled path. With dark, a dark edge of that width lies behind it."""
     edge = f'<path d="{path}" fill="{EDGE}" stroke="{EDGE}" stroke-width="{dark}" stroke-linejoin="round"/>' if dark else ""
     return edge + f'<path d="{path}" fill="{fill}"/>'
 
 
-def burst_stars(size):
-    return filled(f"{star(*BURST, size)} {star(BURST[0], 100 - BURST[1], size)}", "#ffffff")
-
-
-def mark_svg():
-    """The 3 and the D that share their round edge of sparks."""
-    chance = random.Random(4)  # The same drawing every time
-    edge = Edge()
-    dim, bright = edge_sparks(edge, chance)
-    places = burst_places(edge, chance)
-    tiny, long = flying_sparks(edge, chance)
-    bursts = [small_burst(middle, r, 16, 0.16, chance) for middle, r in places]
-    cores = [small_burst(middle, r * 0.42, 8, 0.25, chance) for middle, r in places]
-    behind = f'<path d="{twice(dim + bright + bursts)}" fill="{EDGE}" stroke="{EDGE}" stroke-width="1.8" stroke-linejoin="round"/>'
-    return (filled(polygon([(0, -1), (6, 2), (6, 98), (0, 101)]), "url(#gold)", 3) + filled(twice(long), "#ffd54a") + behind
-            + filled(twice(dim), "#f3b51c") + filled(twice(bright), "#ffd95a") + filled(twice(bursts), "#fff3b4")
-            + filled(twice(cores), "#ffffff") + filled(twice(tiny), "#ffe27a") + burst_stars(11))
-
-
-def word():
+def letters(text, gaps=None):
+    """A word in gold letters with dark edges, and its width."""
     x, back, front = 0, [], []
-    for letter in "SPARK":
+    for letter in text:
         advance, line, shape = LETTERS[letter]
         b = f = ""
         if line:
@@ -205,8 +99,45 @@ def word():
             f += f'<path d="{shape}" fill="url(#gold)" fill-rule="evenodd"/>'
         back.append(f'<g transform="translate({x} 0)">{b}</g>')
         front.append(f'<g transform="translate({x} 0)">{f}</g>')
-        x += advance + GAPS[letter]
-    return "".join(back) + "".join(front) + f'<g transform="translate({x} 0)">{mark_svg()}</g>', x + MARK_WIDTH
+        x += advance + (gaps or GAPS).get(letter, GAP)
+    return "".join(back) + "".join(front), x - (gaps or GAPS).get(text[-1], GAP)
+
+
+BRAND = 0.74  # SPARK is the brand, and smaller than the name of the program below it.
+LINE = 100 * BRAND + 26  # From the top of SPARK to the top of the line below
+
+
+A_LEFT = 72 + 16 + 70 + 1  # Where the A of SPARK starts
+
+
+def rays(middle, lengths, between):
+    """The outline of a spark with a ray for each length, and the depth of the notches between them."""
+    points = []
+    for k, length in enumerate(lengths):
+        for r, turn in ((length, k), (between, k + 0.5)):
+            angle = turn * 2 * math.pi / len(lengths)
+            points.append((middle[0] + r * math.sin(angle), middle[1] - r * math.cos(angle)))
+    return polygon(points)
+
+
+def spark_in_a():
+    """The spark in the opening of the A: long rays up, down and to the sides, and short ones between them."""
+    return f'<g transform="translate({A_LEFT} 0)">{filled(rays((44, 51), [41, 13, 23, 13] * 4, 6.5), "#ffffff", 4)}</g>'
+
+
+def name_of(program, gaps):
+    """SPARK with a spark in its A, above the name of a program. Also the width."""
+    below, width = letters(program, gaps)
+    return (f'<g transform="translate(1 0) scale({BRAND})">{letters("SPARK")[0]}{spark_in_a()}</g>'
+            f'<g transform="translate(0 {LINE:g})">{below}</g>', width)
+
+
+def name():
+    return name_of("DESIGNER", {"D": 13, "E": 12, "G": 14, "N": 14, "S": 15, "I": 15})
+
+
+def vault_name():
+    return name_of("VAULT", {"V": -8, "A": 8, "L": 4})
 
 
 def defs(height):
@@ -214,50 +145,49 @@ def defs(height):
 
 
 def logo():
-    body, width = word()
-    mx, my = 36, 32
-    w, h = width + 2 * mx + 6, 100 + 2 * my
+    body, width = name()
+    mx, my = 36, 30
+    w, h = width + 2 * mx + 6, round(LINE + 100 + 2 * my)
     return (f'<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 {w} {h}" width="{w}" height="{h}">{defs(h)}'
             f'<rect width="{w}" height="{h}" rx="18" fill="url(#blue)"/><g transform="translate({mx} {my})">{body}</g></svg>\n')
 
 
-def small_mark():
-    """The symbol for icons of less than 56 pixels, where fine sparks blur: the same edge from a few strong spikes."""
-    edge, spikes, count = Edge(), [], 8
+def cube(small=False):
+    """The edges of a cube, seen from a corner, with a spark at that corner. Its middle is at 0. For small icons the
+    edges are thicker, and the spark has four rays."""
+    size, edge = (390, 110) if small else (372, 74)
+    corners = [(size * math.sin(math.pi * k / 3), -size * math.cos(math.pi * k / 3)) for k in range(6)]
+    lines = polygon(corners) + " " + " ".join(f"M0 0 L{corners[k][0]:.1f} {corners[k][1]:.1f}" for k in (1, 3, 5))
+    spark = (filled(rays((0, 0), [290] * 4, 90), "#ffffff", 22) if small
+             else filled(rays((0, 0), [255, 95, 150, 95] * 4, 46), "#ffffff", 10))
+    return "".join(f'<path d="{lines}" fill="none" stroke="{color}" stroke-width="{width}" stroke-linecap="round" stroke-linejoin="round"/>'
+                   for color, width in ((EDGE, edge + 26), ("url(#cube)", edge))) + spark
 
-    def inside(point):
-        return from_burst(point, -min(14, math.dist(point, BURST) - 4))
 
-    for i in range(count):
-        first, tip, last = (edge.at(edge.bar * (i + k) / count) for k in (0.01, 0.5, 0.99))
-        spikes.append([inside(first), from_burst(first, -3), from_burst(tip, 12 if i % 2 else 7.2), from_burst(last, -3), inside(last)])
-    spikes.append([(38, 50.5), (42, 43), (84, 39), (92, 50.5)])  # The middle bar
-    rays = [spark(BURST, (BURST[0] + 40, BURST[1] + dy), 5, 0.3) for dy in (-7, 4)]
-    return (filled(polygon([(0, 0), (8, 0), (8, 100), (0, 100)]), "url(#gold)") + filled(twice(rays), "#ffe27a")
-            + f'<path d="{twice(spikes)}" fill="url(#gold)" stroke="url(#gold)" stroke-width="1"/>' + burst_stars(13))
+CUBE_GOLD = gradient("cube", GOLD, -402, 388)
 
 
 def icon(radius, small=False):
-    scale, x = (7.7, 150) if small else (7.2, 512 - 7.2 * MARK_WIDTH / 2)
-    return (f'<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1024 1024" width="1024" height="1024">{defs(1024)}'
+    return (f'<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1024 1024" width="1024" height="1024">'
+            f'<defs>{CUBE_GOLD}{gradient("blue", BLUE, 0, 1024)}</defs>'
             f'<rect width="1024" height="1024" rx="{radius}" fill="{SMALL_BLUE if small else 'url(#blue)'}"/>'
-            f'<g transform="translate({x} {512 - 50 * scale:g}) scale({scale})">{small_mark() if small else mark_svg()}</g></svg>\n')
+            f'<g transform="translate(512 512)">{cube(small)}</g></svg>\n')
 
 
 def android_layer():
     """The upper layer of the Android icon. Launchers may cut off all but the middle 66 of its 108 units."""
-    return (f'<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 108 108" width="432" height="432"><defs>{gradient("gold", GOLD, 0, 100)}</defs>'
-            f'<g transform="translate(31 30.5) scale(0.47)">{mark_svg()}</g></svg>\n')
+    return (f'<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 108 108" width="432" height="432"><defs>{CUBE_GOLD}</defs>'
+            f'<g transform="translate(54 54) scale(0.073)">{cube()}</g></svg>\n')
 
 
 def setup_side():
     """The picture on the left of the Windows installer: the symbol above, the name below."""
-    body, width = word()
+    body, width = name()
     lines = "".join(f'<path d="M-20 {y} L164 {y - 106} L348 {y} M-20 {y - 106} L164 {y} L348 {y - 106}"/>' for y in (520, 560, 600, 640))
-    return (f'<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 328 628" width="328" height="628">{defs(628)}'
+    return (f'<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 328 628" width="328" height="628">{defs(628)}{CUBE_GOLD}'
             f'<rect width="328" height="628" fill="url(#blue)"/><g stroke="#4a6fe0" stroke-width="2" fill="none">{lines}</g>'
-            f'<g transform="translate(66 70) scale(2)">{mark_svg()}</g>'
-            f'<g transform="translate(20 320) scale({280 / width:.4f})">{body}</g></svg>\n')
+            f'<g transform="translate(164 156) scale(0.3)">{cube()}</g>'
+            f'<g transform="translate(20 316) scale({280 / width:.4f})">{body}</g></svg>\n')
 
 
 def turned(path, count, first=0):
@@ -299,11 +229,11 @@ def vault_android_layer():
 
 def vault_setup_side():
     """The picture on the left of the installer of Spark Vault."""
-    body, width = word()
+    body, width = vault_name()
     return (f'<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 328 628" width="328" height="628">{defs(628)}'
             f'<rect width="328" height="628" fill="url(#blue)"/>'
             f'<svg x="44" y="60" width="240" height="240" viewBox="-120 -120 240 240"><defs>{around_middle(GOLD).replace('"gold"', '"door"')}</defs>'
-            f'{safe().replace("#gold", "#door")}</svg><g transform="translate(20 380) scale({280 / width:.4f})">{body}</g></svg>\n')
+            f'{safe().replace("#gold", "#door")}</svg><g transform="translate(44 350) scale({240 / width:.4f})">{body}</g></svg>\n')
 
 
 FILES = {

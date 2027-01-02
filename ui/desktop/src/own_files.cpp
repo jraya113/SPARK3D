@@ -42,10 +42,10 @@ QString Patterns(std::initializer_list<std::string_view> endings) {
 QString FilterOfNew(OwnFile kind) {
     const QString pattern = Patterns({package::kEnding});
     switch (kind) {
-    case OwnFile::Assembly: return Tr("SPARK3D Assemblies (%1)").arg(pattern);
-    case OwnFile::Drawing: return Tr("SPARK3D Drawings (%1)").arg(pattern);
-    case OwnFile::Presentation: return Tr("SPARK3D Presentations (%1)").arg(pattern);
-    default: return Tr("SPARK3D Parts (%1)").arg(pattern);
+    case OwnFile::Assembly: return Tr("Spark Designer Assemblies (%1)").arg(pattern);
+    case OwnFile::Drawing: return Tr("Spark Designer Drawings (%1)").arg(pattern);
+    case OwnFile::Presentation: return Tr("Spark Designer Presentations (%1)").arg(pattern);
+    default: return Tr("Spark Designer Parts (%1)").arg(pattern);
     }
 }
 
@@ -98,7 +98,7 @@ QString PresentationPatterns() {
 }
 
 QString ModelFilter() {
-    return Tr("SPARK3D Parts and Assemblies (%1)").arg(ModelPatterns());
+    return Tr("Spark Designer Parts and Assemblies (%1)").arg(ModelPatterns());
 }
 
 QString WithEndingOfNew(const QString& name) {

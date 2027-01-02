@@ -230,7 +230,7 @@ void PhoneModel::Open(const QStringList& files) {
             }
             out = Load(entry.value);
             if (files.size() > 1 && out.message.isEmpty()) {
-                out.message = tr("Opened %1. Several files open together only when they are SPARK3D documents.").arg(entry.value.file);
+                out.message = tr("Opened %1. Several files open together only when they are Spark Designer documents.").arg(entry.value.file);
             }
             return out;
         }

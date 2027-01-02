@@ -39,6 +39,64 @@ double ThroughDepth(const TopoDS_Shape& shape, const Vec3& origin) {
     return std::sqrt(dx * dx + dy * dy + dz * dz) + 1.0;
 }
 
+/// The wider part at the top of a hole
+std::string AddSeat(const HoleSpec& spec, const gp_Ax2& ax2, TopoDS_Shape& cutter, double radius) {
+    // Counterbore recess
+    if (spec.type == HoleType::Counterbore && spec.cboreDiameter > spec.diameter && spec.cboreDepth > kEps) {
+        const TopoDS_Shape cbore =
+            BRepPrimAPI_MakeCylinder(ax2, spec.cboreDiameter * 0.5, spec.cboreDepth).Shape();
+        BRepAlgoAPI_Fuse f(cutter, cbore);
+        f.Build();
+        if (!f.IsDone()) {
+            return "The counterbore of the hole could not be made";
+        }
+        cutter = f.Shape();
+    }
+
+    // Countersink cone
+    if (spec.type == HoleType::Countersink && spec.csinkDiameter > spec.diameter) {
+        constexpr double kDegToRad = 3.14159265358979323846 / 180.0;
+        const double halfAng = std::max(10.0, std::min(80.0, spec.csinkAngleDeg * 0.5)) * kDegToRad;
+        const double rTop = spec.csinkDiameter * 0.5;
+        const double coneH = std::max(0.1, (rTop - radius) / std::tan(halfAng));
+        const TopoDS_Shape csink = BRepPrimAPI_MakeCone(ax2, rTop, radius, coneH).Shape();
+        BRepAlgoAPI_Fuse f(cutter, csink);
+        f.Build();
+        if (!f.IsDone()) {
+            return "The countersink of the hole could not be made";
+        }
+        cutter = f.Shape();
+    }
+    return {};
+}
+
+std::string AddThread(const HoleSpec& spec, double depth, Vec3& dir, double radius, TopoDS_Shape& cutter) {
+    // Optional modeled ISO/ANSI thread relief grooves along the bore
+    if (spec.modelThread && !spec.threadSpec.empty()) {
+        const double pitch = 1.0;
+        const int rings = std::min(6, std::max(1, static_cast<int>((depth * 0.5) / pitch)));
+        for (int i = 1; i <= rings; ++i) {
+            const Vec3 ringOrigin{
+                spec.axis.origin.x + dir.x * (i * pitch),
+                spec.axis.origin.y + dir.y * (i * pitch),
+                spec.axis.origin.z + dir.z * (i * pitch),
+            };
+            gp_Ax2 rAx;
+            if (MakeAx2FromAxis({ringOrigin, dir}, rAx)) {
+                const TopoDS_Shape groove =
+                    BRepPrimAPI_MakeCylinder(rAx, radius * 1.08, pitch * 0.45).Shape();
+                BRepAlgoAPI_Fuse f(cutter, groove);
+                f.Build();
+                if (!f.IsDone()) {
+                    return "The thread of the hole could not be made";
+                }
+                cutter = f.Shape();
+            }
+        }
+    }
+    return {};
+}
+
 /// The material that a hole takes away.
 Result<Shape> HoleCutter(const Shape& solid, const HoleSpec& spec) {
     if (spec.diameter <= kEps) {
@@ -80,31 +138,8 @@ Result<Shape> HoleCutter(const Shape& solid, const HoleSpec& spec) {
             cutter = BRepPrimAPI_MakeCylinder(ax2, radius, depth).Shape();
         }
 
-        // Counterbore recess
-        if (spec.type == HoleType::Counterbore && spec.cboreDiameter > spec.diameter && spec.cboreDepth > kEps) {
-            const TopoDS_Shape cbore =
-                BRepPrimAPI_MakeCylinder(ax2, spec.cboreDiameter * 0.5, spec.cboreDepth).Shape();
-            BRepAlgoAPI_Fuse f(cutter, cbore);
-            f.Build();
-            if (!f.IsDone()) {
-                return Result<Shape>::Failure("The counterbore of the hole could not be made");
-            }
-            cutter = f.Shape();
-        }
-
-        // Countersink cone
-        if (spec.type == HoleType::Countersink && spec.csinkDiameter > spec.diameter) {
-            constexpr double kDegToRad = 3.14159265358979323846 / 180.0;
-            const double halfAng = std::max(10.0, std::min(80.0, spec.csinkAngleDeg * 0.5)) * kDegToRad;
-            const double rTop = spec.csinkDiameter * 0.5;
-            const double coneH = std::max(0.1, (rTop - radius) / std::tan(halfAng));
-            const TopoDS_Shape csink = BRepPrimAPI_MakeCone(ax2, rTop, radius, coneH).Shape();
-            BRepAlgoAPI_Fuse f(cutter, csink);
-            f.Build();
-            if (!f.IsDone()) {
-                return Result<Shape>::Failure("The countersink of the hole could not be made");
-            }
-            cutter = f.Shape();
+        if (const std::string problem = AddSeat(spec, ax2, cutter, radius); !problem.empty()) {
+            return Result<Shape>::Failure(problem);
         }
 
         // Tip of the drill, below the full diameter
@@ -123,28 +158,8 @@ Result<Shape> HoleCutter(const Shape& solid, const HoleSpec& spec) {
             cutter = f.Shape();
         }
 
-        // Optional modeled ISO/ANSI thread relief grooves along the bore
-        if (spec.modelThread && !spec.threadSpec.empty()) {
-            const double pitch = 1.0;
-            const int rings = std::min(6, std::max(1, static_cast<int>((depth * 0.5) / pitch)));
-            for (int i = 1; i <= rings; ++i) {
-                const Vec3 ringOrigin{
-                    spec.axis.origin.x + dir.x * (i * pitch),
-                    spec.axis.origin.y + dir.y * (i * pitch),
-                    spec.axis.origin.z + dir.z * (i * pitch),
-                };
-                gp_Ax2 rAx;
-                if (MakeAx2FromAxis({ringOrigin, dir}, rAx)) {
-                    const TopoDS_Shape groove =
-                        BRepPrimAPI_MakeCylinder(rAx, radius * 1.08, pitch * 0.45).Shape();
-                    BRepAlgoAPI_Fuse f(cutter, groove);
-                    f.Build();
-                    if (!f.IsDone()) {
-                        return Result<Shape>::Failure("The thread of the hole could not be made");
-                    }
-                    cutter = f.Shape();
-                }
-            }
+        if (const std::string problem = AddThread(spec, depth, dir, radius, cutter); !problem.empty()) {
+            return Result<Shape>::Failure(problem);
         }
 
         return Result<Shape>::Success(WrapShape(cutter));

@@ -1,6 +1,9 @@
 #include "desktop_test_fixture.hpp"
 
+#include "settings.hpp"
 #include "spark3d/ui/desktop/marking_menu_widget.hpp"
+#include "spark3d/ui/icons/icon_library.hpp"
+#include "theme.hpp"
 #include "title_label.hpp"
 
 #include <QImage>
@@ -180,7 +183,7 @@ TEST_F(DesktopInterfaceTest, ASmallWindowShowsTheTitleAndEveryButtonAtTheTop) {
 TEST_F(DesktopInterfaceTest, ALongNameKeepsItsBeginningAndItsEnd) {
     spark3d::ui::desktop::TitleLabel label(nullptr);
     const QString name = QStringLiteral("Gearbox of the conveyor in hall 2, left side *");
-    label.SetTitle(name + QStringLiteral("  -  SPARK3D"), name);
+    label.SetTitle(name + QStringLiteral("  -  Spark Designer"), name);
     label.resize(2000, 20);
     EXPECT_EQ(label.Shown(), label.text());
     label.resize(150, 20);
@@ -235,6 +238,26 @@ TEST_F(DesktopInterfaceTest, ThemeIsRemembered) {
     }
     Click(QStringLiteral("lightThemeButton"));
     EXPECT_GT(QApplication::palette().color(QPalette::Window).lightness(), dark.lightness());
+}
+
+TEST_F(DesktopInterfaceTest, BlueprintIsRememberedAndDrawsSketchesInWhite) {
+    using namespace spark3d::ui::desktop;
+    namespace icons = spark3d::ui::icons;
+    Click(QStringLiteral("blueprintThemeButton"));
+    const QColor blueprint = QApplication::palette().color(QPalette::Window);
+    EXPECT_GT(blueprint.blue(), 2 * blueprint.red());
+    EXPECT_EQ(CurrentTheme().sketchFree, QColor(Qt::white));
+    EXPECT_EQ(CurrentTheme().sketchHeld, QColor(Qt::white));
+    EXPECT_EQ(icons::DesktopIconTheme(), icons::IconTheme::DesktopBlueprint);
+    EXPECT_TRUE(Settings().value(QStringLiteral("darkTheme")).toBool()) << "Older versions show their dark theme";
+    {
+        DocumentSession other;
+        DesktopWorkspace next{other};
+        EXPECT_EQ(QApplication::palette().color(QPalette::Window), blueprint);
+    }
+    Settings().setValue(QStringLiteral("darkTheme"), false); // An older version went back to light.
+    EXPECT_EQ(RememberedTheme(), ThemeName::Light);
+    Click(QStringLiteral("lightThemeButton"));
 }
 
 TEST_F(DesktopInterfaceTest, CommandSearchRunsTheCommand) {

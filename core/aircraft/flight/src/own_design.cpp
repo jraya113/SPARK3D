@@ -12,6 +12,7 @@
 #include <cmath>
 #include <cstdio>
 #include <numbers>
+#include <optional>
 #include <stdexcept>
 
 namespace spark3d::aircraft {
@@ -323,186 +324,243 @@ json WingJson(const char* name, const WingSpec& wing, const std::string& airfoil
     return out;
 }
 
-std::string WriteAirplane(const AirplaneSize& size) {
-    CheckPositive({size.spanMm, size.rootChordMm, size.tipChordMm, size.lengthMm, size.bodyWidthMm, size.propellerMm,
-                   size.capacityMah, static_cast<double>(size.cells)});
-    if (!(size.payloadKg >= 0.0)) {
-        Refuse("The load can't be negative");
-    }
-    if (!(std::abs(size.sweepDeg) <= 35.0) || !(std::abs(size.dihedralDeg) <= 15.0)) {
-        Refuse("The wing can sweep up to 35 degrees and rise up to 15 degrees");
-    }
-    const double half = 0.5 * size.spanMm;
-    WingSpec wing =
-        Surface(size.airfoil, half, size.rootChordMm, size.tipChordMm, half * std::tan(size.sweepDeg * kPi / 180.0));
-    const double bodyHeight = 1.25 * size.bodyWidthMm;
-    wing.stations[0].dihedralDeg = size.dihedralDeg;
-    wing.stations[1].twistDeg = -1.5; // The tip stalls last
-    wing.incidenceDeg = 1.5;
-    wing.rootLeadingEdge = {0.0, 0.0, (size.lowWing ? -0.4 : 0.5) * bodyHeight};
-    const WingFigures w = Measured(wing);
+/// Writes the design of an airplane from its sizes
+class AirplaneWriting {
+public:
+    explicit AirplaneWriting(const AirplaneSize& size) : size_(size) {}
 
-    // The wing starts a quarter of the length behind the nose. The tail ends where the body ends.
-    const double nose = -0.25 * size.lengthMm;
-    const double end = 0.75 * size.lengthMm;
-    WingSpec tail;
-    WingSpec fin;
-    double tailArea = 0.0;
-    double finArea = 0.0;
-    double arm = 0.6 * size.lengthMm;
-    for (int i = 0; i < kSteps; ++i) {
-        if (arm < 1.3 * w.meanChordMm) {
-            Refuse("The airplane is too short for its wing. Make it longer or the wing chord smaller");
-        }
-        tailArea = 0.7 * w.areaMm2 * w.meanChordMm / arm;
-        finArea = 0.045 * w.areaMm2 * w.spanMm / arm;
-        const double tailSpan = std::sqrt(3.5 * tailArea);
-        const double tailChord = tailArea / tailSpan;
-        const double finHeight = std::sqrt(1.4 * finArea);
-        const double finChord = finArea / finHeight;
-        tail = Surface("0009", 0.5 * tailSpan, 1.12 * tailChord, 0.88 * tailChord, 0.16 * tailChord);
-        tail.rootLeadingEdge = {end - 1.12 * tailChord, 0.0, 0.0};
-        fin = Surface("0009", finHeight, 1.28 * finChord, 0.72 * finChord, 0.48 * finChord);
-        fin.fin = true;
-        fin.mirrored = false;
-        fin.rootLeadingEdge = {end - 1.28 * finChord, 0.0, 5.0};
-        arm = Measured(tail).quarterChord.x - w.quarterChord.x;
-    }
-    const auto balance = EstimateBalance(wing, tail, 0.0);
-    if (!balance) {
-        Refuse(balance.error);
-    }
-    const double center = balance.value.neutralPointMm - kStaticMargin * w.meanChordMm;
+    std::string Run();
 
-    const Propeller propeller = MakePropeller(size.propellerMm, size.pitchMm, size.blades);
-    const Battery battery = MakeBattery(size.battery, size.cells, size.capacityMah);
-    const double batteryKg = BatteryKg(battery);
-    const Vec3 box = BatteryBox(batteryKg);
-
-    // Larger airplanes need stronger, heavier structures.
-    const double larger = std::sqrt(size.spanMm / 1200.0);
-    const double wingKg = 1.05e-6 * larger * w.areaMm2;
-    const double tailKg = 0.7e-6 * larger * tailArea;
-    const double finKg = 0.7e-6 * larger * finArea;
-    const double bodyKg = 0.9e-6 * larger * size.lengthMm * 0.8 * (size.bodyWidthMm + bodyHeight) * 1.6;
-    const double servosKg = 0.045 * larger * larger + 0.015;
-    const double fixed = wingKg + tailKg + finKg + bodyKg + servosKg + batteryKg + size.payloadKg;
-
+private:
     struct Weight {
         const char* name;
         double kg;
         Vec3 at;
         Vec3 size;
     };
-    std::vector<Weight> weights;
-    ChosenMotor motor;
-    double total = fixed;
-    double cruise = 0.0;
+
+    void SizeTail();
+    void WeighParts();
+    void PlaceWeights();
+    void WriteBody();
+
+    const AirplaneSize& size_;
+    double half_ = 0.0;
+    WingSpec wing_;
+    double bodyHeight_ = 0.0;
+    WingFigures w_;
+    double nose_ = 0.0;
+    double end_ = 0.0;
+    WingSpec tail_;
+    WingSpec fin_;
+    double tailArea_ = 0.0;
+    double finArea_ = 0.0;
+    double center_ = 0.0;
+    Propeller propeller_;
+    Battery battery_;
+    double batteryKg_ = 0.0;
+    Vec3 box_;
+    double wingKg_ = 0.0;
+    double tailKg_ = 0.0;
+    double finKg_ = 0.0;
+    double bodyKg_ = 0.0;
+    double servosKg_ = 0.0;
+    double fixed_ = 0.0;
+    std::vector<Weight> weights_;
+    ChosenMotor motor_;
+    double total_ = 0.0;
+    double cruise_ = 0.0;
+    json out_;
+    json body_;
+};
+
+std::string AirplaneWriting::Run() {
+    CheckPositive({size_.spanMm, size_.rootChordMm, size_.tipChordMm, size_.lengthMm, size_.bodyWidthMm, size_.propellerMm,
+                   size_.capacityMah, static_cast<double>(size_.cells)});
+    if (!(size_.payloadKg >= 0.0)) {
+        Refuse("The load can't be negative");
+    }
+    if (!(std::abs(size_.sweepDeg) <= 35.0) || !(std::abs(size_.dihedralDeg) <= 15.0)) {
+        Refuse("The wing can sweep up to 35 degrees and rise up to 15 degrees");
+    }
+    half_ = 0.5 * size_.spanMm;
+    wing_ =
+        Surface(size_.airfoil, half_, size_.rootChordMm, size_.tipChordMm, half_ * std::tan(size_.sweepDeg * kPi / 180.0));
+    bodyHeight_ = 1.25 * size_.bodyWidthMm;
+    wing_.stations[0].dihedralDeg = size_.dihedralDeg;
+    wing_.stations[1].twistDeg = -1.5; // The tip stalls last
+    wing_.incidenceDeg = 1.5;
+    wing_.rootLeadingEdge = {0.0, 0.0, (size_.lowWing ? -0.4 : 0.5) * bodyHeight_};
+    w_ = Measured(wing_);
+
+    SizeTail();
+
+    propeller_ = MakePropeller(size_.propellerMm, size_.pitchMm, size_.blades);
+    battery_ = MakeBattery(size_.battery, size_.cells, size_.capacityMah);
+    batteryKg_ = BatteryKg(battery_);
+    box_ = BatteryBox(batteryKg_);
+
+    WeighParts();
+    PlaceWeights();
+
+    out_ = StartOf(size_.name, "airplane", "An airplane from your own dimensions.");
+    out_["wings"] = {WingJson("Wing", wing_, size_.airfoil), WingJson("Tail", tail_, "0009"), WingJson("Fin", fin_, "0009")};
+    body_ = json::array();
+    WriteBody();
+    return Finish(out_);
+}
+
+void AirplaneWriting::SizeTail() {
+    // The wing starts a quarter of the length behind the nose. The tail ends where the body ends.
+    nose_ = -0.25 * size_.lengthMm;
+    end_ = 0.75 * size_.lengthMm;
+    double arm = 0.6 * size_.lengthMm;
     for (int i = 0; i < kSteps; ++i) {
-        cruise = std::sqrt(2.0 * total * kGravity / (kAirDensity * w.areaMm2 * 1.0e-6 * kCruiseLift));
+        if (arm < 1.3 * w_.meanChordMm) {
+            Refuse("The airplane is too short for its wing. Make it longer or the wing chord smaller");
+        }
+        tailArea_ = 0.7 * w_.areaMm2 * w_.meanChordMm / arm;
+        finArea_ = 0.045 * w_.areaMm2 * w_.spanMm / arm;
+        const double tailSpan = std::sqrt(3.5 * tailArea_);
+        const double tailChord = tailArea_ / tailSpan;
+        const double finHeight = std::sqrt(1.4 * finArea_);
+        const double finChord = finArea_ / finHeight;
+        tail_ = Surface("0009", 0.5 * tailSpan, 1.12 * tailChord, 0.88 * tailChord, 0.16 * tailChord);
+        tail_.rootLeadingEdge = {end_ - 1.12 * tailChord, 0.0, 0.0};
+        fin_ = Surface("0009", finHeight, 1.28 * finChord, 0.72 * finChord, 0.48 * finChord);
+        fin_.fin = true;
+        fin_.mirrored = false;
+        fin_.rootLeadingEdge = {end_ - 1.28 * finChord, 0.0, 5.0};
+        arm = Measured(tail_).quarterChord.x - w_.quarterChord.x;
+    }
+    const auto balance = EstimateBalance(wing_, tail_, 0.0);
+    if (!balance) {
+        Refuse(balance.error);
+    }
+    center_ = balance.value.neutralPointMm - kStaticMargin * w_.meanChordMm;
+}
+
+void AirplaneWriting::WeighParts() {
+    // Larger airplanes need stronger, heavier structures.
+    const double larger = std::sqrt(size_.spanMm / 1200.0);
+    wingKg_ = 1.05e-6 * larger * w_.areaMm2;
+    tailKg_ = 0.7e-6 * larger * tailArea_;
+    finKg_ = 0.7e-6 * larger * finArea_;
+    bodyKg_ = 0.9e-6 * larger * size_.lengthMm * 0.8 * (size_.bodyWidthMm + bodyHeight_) * 1.6;
+    servosKg_ = 0.045 * larger * larger + 0.015;
+    fixed_ = wingKg_ + tailKg_ + finKg_ + bodyKg_ + servosKg_ + batteryKg_ + size_.payloadKg;
+
+    total_ = fixed_;
+}
+
+void AirplaneWriting::PlaceWeights() {
+    for (int i = 0; i < kSteps; ++i) {
+        cruise_ = std::sqrt(2.0 * total_ * kGravity / (kAirDensity * w_.areaMm2 * 1.0e-6 * kCruiseLift));
         // Where the propeller gives no more thrust, it must be well above the usual speed.
-        const double turns = 1.9 * cruise / (0.7e-3 * size.propellerMm);
-        motor = ChooseMotor(propeller, battery, 1, 0.7 * total * kGravity, turns);
-        const double motorKg = motor.massKg + PropellerKg(size.propellerMm);
-        const double length = 0.8 * motor.diameterMm;
-        const double height = wing.rootLeadingEdge.z;
-        weights = {
+        const double turns = 1.9 * cruise_ / (0.7e-3 * size_.propellerMm);
+        motor_ = ChooseMotor(propeller_, battery_, 1, 0.7 * total_ * kGravity, turns);
+        const double motorKg = motor_.massKg + PropellerKg(size_.propellerMm);
+        const double length = 0.8 * motor_.diameterMm;
+        const double height = wing_.rootLeadingEdge.z;
+        weights_ = {
             {"Wing",
-             wingKg,
-             {w.quarterChord.x + 0.17 * w.meanChordMm, 0, w.quarterChord.z},
-             {0.9 * w.meanChordMm, size.spanMm, std::max(20.0, 2.0 * std::abs(w.quarterChord.z - height))}},
+             wingKg_,
+             {w_.quarterChord.x + 0.17 * w_.meanChordMm, 0, w_.quarterChord.z},
+             {0.9 * w_.meanChordMm, size_.spanMm, std::max(20.0, 2.0 * std::abs(w_.quarterChord.z - height))}},
             {"Fuselage",
-             bodyKg,
-             {nose + 0.42 * size.lengthMm, 0, 0},
-             {0.9 * size.lengthMm, size.bodyWidthMm, bodyHeight}},
+             bodyKg_,
+             {nose_ + 0.42 * size_.lengthMm, 0, 0},
+             {0.9 * size_.lengthMm, size_.bodyWidthMm, bodyHeight_}},
             {"Tail",
-             tailKg,
-             {end - 0.5 * tail.stations[0].chordMm, 0, 0},
-             {tail.stations[0].chordMm, 2.0 * tail.stations[1].spanMm, 10}},
+             tailKg_,
+             {end_ - 0.5 * tail_.stations[0].chordMm, 0, 0},
+             {tail_.stations[0].chordMm, 2.0 * tail_.stations[1].spanMm, 10}},
             {"Fin",
-             finKg,
-             {end - 0.5 * fin.stations[0].chordMm, 0, 0.5 * fin.stations[1].spanMm},
-             {fin.stations[0].chordMm, 10, fin.stations[1].spanMm}},
-            {"Motor and propeller", motorKg, {nose + 0.5 * length, 0, 0}, {length, motor.diameterMm, motor.diameterMm}},
-            {"Speed controller", 0.25 * motor.massKg, {nose + length + 30, 0, 0}, {50, 25, 10}},
-            {"Servos and receiver", servosKg, {0.6 * size.rootChordMm, 0, 0}, {80, 0.6 * size.bodyWidthMm, 20}},
-            {"Load", size.payloadKg, {center, 0, 0}, {60, 0.6 * size.bodyWidthMm, 40}},
+             finKg_,
+             {end_ - 0.5 * fin_.stations[0].chordMm, 0, 0.5 * fin_.stations[1].spanMm},
+             {fin_.stations[0].chordMm, 10, fin_.stations[1].spanMm}},
+            {"Motor and propeller", motorKg, {nose_ + 0.5 * length, 0, 0}, {length, motor_.diameterMm, motor_.diameterMm}},
+            {"Speed controller", 0.25 * motor_.massKg, {nose_ + length + 30, 0, 0}, {50, 25, 10}},
+            {"Servos and receiver", servosKg_, {0.6 * size_.rootChordMm, 0, 0}, {80, 0.6 * size_.bodyWidthMm, 20}},
+            {"Load", size_.payloadKg, {center_, 0, 0}, {60, 0.6 * size_.bodyWidthMm, 40}},
         };
-        double sum = batteryKg;
+        double sum = batteryKg_;
         double moment = 0.0; // Around the center of gravity that is wanted
-        for (const auto& weight : weights) {
+        for (const auto& weight : weights_) {
             sum += weight.kg;
-            moment += weight.kg * (weight.at.x - center);
+            moment += weight.kg * (weight.at.x - center_);
         }
         const double wires = 0.05 * sum;
-        weights.push_back({"Wires, screws and glue", wires, {center, 0, 0}, {0.4 * size.lengthMm, 50, 40}});
-        const double foremost = std::min(center, nose + length + 60.0 + 0.5 * box.x);
-        const double wanted = center - moment / batteryKg;
-        const double at = std::clamp(wanted, foremost, std::max(foremost, 0.35 * size.lengthMm));
-        weights.push_back({"Battery", batteryKg, {at, 0, 0}, box});
-        total = sum + wires;
-        if (const double left = moment + batteryKg * (at - center); left > 1.0e-3) {
-            const double ballast = left / (center - (nose + 15.0));
-            weights.push_back({"Weight in the nose", ballast, {nose + 15.0, 0, 0}, {20, 30, 30}});
-            total += ballast;
+        weights_.push_back({"Wires, screws and glue", wires, {center_, 0, 0}, {0.4 * size_.lengthMm, 50, 40}});
+        const double foremost = std::min(center_, nose_ + length + 60.0 + 0.5 * box_.x);
+        const double wanted = center_ - moment / batteryKg_;
+        const double at = std::clamp(wanted, foremost, std::max(foremost, 0.35 * size_.lengthMm));
+        weights_.push_back({"Battery", batteryKg_, {at, 0, 0}, box_});
+        total_ = sum + wires;
+        if (const double left = moment + batteryKg_ * (at - center_); left > 1.0e-3) {
+            const double ballast = left / (center_ - (nose_ + 15.0));
+            weights_.push_back({"Weight in the nose", ballast, {nose_ + 15.0, 0, 0}, {20, 30, 30}});
+            total_ += ballast;
         }
-        if (total > 25.0 * fixed) {
+        if (total_ > 25.0 * fixed_) {
             Refuse("No motor can fly this. Use a larger propeller or a larger wing");
         }
     }
+}
 
-    json out = StartOf(size.name, "airplane", "An airplane from your own dimensions.");
-    out["wings"] = {WingJson("Wing", wing, size.airfoil), WingJson("Tail", tail, "0009"), WingJson("Fin", fin, "0009")};
-    json body = json::array();
+void AirplaneWriting::WriteBody() {
     // The shape of the trainer, stretched to this airplane.
     const double shapes[][3] = {{0.0, 0.48, 0.38},  {0.03, 0.83, 0.69}, {0.19, 1.0, 1.0},
                                 {0.42, 0.94, 0.93}, {0.69, 0.48, 0.44}, {1.0, 0.17, 0.2}};
     for (const auto& s : shapes) {
-        body.push_back({{"xMm", nose + s[0] * size.lengthMm},
-                        {"widthMm", s[1] * size.bodyWidthMm},
-                        {"heightMm", s[2] * bodyHeight},
-                        {"zMm", 0.0}});
+        body_.push_back({{"xMm", nose_ + s[0] * size_.lengthMm},
+                         {"widthMm", s[1] * size_.bodyWidthMm},
+                         {"heightMm", s[2] * bodyHeight_},
+                         {"zMm", 0.0}});
     }
-    out["fuselage"] = std::move(body);
-    out["controls"] = {
-        {{"name", "Elevator"}, {"wing", 1}, {"fromMm", 0.0}, {"toMm", tail.stations[1].spanMm}, {"hinge", 0.65}},
+    out_["fuselage"] = std::move(body_);
+    out_["controls"] = {
+        {{"name", "Elevator"}, {"wing", 1}, {"fromMm", 0.0}, {"toMm", tail_.stations[1].spanMm}, {"hinge", 0.65}},
         {{"name", "Ailerons"},
          {"wing", 0},
-         {"fromMm", 0.53 * half},
-         {"toMm", 0.97 * half},
+         {"fromMm", 0.53 * half_},
+         {"toMm", 0.97 * half_},
          {"hinge", 0.75},
          {"opposite", true}},
-        {{"name", "Rudder"}, {"wing", 2}, {"fromMm", 0.0}, {"toMm", fin.stations[1].spanMm}, {"hinge", 0.6}}};
-    out["elevator"] = 0;
-    out["cruiseMs"] = Round(cruise, 0.5);
+        {{"name", "Rudder"}, {"wing", 2}, {"fromMm", 0.0}, {"toMm", fin_.stations[1].spanMm}, {"hinge", 0.6}}};
+    out_["elevator"] = 0;
+    out_["cruiseMs"] = Round(cruise_, 0.5);
     json masses = json::array();
-    for (const auto& weight : weights) {
+    for (const auto& weight : weights_) {
         if (weight.kg > 0.0) {
             masses.push_back(MassJson(weight.name, weight.kg, weight.at, weight.size));
         }
     }
-    out["masses"] = std::move(masses);
-    out["propellerAt"] = {nose - 5.0, 0.0, 0.0};
-    out["drive"] = DriveJson(motor.motor, propeller, battery);
-    out["otherPowerW"] = 2.0; // The receiver and the servos
-    out["bodyDragMm2"] = std::round(0.25 * kPi * size.bodyWidthMm * bodyHeight);
-    out["size"] = {{"spanMm", size.spanMm},
-                   {"rootChordMm", size.rootChordMm},
-                   {"tipChordMm", size.tipChordMm},
-                   {"sweepDeg", size.sweepDeg},
-                   {"dihedralDeg", size.dihedralDeg},
-                   {"airfoil", size.airfoil},
-                   {"lowWing", size.lowWing},
-                   {"lengthMm", size.lengthMm},
-                   {"bodyWidthMm", size.bodyWidthMm},
-                   {"propellerMm", size.propellerMm},
-                   {"cells", size.cells},
-                   {"capacityMah", size.capacityMah},
-                   {"payloadKg", size.payloadKg},
-                   {"pitchMm", propeller.pitchMm},
-                   {"blades", propeller.blades},
-                   {"battery", ChemistryOf(size.battery).name}};
-    return Finish(out);
+    out_["masses"] = std::move(masses);
+    out_["propellerAt"] = {nose_ - 5.0, 0.0, 0.0};
+    out_["drive"] = DriveJson(motor_.motor, propeller_, battery_);
+    out_["otherPowerW"] = 2.0; // The receiver and the servos
+    out_["bodyDragMm2"] = std::round(0.25 * kPi * size_.bodyWidthMm * bodyHeight_);
+    out_["size"] = {{"spanMm", size_.spanMm},
+                    {"rootChordMm", size_.rootChordMm},
+                    {"tipChordMm", size_.tipChordMm},
+                    {"sweepDeg", size_.sweepDeg},
+                    {"dihedralDeg", size_.dihedralDeg},
+                    {"airfoil", size_.airfoil},
+                    {"lowWing", size_.lowWing},
+                    {"lengthMm", size_.lengthMm},
+                    {"bodyWidthMm", size_.bodyWidthMm},
+                    {"propellerMm", size_.propellerMm},
+                    {"cells", size_.cells},
+                    {"capacityMah", size_.capacityMah},
+                    {"payloadKg", size_.payloadKg},
+                    {"pitchMm", propeller_.pitchMm},
+                    {"blades", propeller_.blades},
+                    {"battery", ChemistryOf(size_.battery).name}};
+}
+
+std::string WriteAirplane(const AirplaneSize& size) {
+    return AirplaneWriting(size).Run();
 }
 
 // Designs from before these could be chosen do not have them.

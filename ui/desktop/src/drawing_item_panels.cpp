@@ -75,170 +75,242 @@ void DrawingItemCommands::OnEditDrawingItem(int id) {
     });
 }
 
+/// The panel of a dimension of a drawing
+class DimensionEditing {
+public:
+    DimensionEditing(DrawingItemCommands& workspace, int id, const drawing::Dimension& old,
+                     const std::shared_ptr<const drawing::ViewGeometry>& geometry)
+        : workspace_(workspace), id_(id), old_(old), geometry_(geometry) {}
+
+    void Run();
+
+private:
+    // A circle can be measured in several ways, and a distance can go to its center or to one of its sides.
+    using Kind = drawing::DimensionKind;
+
+    using End = drawing::AnchorKind;
+
+    static constexpr Kind kRound[] = {Kind::Diameter, Kind::Radius, Kind::ArcLength};
+
+    static constexpr End kEnds[] = {End::Center, End::Nearest, End::Farthest};
+
+    void AskSize();
+    void AskShape();
+    void AskTexts();
+    void Change(Drawing&, Sheet& sheet);
+    void Show();
+
+    DrawingItemCommands& workspace_;
+    int id_;
+    const drawing::Dimension& old_;
+    const std::shared_ptr<const drawing::ViewGeometry>& geometry_;
+    ParameterDialog panel_{DrawingItemCommands::tr("Edit Dimension"), &workspace_.workspace_};
+    std::vector<std::pair<int, std::string>> styles_;
+    std::string sizeId_;
+    int source_ = 0;
+    DrawingItemCommands::SizeInPart size_;
+    ValueBox* inPart_ = nullptr;
+    QComboBox* round_ = nullptr;
+    QCheckBox* jog_ = nullptr;
+    std::array<QComboBox*, 2> ends_{};
+    QCheckBox* gaps_ = nullptr;
+    QLineEdit* prefix_ = nullptr;
+    QLineEdit* suffix_ = nullptr;
+    QComboBox* style_ = nullptr;
+    QSpinBox* decimals_ = nullptr;
+    QComboBox* tolerance_ = nullptr;
+    ValueBox* upper_ = nullptr;
+    ValueBox* lower_ = nullptr;
+    QComboBox* meaning_ = nullptr;
+};
+
+void DimensionEditing::Run() {
+    for (const auto& style : workspace_.workspace_.drawing_.Get().styles.dimensions) {
+        styles_.emplace_back(style.id, style.name);
+    }
+    // A size that the part was made with changes the part.
+    sizeId_ = drawing::ModelSizeOf(old_);
+    source_ = [&]() {
+        const auto& sheet = workspace_.workspace_.drawingCanvas_->CurrentSheet();
+        return drawing::SourceOf(sheet, *drawing::FindView(sheet, old_.view));
+    }();
+    AskSize();
+    AskShape();
+    AskTexts();
+    Show();
+    QObject::connect(&panel_, &ParameterDialog::ValueChanged, &panel_, [&]() {
+        Show();
+        Drawing next = workspace_.workspace_.drawing_.Get();
+        Change(next, next.sheets[static_cast<std::size_t>(workspace_.workspace_.drawingCanvas_->SheetIndex())]);
+        workspace_.workspace_.drawingCanvas_->SetPreview(std::move(next));
+    });
+    panel_.SetCheck([&]() {
+        const auto kind = meaning_->currentIndex() == 0 ? static_cast<ToleranceKind>(tolerance_->currentIndex()) : ToleranceKind::None;
+        const bool hasBoth = kind == ToleranceKind::Deviation || kind == ToleranceKind::Limits;
+        return hasBoth && lower_->value() > upper_->value()
+                   ? DrawingItemCommands::tr("The upper value must not be below the lower one.")
+               : kind == ToleranceKind::Symmetric && upper_->value() < 0.0
+                   ? DrawingItemCommands::tr("The tolerance must not be negative.")
+                   : QString();
+    });
+    workspace_.workspace_.drawingCanvas_->SetPreview(workspace_.workspace_.drawing_.Get()); // Nothing else changes the sheet while the panel is open.
+    const bool accepted = panel_.Run();
+    workspace_.workspace_.drawingCanvas_->SetPreview(std::nullopt);
+    if (accepted) {
+        workspace_.workspace_.drawingCanvas_->Edit(DrawingItemCommands::tr("Edit Dimension"),
+                                                   [this](Drawing& drawing, Sheet& sheet) { Change(drawing, sheet); });
+        if (inPart_ && (inPart_->Formula() != size_.formula || (size_.formula.isEmpty() && std::abs(inPart_->value() - size_.value) > 1.0e-9))) {
+            static_cast<void>(workspace_.ChangeSizeOfPart(source_, sizeId_, inPart_->value(), inPart_->Formula()));
+        }
+    }
+}
+
+void DimensionEditing::AskSize() {
+    if (!sizeId_.empty()) {
+        if (const QString problem = workspace_.WithDrawnDocument(source_, [&]() { size_ = workspace_.SizeOfPart(sizeId_); }); !problem.isEmpty()) {
+            size_.problem = problem;
+        }
+        if (size_.problem.isEmpty()) {
+            panel_.SetEvaluator({[this, source = source_](const QString& formula) {
+                                     std::optional<double> value;
+                                     static_cast<void>(workspace_.WithDrawnDocument(
+                                         source, [&]() { value = workspace_.workspace_.FormulaEvaluator()(formula); }));
+                                     return value;
+                                 },
+                                 [this, source = source_](std::string_view name) {
+                                     auto kind = document::ValueKind::Length;
+                                     static_cast<void>(workspace_.WithDrawnDocument(
+                                         source, [&]() { kind = workspace_.workspace_.FormulaEvaluator().KindOf()(name); }));
+                                     return kind;
+                                 }});
+            const QString label = DrawingItemCommands::tr("Size in %1:").arg(size_.feature);
+            constexpr double kMost = 1.0e5;
+            inPart_ = old_.kind == drawing::DimensionKind::Angle ? panel_.AddAngle(QStringLiteral("inPart"), label, size_.value, 0.01, 179.99)
+                                                                 : panel_.AddLength(QStringLiteral("inPart"), label, size_.value, 0.001, kMost);
+            if (!size_.formula.isEmpty()) {
+                inPart_->SetFormula(size_.formula);
+            }
+            inPart_->setToolTip(DrawingItemCommands::tr("Changes the part itself. The drawing follows."));
+        } else {
+            panel_.AddNote(QStringLiteral("inPartNote"))->setText(size_.problem);
+        }
+    }
+}
+
+void DimensionEditing::AskShape() {
+    if (drawing::IsRound(old_.kind)) {
+        round_ = panel_.AddChoice(QStringLiteral("round"), DrawingItemCommands::tr("Shows:"),
+                                  {DrawingItemCommands::tr("Diameter"), DrawingItemCommands::tr("Radius"),
+                                   DrawingItemCommands::tr("Length of the arc")});
+        round_->setCurrentIndex(old_.kind == Kind::Diameter ? 0 : old_.kind == Kind::Radius ? 1
+                                                                                            : 2);
+        jog_ = panel_.AddCheck(QStringLiteral("jog"), DrawingItemCommands::tr("Folded line, for a center that is far away"), old_.jog);
+    }
+    if (old_.kind == Kind::Horizontal || old_.kind == Kind::Vertical || old_.kind == Kind::Aligned) {
+        for (std::size_t i = 0; i < 2 && old_.anchors.size() == 2; ++i) {
+            const auto now = std::find(std::begin(kEnds), std::end(kEnds), old_.anchors[i].kind);
+            if (now != std::end(kEnds) && drawing::IsOnCircle(*geometry_, old_.anchors[i])) {
+                ends_[i] = panel_.AddChoice(
+                    QStringLiteral("end%1").arg(i + 1),
+                    i == 0 ? DrawingItemCommands::tr("From the circle's:") : DrawingItemCommands::tr("To the circle's:"),
+                    {DrawingItemCommands::tr("Center"), DrawingItemCommands::tr("Nearest side"),
+                     DrawingItemCommands::tr("Farthest side")});
+                ends_[i]->setCurrentIndex(static_cast<int>(now - std::begin(kEnds)));
+            }
+        }
+    }
+    gaps_ = drawing::IsRound(old_.kind) || old_.kind == Kind::Angle
+                ? nullptr
+                : panel_.AddCheck(QStringLiteral("clear"), DrawingItemCommands::tr("Gaps where its lines cross other dimensions"), old_.clear);
+}
+
+void DimensionEditing::AskTexts() {
+    prefix_ = panel_.AddText(QStringLiteral("prefix"), DrawingItemCommands::tr("Text before:"), QString::fromStdString(old_.prefix));
+    if (!drawing::IsRound(old_.kind) && old_.kind != Kind::Angle) {
+        auto* diameter = panel_.AddButton(QStringLiteral("diameterSign"), DrawingItemCommands::tr("\u00d8 before the size"));
+        diameter->setToolTip(DrawingItemCommands::tr("Says that the size is a diameter. A second click takes the sign away."));
+        QObject::connect(diameter, &QPushButton::clicked, &panel_, [prefix = prefix_]() {
+            const QString sign(QChar(0x00d8));
+            const QString text = prefix->text();
+            prefix->setText(text.contains(sign) ? QString(text).remove(sign) : text + sign);
+        });
+    }
+    suffix_ = panel_.AddText(QStringLiteral("suffix"), DrawingItemCommands::tr("Text after:"), QString::fromStdString(old_.suffix));
+    for (auto* text : {prefix_, suffix_}) {
+        text->setToolTip(DrawingItemCommands::tr(
+            "ASME signs: (CB) counterbore, (CS) countersink, (SF) spotface, (DEEP) depth, (SQ) square, (ST) statistical "
+            "tolerance, (CF) continuous feature, (E) and other letters in a circle. Write a count as 4X."));
+    }
+    style_ = AddStyleChoice(panel_, styles_, old_.style);
+    decimals_ = panel_.AddCount(QStringLiteral("decimals"), DrawingItemCommands::tr("Decimals:"), old_.decimals, 0, 6);
+    QObject::connect(style_, &QComboBox::currentIndexChanged, &panel_, [&]() {
+        decimals_->setValue(drawing::DimensionStyleOf(workspace_.workspace_.drawing_.Get().styles, style_->currentData().toInt()).decimals);
+    });
+    tolerance_ = panel_.AddChoice(QStringLiteral("tolerance"), DrawingItemCommands::tr("Tolerance:"),
+                                  {DrawingItemCommands::tr("None"), DrawingItemCommands::tr("Symmetric (±)"),
+                                   DrawingItemCommands::tr("Upper and lower"), DrawingItemCommands::tr("Limits")});
+    tolerance_->setCurrentIndex(static_cast<int>(old_.tolerance));
+    const bool isAngle = old_.kind == drawing::DimensionKind::Angle;
+    const auto add = [&](const QString& name, const QString& label, double value) {
+        return isAngle ? panel_.AddAngle(name, label, value, -1000.0, 1000.0) : panel_.AddLength(name, label, value, -1000.0, 1000.0);
+    };
+    upper_ = add(QStringLiteral("upper"), DrawingItemCommands::tr("Upper:"), old_.upper);
+    lower_ = add(QStringLiteral("lower"), DrawingItemCommands::tr("Lower:"), old_.lower);
+    meaning_ = panel_.AddChoice(QStringLiteral("meaning"), DrawingItemCommands::tr("Meaning:"),
+                                {DrawingItemCommands::tr("Size to keep"), DrawingItemCommands::tr("Exact, in a box"),
+                                 DrawingItemCommands::tr("Reference, in brackets")});
+    meaning_->setCurrentIndex(old_.basic ? 1 : old_.reference ? 2
+                                                              : 0);
+}
+
+void DimensionEditing::Change(Drawing&, Sheet& sheet) {
+    auto& d = *drawing::FindDimension(sheet, id_);
+    d.prefix = prefix_->text().toStdString();
+    if (round_) {
+        const auto sign = [](Kind kind) { return std::string(kind == Kind::Diameter ? "\u00d8" : kind == Kind::Radius ? "R"
+                                                                                                                      : ""); };
+        d.kind = kRound[static_cast<std::size_t>(std::max(0, round_->currentIndex()))];
+        if (d.kind != old_.kind && d.prefix == sign(old_.kind)) {
+            d.prefix = sign(d.kind);
+        }
+        d.jog = jog_->isChecked() && d.kind == Kind::Radius;
+    }
+    for (std::size_t i = 0; i < 2; ++i) {
+        if (ends_[i]) {
+            d.anchors[i].kind = kEnds[static_cast<std::size_t>(std::max(0, ends_[i]->currentIndex()))];
+        }
+    }
+    d.clear = gaps_ && gaps_->isChecked();
+    d.suffix = suffix_->text().toStdString();
+    d.style = style_->currentData().toInt();
+    d.decimals = decimals_->value();
+    d.tolerance = static_cast<ToleranceKind>(tolerance_->currentIndex());
+    d.upper = upper_->value();
+    d.lower = lower_->value();
+    d.basic = meaning_->currentIndex() == 1;
+    d.reference = meaning_->currentIndex() == 2;
+    if (d.basic || d.reference) {
+        d.tolerance = ToleranceKind::None;
+    }
+}
+
+void DimensionEditing::Show() {
+    const auto kind = meaning_->currentIndex() == 0 ? static_cast<ToleranceKind>(tolerance_->currentIndex()) : ToleranceKind::None;
+    panel_.SetShown(tolerance_, meaning_->currentIndex() == 0);
+    if (jog_) {
+        panel_.SetShown(jog_, round_->currentIndex() == 1);
+    }
+    panel_.SetShown(upper_, kind != ToleranceKind::None);
+    panel_.SetShown(lower_, kind == ToleranceKind::Deviation || kind == ToleranceKind::Limits);
+}
+
 void DrawingItemCommands::EditDrawingDimension(int id) {
     const auto old = *drawing::FindDimension(workspace_.drawingCanvas_->CurrentSheet(), id);
     const auto geometry = [&]() {
         const auto& sheet = workspace_.drawingCanvas_->CurrentSheet();
         return workspace_.drawingCanvas_->CurrentModel().Geometry(sheet, *drawing::FindView(sheet, old.view));
     }();
-    ParameterDialog panel(tr("Edit Dimension"), &workspace_);
-    std::vector<std::pair<int, std::string>> styles;
-    for (const auto& style : workspace_.drawing_.Get().styles.dimensions) {
-        styles.emplace_back(style.id, style.name);
-    }
-    // A size that the part was made with changes the part.
-    const std::string sizeId = drawing::ModelSizeOf(old);
-    const int source = [&]() {
-        const auto& sheet = workspace_.drawingCanvas_->CurrentSheet();
-        return drawing::SourceOf(sheet, *drawing::FindView(sheet, old.view));
-    }();
-    SizeInPart size;
-    ValueBox* inPart = nullptr;
-    if (!sizeId.empty()) {
-        if (const QString problem = WithDrawnDocument(source, [&]() { size = SizeOfPart(sizeId); }); !problem.isEmpty()) {
-            size.problem = problem;
-        }
-        if (size.problem.isEmpty()) {
-            panel.SetEvaluator({[this, source](const QString& formula) {
-                std::optional<double> value;
-                static_cast<void>(WithDrawnDocument(source, [&]() { value = workspace_.FormulaEvaluator()(formula); }));
-                return value;
-            }, [this, source](std::string_view name) {
-                auto kind = document::ValueKind::Length;
-                static_cast<void>(WithDrawnDocument(source, [&]() { kind = workspace_.FormulaEvaluator().KindOf()(name); }));
-                return kind;
-            }});
-            const QString label = tr("Size in %1:").arg(size.feature);
-            constexpr double kMost = 1.0e5;
-            inPart = old.kind == drawing::DimensionKind::Angle ? panel.AddAngle(QStringLiteral("inPart"), label, size.value, 0.01, 179.99)
-                                                               : panel.AddLength(QStringLiteral("inPart"), label, size.value, 0.001, kMost);
-            if (!size.formula.isEmpty()) {
-                inPart->SetFormula(size.formula);
-            }
-            inPart->setToolTip(tr("Changes the part itself. The drawing follows."));
-        } else {
-            panel.AddNote(QStringLiteral("inPartNote"))->setText(size.problem);
-        }
-    }
-    // A circle can be measured in several ways, and a distance can go to its center or to one of its sides.
-    using Kind = drawing::DimensionKind;
-    using End = drawing::AnchorKind;
-    static constexpr Kind kRound[] = {Kind::Diameter, Kind::Radius, Kind::ArcLength};
-    QComboBox* round = nullptr;
-    QCheckBox* jog = nullptr;
-    if (drawing::IsRound(old.kind)) {
-        round = panel.AddChoice(QStringLiteral("round"), tr("Shows:"), {tr("Diameter"), tr("Radius"), tr("Length of the arc")});
-        round->setCurrentIndex(old.kind == Kind::Diameter ? 0 : old.kind == Kind::Radius ? 1 : 2);
-        jog = panel.AddCheck(QStringLiteral("jog"), tr("Folded line, for a center that is far away"), old.jog);
-    }
-    static constexpr End kEnds[] = {End::Center, End::Nearest, End::Farthest};
-    std::array<QComboBox*, 2> ends{};
-    if (old.kind == Kind::Horizontal || old.kind == Kind::Vertical || old.kind == Kind::Aligned) {
-        for (std::size_t i = 0; i < 2 && old.anchors.size() == 2; ++i) {
-            const auto now = std::find(std::begin(kEnds), std::end(kEnds), old.anchors[i].kind);
-            if (now != std::end(kEnds) && drawing::IsOnCircle(*geometry, old.anchors[i])) {
-                ends[i] = panel.AddChoice(QStringLiteral("end%1").arg(i + 1), i == 0 ? tr("From the circle's:") : tr("To the circle's:"),
-                                          {tr("Center"), tr("Nearest side"), tr("Farthest side")});
-                ends[i]->setCurrentIndex(static_cast<int>(now - std::begin(kEnds)));
-            }
-        }
-    }
-    auto* gaps = drawing::IsRound(old.kind) || old.kind == Kind::Angle
-                     ? nullptr
-                     : panel.AddCheck(QStringLiteral("clear"), tr("Gaps where its lines cross other dimensions"), old.clear);
-    auto* prefix = panel.AddText(QStringLiteral("prefix"), tr("Text before:"), QString::fromStdString(old.prefix));
-    if (!drawing::IsRound(old.kind) && old.kind != Kind::Angle) {
-        auto* diameter = panel.AddButton(QStringLiteral("diameterSign"), tr("\u00d8 before the size"));
-        diameter->setToolTip(tr("Says that the size is a diameter. A second click takes the sign away."));
-        connect(diameter, &QPushButton::clicked, &panel, [prefix]() {
-            const QString sign(QChar(0x00d8));
-            const QString text = prefix->text();
-            prefix->setText(text.contains(sign) ? QString(text).remove(sign) : text + sign);
-        });
-    }
-    auto* suffix = panel.AddText(QStringLiteral("suffix"), tr("Text after:"), QString::fromStdString(old.suffix));
-    for (auto* text : {prefix, suffix}) {
-        text->setToolTip(tr("ASME signs: (CB) counterbore, (CS) countersink, (SF) spotface, (DEEP) depth, (SQ) square, (ST) statistical "
-                            "tolerance, (CF) continuous feature, (E) and other letters in a circle. Write a count as 4X."));
-    }
-    auto* style = AddStyleChoice(panel, styles, old.style);
-    auto* decimals = panel.AddCount(QStringLiteral("decimals"), tr("Decimals:"), old.decimals, 0, 6);
-    connect(style, &QComboBox::currentIndexChanged, &panel, [&]() {
-        decimals->setValue(drawing::DimensionStyleOf(workspace_.drawing_.Get().styles, style->currentData().toInt()).decimals);
-    });
-    auto* tolerance = panel.AddChoice(QStringLiteral("tolerance"), tr("Tolerance:"),
-                                      {tr("None"), tr("Symmetric (±)"), tr("Upper and lower"), tr("Limits")});
-    tolerance->setCurrentIndex(static_cast<int>(old.tolerance));
-    const bool isAngle = old.kind == drawing::DimensionKind::Angle;
-    const auto add = [&](const QString& name, const QString& label, double value) {
-        return isAngle ? panel.AddAngle(name, label, value, -1000.0, 1000.0) : panel.AddLength(name, label, value, -1000.0, 1000.0);
-    };
-    auto* upper = add(QStringLiteral("upper"), tr("Upper:"), old.upper);
-    auto* lower = add(QStringLiteral("lower"), tr("Lower:"), old.lower);
-    auto* meaning = panel.AddChoice(QStringLiteral("meaning"), tr("Meaning:"),
-                                    {tr("Size to keep"), tr("Exact, in a box"), tr("Reference, in brackets")});
-    meaning->setCurrentIndex(old.basic ? 1 : old.reference ? 2 : 0);
-    const auto change = [&](Drawing&, Sheet& sheet) {
-        auto& d = *drawing::FindDimension(sheet, id);
-        d.prefix = prefix->text().toStdString();
-        if (round) {
-            const auto sign = [](Kind kind) { return std::string(kind == Kind::Diameter ? "\u00d8" : kind == Kind::Radius ? "R" : ""); };
-            d.kind = kRound[static_cast<std::size_t>(std::max(0, round->currentIndex()))];
-            if (d.kind != old.kind && d.prefix == sign(old.kind)) {
-                d.prefix = sign(d.kind);
-            }
-            d.jog = jog->isChecked() && d.kind == Kind::Radius;
-        }
-        for (std::size_t i = 0; i < 2; ++i) {
-            if (ends[i]) {
-                d.anchors[i].kind = kEnds[static_cast<std::size_t>(std::max(0, ends[i]->currentIndex()))];
-            }
-        }
-        d.clear = gaps && gaps->isChecked();
-        d.suffix = suffix->text().toStdString();
-        d.style = style->currentData().toInt();
-        d.decimals = decimals->value();
-        d.tolerance = static_cast<ToleranceKind>(tolerance->currentIndex());
-        d.upper = upper->value();
-        d.lower = lower->value();
-        d.basic = meaning->currentIndex() == 1;
-        d.reference = meaning->currentIndex() == 2;
-        if (d.basic || d.reference) {
-            d.tolerance = ToleranceKind::None;
-        }
-    };
-    const auto show = [&]() {
-        const auto kind = meaning->currentIndex() == 0 ? static_cast<ToleranceKind>(tolerance->currentIndex()) : ToleranceKind::None;
-        panel.SetShown(tolerance, meaning->currentIndex() == 0);
-        if (jog) {
-            panel.SetShown(jog, round->currentIndex() == 1);
-        }
-        panel.SetShown(upper, kind != ToleranceKind::None);
-        panel.SetShown(lower, kind == ToleranceKind::Deviation || kind == ToleranceKind::Limits);
-    };
-    show();
-    connect(&panel, &ParameterDialog::ValueChanged, &panel, [&]() {
-        show();
-        Drawing next = workspace_.drawing_.Get();
-        change(next, next.sheets[static_cast<std::size_t>(workspace_.drawingCanvas_->SheetIndex())]);
-        workspace_.drawingCanvas_->SetPreview(std::move(next));
-    });
-    panel.SetCheck([&]() {
-        const auto kind = meaning->currentIndex() == 0 ? static_cast<ToleranceKind>(tolerance->currentIndex()) : ToleranceKind::None;
-        const bool hasBoth = kind == ToleranceKind::Deviation || kind == ToleranceKind::Limits;
-        return hasBoth && lower->value() > upper->value()                 ? tr("The upper value must not be below the lower one.")
-               : kind == ToleranceKind::Symmetric && upper->value() < 0.0 ? tr("The tolerance must not be negative.")
-                                                                          : QString();
-    });
-    workspace_.drawingCanvas_->SetPreview(workspace_.drawing_.Get()); // Nothing else changes the sheet while the panel is open.
-    const bool accepted = panel.Run();
-    workspace_.drawingCanvas_->SetPreview(std::nullopt);
-    if (accepted) {
-        workspace_.drawingCanvas_->Edit(tr("Edit Dimension"), change);
-        if (inPart && (inPart->Formula() != size.formula || (size.formula.isEmpty() && std::abs(inPart->value() - size.value) > 1.0e-9))) {
-            static_cast<void>(ChangeSizeOfPart(source, sizeId, inPart->value(), inPart->Formula()));
-        }
-    }
+    DimensionEditing(*this, id, old, geometry).Run();
 }
 
 void DrawingItemCommands::EditDrawingNote(drawing::Note note) {

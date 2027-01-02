@@ -1,6 +1,6 @@
 # ui/icons
 
-The command icons of the desktop and the tablet. They were drawn for SPARK3D and have the same license as the rest of it. Do not add icons from other programs.
+The command icons of the desktop and the tablet. They were drawn for Spark Designer and have the same license as the rest of it. Do not add icons from other programs.
 
 - **Boundary**: Qt 6 Gui and Svg only. `/ui/desktop` and `/ui/tablet` depend on it.
 - **One drawing per command**: `svg/<name>.svg`, on a 32 px grid. It shows what the command does, and two commands never share one.
@@ -9,7 +9,7 @@ The command icons of the desktop and the tablet. They were drawn for SPARK3D and
 
 ## Logo
 
-`logo.svg` is the name SPARK3D in gold on royal blue: the word SPARK, and a symbol in which two bursts of sparks form a 3 inside a D. Both share the round edge, which is made of fine sparks and small bursts. `AppIcon()` is the symbol alone, and `VaultIcon()` is the door of a safe for the program Spark Vault. `scripts/make_logo.py` draws them, and the icons in `/packaging` and `/android`. They keep their colors in every theme, so the rules below are not for them.
+`logo.svg` is the name Spark Designer in gold on royal blue: SPARK above DESIGNER, with a spark in the A. `AppIcon()` is the frame of a cube with a spark at its front corner, and `VaultIcon()` is the door of a safe for the program Spark Vault. `scripts/make_logo.py` draws them, and the icons in `/packaging` and `/android`. They keep their colors in every theme, so the rules below are not for them.
 
 ## Colors
 

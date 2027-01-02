@@ -142,7 +142,7 @@ std::vector<Numbers> NewNumbers(VaultClient& client, const std::string& usual, c
         }
         auto numbers = client.TakeNumbers(count, pattern == usual ? std::string() : pattern);
         if (static_cast<int>(numbers.size()) != count) {
-            throw VaultError("The answer of the server cannot be read. SPARK3D and the server may have different versions.");
+            throw VaultError("The answer of the server cannot be read. Spark Designer and the server may have different versions.");
         }
         std::ranges::reverse(numbers);
         given[pattern] = std::move(numbers);

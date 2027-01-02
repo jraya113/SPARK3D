@@ -116,117 +116,163 @@ std::vector<SelectionInfo> ScenePicker::InWindow(const select::Window& window, b
     return result;
 }
 
-std::vector<SelectionInfo> ScenePicker::Under(double x, double y, SelectionFilter wanted) {
-    const Wanted want = WantedBy(wanted, true);
-    scene_.renderer->ResetCameraClippingRange();
-    const select::View view = scene_.CurrentView();
-    select::View uncut = view;
-    uncut.cutCount = 0;
-    const gp_Pnt nearPoint = scene_.WorldAt(x, y, 0.0);
-    const gp_Pnt farPoint = scene_.WorldAt(x, y, 1.0);
-    const double reach = nearPoint.Distance(farPoint);
-    if (reach <= 0.0) {
+/// Finds what lies at a place of the picture
+class PlaceSearch {
+public:
+    PlaceSearch(ScenePicker& picker, double x, double y, SelectionFilter wanted) : picker_(picker), x_(x), y_(y), wanted_(wanted) {}
+
+    std::vector<SelectionInfo> Run();
+
+private:
+    Point Place(double distance);
+    bool IsKept(double distance);
+    void FindInBodies();
+    void FindRest();
+    /// A face that is seen at an angle meets the line of sight a little nearer than its own edge beside that line. The edge still belongs in front of it, and so does a corner of an edge.
+    bool IsPartOf(const select::Found& part, const select::Found& whole);
+
+    ScenePicker& picker_;
+    double x_;
+    double y_;
+    SelectionFilter wanted_;
+    Wanted want_;
+    select::View view_;
+    select::View uncut_;
+    double reach_ = 0.0;
+    gp_Lin ray_;
+    std::vector<select::Found> found_;
+};
+
+std::vector<SelectionInfo> PlaceSearch::Run() {
+    want_ = WantedBy(wanted_, true);
+    picker_.scene_.renderer->ResetCameraClippingRange();
+    view_ = picker_.scene_.CurrentView();
+    uncut_ = view_;
+    uncut_.cutCount = 0;
+    const gp_Pnt nearPoint = picker_.scene_.WorldAt(x_, y_, 0.0);
+    const gp_Pnt farPoint = picker_.scene_.WorldAt(x_, y_, 1.0);
+    reach_ = nearPoint.Distance(farPoint);
+    if (reach_ <= 0.0) {
         return {};
     }
-    const gp_Lin ray(nearPoint, gp_Dir(gp_Vec(nearPoint, farPoint)));
-    const auto place = [&ray](double distance) { return ToPoint(ray.Location().Translated(gp_Vec(ray.Direction()) * distance)); };
-    const auto isKept = [&](double distance) { return !scene_.section.IsCutAway(place(distance)); };
-    std::vector<select::Found> found;
-    for (const std::string& bodyId : scene_.ShownBodies()) {
-        BodyRenderEntry& entry = scene_.bodies.at(bodyId);
-        const gp_Trsf* move = scene_.ShiftOf(bodyId);
-        for (std::size_t i = 0; want.corners && i < entry.corners.size(); ++i) {
-            const select::Seen seen = view.See(Moved(entry.corners[i], move));
-            if (!view.Shows(seen)) {
+    ray_ = gp_Lin(nearPoint, gp_Dir(gp_Vec(nearPoint, farPoint)));
+    FindInBodies();
+    FindRest();
+    select::SortByDepth(found_);
+    std::vector<SelectionInfo> result;
+    for (auto& one : found_) {
+        result.push_back(std::move(one.item));
+    }
+    return result;
+}
+
+Point PlaceSearch::Place(double distance) {
+    return ToPoint(ray_.Location().Translated(gp_Vec(ray_.Direction()) * distance));
+}
+
+bool PlaceSearch::IsKept(double distance) {
+    return !picker_.scene_.section.IsCutAway(Place(distance));
+}
+
+void PlaceSearch::FindInBodies() {
+    for (const std::string& bodyId : picker_.scene_.ShownBodies()) {
+        BodyRenderEntry& entry = picker_.scene_.bodies.at(bodyId);
+        const gp_Trsf* move = picker_.scene_.ShiftOf(bodyId);
+        for (std::size_t i = 0; want_.corners && i < entry.corners.size(); ++i) {
+            const select::Seen seen = view_.See(Moved(entry.corners[i], move));
+            if (!view_.Shows(seen)) {
                 continue;
             }
-            const select::ScreenPoint at = view.OnScreen(seen);
-            if (std::hypot(at.x - x, at.y - y) <= CornerReach()) {
-                found.push_back({VertexItem(bodyId, static_cast<int>(i)), seen.depth, 0});
+            const select::ScreenPoint at = view_.OnScreen(seen);
+            if (std::hypot(at.x - x_, at.y - y_) <= picker_.CornerReach()) {
+                found_.push_back({VertexItem(bodyId, static_cast<int>(i)), seen.depth, 0});
             }
         }
-        if (!want.faces && !want.edges && !want.bodies) {
+        if (!want_.faces && !want_.edges && !want_.bodies) {
             continue;
         }
         const PickShapes& shapes = ShapesOf(entry);
-        for (std::size_t i = 0; want.edges && i < shapes.edges.size(); ++i) {
-            const auto beside = fitter_.BesidePart(shapes.edges[i], move, view, x, y);
-            if (beside && beside->distance <= LineReach()) {
-                found.push_back({ItemOf(bodyId, entry, static_cast<int>(i), false), beside->depth, 1});
+        for (std::size_t i = 0; want_.edges && i < shapes.edges.size(); ++i) {
+            const auto beside = picker_.fitter_.BesidePart(shapes.edges[i], move, view_, x_, y_);
+            if (beside && beside->distance <= picker_.LineReach()) {
+                found_.push_back({picker_.ItemOf(bodyId, entry, static_cast<int>(i), false), beside->depth, 1});
             }
         }
-        if (!want.faces && !want.bodies) {
+        if (!want_.faces && !want_.bodies) {
             continue;
         }
         // A body that is drawn elsewhere meets the line where its own place would meet it moved back.
-        const gp_Lin own = move ? ray.Transformed(move->Inverted()) : ray;
+        const gp_Lin own = move ? ray_.Transformed(move->Inverted()) : ray_;
         double nearest = -1.0;
         for (std::size_t i = 0; i < shapes.faces.size(); ++i) {
-            const double distance = NearestHit(shapes.faces[i], own, reach, isKept);
+            const double distance = NearestHit(shapes.faces[i], own, reach_, [this](double distance) { return IsKept(distance); });
             if (distance < 0.0) {
                 continue;
             }
             nearest = nearest < 0.0 ? distance : std::min(nearest, distance);
-            if (want.faces) {
-                found.push_back({ItemOf(bodyId, entry, static_cast<int>(i), true), view.See(place(distance)).depth, 3});
+            if (want_.faces) {
+                found_.push_back({picker_.ItemOf(bodyId, entry, static_cast<int>(i), true), view_.See(Place(distance)).depth, 3});
             }
         }
-        if (want.bodies && nearest >= 0.0) {
-            found.push_back({BodyItem(bodyId), view.See(place(nearest)).depth, 3});
+        if (want_.bodies && nearest >= 0.0) {
+            found_.push_back({BodyItem(bodyId), view_.See(Place(nearest)).depth, 3});
         }
     }
-    for (std::size_t i = 0; want.chosenAreas && i < scene_.areas->Areas().size(); ++i) {
-        if (scene_.areas->Faces()[i].IsNull()) {
+}
+
+void PlaceSearch::FindRest() {
+    for (std::size_t i = 0; want_.chosenAreas && i < picker_.scene_.areas->Areas().size(); ++i) {
+        if (picker_.scene_.areas->Faces()[i].IsNull()) {
             continue;
         }
-        const double distance = NearestHit(PartOfFace(scene_.areas->Faces()[i]), ray, reach, [](double) { return true; });
+        const double distance = NearestHit(PartOfFace(picker_.scene_.areas->Faces()[i]), ray_, reach_, [](double) { return true; });
         if (distance >= 0.0) {
-            found.push_back({AreaItem(scene_.areas->Areas()[i].sketchId, scene_.areas->Areas()[i].index), view.See(place(distance)).depth, 3});
+            found_.push_back({AreaItem(picker_.scene_.areas->Areas()[i].sketchId, picker_.scene_.areas->Areas()[i].index),
+                              view_.See(Place(distance)).depth, 3});
         }
     }
-    for (const auto& sketch : scene_.sketches) {
-        const auto beside = want.sketches && scene_.DrawnSketch(sketch.id) ? fitter_.BesideSketch(sketch, uncut, x, y) : std::nullopt;
-        if (beside && beside->distance <= SketchReach()) {
-            found.push_back({SketchItem(sketch.id), beside->depth, 2});
+    for (const auto& sketch : picker_.scene_.sketches) {
+        const auto beside = want_.sketches && picker_.scene_.DrawnSketch(sketch.id)
+                                ? picker_.fitter_.BesideSketch(sketch, uncut_, x_, y_)
+                                : std::nullopt;
+        if (beside && beside->distance <= picker_.SketchReach()) {
+            found_.push_back({SketchItem(sketch.id), beside->depth, 2});
         }
     }
-    // A face that is seen at an angle meets the line of sight a little nearer than its own edge
-    // beside that line. The edge still belongs in front of it, and so does a corner of an edge.
-    const auto isPartOf = [this](const select::Found& part, const select::Found& whole) {
-        if (part.item.bodyId != whole.item.bodyId) {
-            return false;
-        }
-        const TopoDS_Shape large = scene_.ShapeOf(whole.item);
-        const TopoDS_Shape small = scene_.ShapeOf(part.item);
-        for (TopExp_Explorer it(large, small.IsNull() ? TopAbs_SHAPE : small.ShapeType()); !small.IsNull() && it.More(); it.Next()) {
-            if (it.Current().IsSame(small)) {
-                return true;
-            }
-        }
-        return false;
-    };
     constexpr double kBeside = 0.05; // Of the distance to the eye
     for (const int size : {1, 0}) {
-        for (auto& part : found) {
+        for (auto& part : found_) {
             if (part.size != size) {
                 continue;
             }
             double depth = part.depth;
-            for (const auto& whole : found) {
+            for (const auto& whole : found_) {
                 const bool larger = whole.item.kind == SelectionKind::Face || (size == 0 && whole.item.kind == SelectionKind::Edge);
-                if (larger && whole.depth < depth && part.depth - whole.depth <= kBeside * std::abs(whole.depth) && isPartOf(part, whole)) {
+                if (larger && whole.depth < depth && part.depth - whole.depth <= kBeside * std::abs(whole.depth) && IsPartOf(part, whole)) {
                     depth = whole.depth;
                 }
             }
             part.depth = depth;
         }
     }
-    select::SortByDepth(found);
-    std::vector<SelectionInfo> result;
-    for (auto& one : found) {
-        result.push_back(std::move(one.item));
+}
+
+bool PlaceSearch::IsPartOf(const select::Found& part, const select::Found& whole) {
+    if (part.item.bodyId != whole.item.bodyId) {
+        return false;
     }
-    return result;
+    const TopoDS_Shape large = picker_.scene_.ShapeOf(whole.item);
+    const TopoDS_Shape small = picker_.scene_.ShapeOf(part.item);
+    for (TopExp_Explorer it(large, small.IsNull() ? TopAbs_SHAPE : small.ShapeType()); !small.IsNull() && it.More(); it.Next()) {
+        if (it.Current().IsSame(small)) {
+            return true;
+        }
+    }
+    return false;
+}
+
+std::vector<SelectionInfo> ScenePicker::Under(double x, double y, SelectionFilter wanted) {
+    return PlaceSearch(*this, x, y, wanted).Run();
 }
 
 } // namespace spark3d::viewport

@@ -168,81 +168,145 @@ std::optional<std::vector<double>> RoundBuilder::PolesIn(const Layout& layout, I
     return inside;
 }
 
-bool RoundBuilder::Arrange(Layout& layout, Index region) {
-    const RoundSurface& surface = layout.surface;
-    const auto poles = PolesIn(layout, region);
-    if (!poles) {
-        return false;
-    }
+/// Lays the loops of a round face flat
+class LoopArranging {
+public:
+    LoopArranging(RoundBuilder& builder, Layout& layout, Index region) : builder_(builder), layout_(layout), region_(region) {}
+
+    bool Run();
+
+private:
     struct Turns {
         std::vector<Index> corners;
         std::array<std::vector<double>, 2> at; // Both coordinates, without jumps
         std::array<int, 2> turns{0, 0};
     };
-    std::vector<Turns> all;
-    for (const auto& loop : layout.loops) {
-        Turns t;
-        t.corners = CornersOf(loop);
-        for (const Index p : t.corners) {
-            const auto [u, v] = surface.Coordinates(points_[p]);
-            t.at[0].push_back(surface.Turns(0) && !t.at[0].empty() ? Unwrapped(u, t.at[0].back()) : u);
-            t.at[1].push_back(surface.Turns(1) && !t.at[1].empty() ? Unwrapped(v, t.at[1].back()) : v);
-        }
-        for (std::size_t k = 0; k < 2; ++k) {
-            t.turns[k] = !surface.Turns(k) ? 0 : static_cast<int>(std::lround((t.at[k].back() - t.at[k].front()) / kTurn));
-        }
-        all.push_back(std::move(t));
-    }
-    const auto turning = [&all](std::size_t k) {
-        return std::count_if(all.begin(), all.end(), [k](const Turns& t) { return t.turns[k] != 0; });
-    };
-    layout.full = all.empty() && (surface.kind == Kind::Sphere || surface.kind == Kind::Torus);
-    if (layout.full) {
-        return true;
-    }
-    if (all.empty() || (turning(0) > 0 && turning(1) > 0)) {
+
+    std::optional<bool> MeasureTurns();
+    void CollectSeams();
+
+    RoundBuilder& builder_;
+    Layout& layout_;
+    Index region_;
+    const RoundSurface* surface_ = nullptr;
+    std::optional<std::vector<double>> poles_;
+    std::vector<Turns> all_;
+    std::size_t k_ = 0;
+    std::vector<std::pair<double, double>> places_;
+};
+
+bool LoopArranging::Run() {
+    surface_ = &layout_.surface;
+    poles_ = builder_.PolesIn(layout_, region_);
+    if (!poles_) {
         return false;
     }
-    const std::size_t k = turning(1) > 0 ? 1 : 0;
-    layout.around = static_cast<int>(k);
-    const auto ends = static_cast<std::size_t>(turning(k)) + poles->size();
-    layout.hasSeam = ends > 0;
-    if (!layout.hasSeam) {
+    if (auto early = MeasureTurns()) {
+        return std::move(*early);
+    }
+
+    CollectSeams();
+    for (const auto& [steepness, seam] : places_) {
+        const auto crossings = [&](const Turns& t) {
+            int count = 0;
+            for (std::size_t i = 0; i + 1 < t.at[k_].size(); ++i) {
+                const double from = t.at[k_][i] - Unwrapped(seam, t.at[k_][i]);
+                const double to = t.at[k_][i + 1] - t.at[k_][i] + from;
+                count += (from <= 0.0) != (to <= 0.0) ? 1 : 0;
+            }
+            return count;
+        };
+        bool free = true;
+        for (const auto& t : all_) {
+            free = free && crossings(t) == (t.turns[k_] == 0 ? 0 : 1);
+        }
+        if (!free) {
+            continue;
+        }
+        layout_.seam = seam;
+        bool met = true;
+        for (auto& end : layout_.ends) {
+            met = met && (!end.loop || builder_.MeetLoop(layout_, end));
+        }
+        if (met) {
+            for (const auto& end : layout_.ends) {
+                if (end.at) {
+                    builder_.runs_[end.run].breaks.push_back(*end.at);
+                }
+            }
+            return true;
+        }
+    }
+    return false;
+}
+
+std::optional<bool> LoopArranging::MeasureTurns() {
+    for (const auto& loop : layout_.loops) {
+        Turns t;
+        t.corners = builder_.CornersOf(loop);
+        for (const Index p : t.corners) {
+            const auto [u, v] = surface_->Coordinates(builder_.points_[p]);
+            t.at[0].push_back(surface_->Turns(0) && !t.at[0].empty() ? Unwrapped(u, t.at[0].back()) : u);
+            t.at[1].push_back(surface_->Turns(1) && !t.at[1].empty() ? Unwrapped(v, t.at[1].back()) : v);
+        }
+        for (std::size_t k = 0; k < 2; ++k) {
+            t.turns[k] = !surface_->Turns(k) ? 0 : static_cast<int>(std::lround((t.at[k].back() - t.at[k].front()) / kTurn));
+        }
+        all_.push_back(std::move(t));
+    }
+    const auto turning = [this](std::size_t k) {
+        return std::count_if(all_.begin(), all_.end(), [k](const Turns& t) { return t.turns[k] != 0; });
+    };
+    layout_.full = all_.empty() && (surface_->kind == Kind::Sphere || surface_->kind == Kind::Torus);
+    if (layout_.full) {
+        return true;
+    }
+    if (all_.empty() || (turning(0) > 0 && turning(1) > 0)) {
+        return false;
+    }
+    k_ = turning(1) > 0 ? 1 : 0;
+    layout_.around = static_cast<int>(k_);
+    const auto ends = static_cast<std::size_t>(turning(k_)) + poles_->size();
+    layout_.hasSeam = ends > 0;
+    if (!layout_.hasSeam) {
         return true;
     }
     if (ends != 2) {
         return false;
     }
     std::array<bool, 2> filled{false, false};
-    for (std::size_t i = 0; i < all.size(); ++i) {
-        if (all[i].turns[k] == 0) {
+    for (std::size_t i = 0; i < all_.size(); ++i) {
+        if (all_[i].turns[k_] == 0) {
             continue;
         }
-        const std::size_t end = all[i].turns[k] == 1 ? 0 : 1;
-        if (std::abs(all[i].turns[k]) != 1 || filled[end]) {
+        const std::size_t end = all_[i].turns[k_] == 1 ? 0 : 1;
+        if (std::abs(all_[i].turns[k_]) != 1 || filled[end]) {
             return false;
         }
         filled[end] = true;
-        layout.ends[end].loop = i;
+        layout_.ends[end].loop = i;
     }
-    for (const double pole : *poles) {
+    for (const double pole : *poles_) {
         const std::size_t end = pole < 0.0 ? 0 : 1; // The lower one belongs to the loop that turns forward.
         if (filled[end]) {
             return false;
         }
         filled[end] = true;
-        layout.ends[end] = {};
-        layout.ends[end].pole = pole;
+        layout_.ends[end] = {};
+        layout_.ends[end].pole = pole;
     }
+    return std::nullopt;
+}
 
+void LoopArranging::CollectSeams() {
     // A place for the seam: at a corner that is there anyway, or else at an even angle
     std::vector<double> tries;
-    for (const auto& end : layout.ends) {
+    for (const auto& end : layout_.ends) {
         if (end.loop) {
-            for (const auto& [run, forward] : layout.loops[*end.loop]) {
-                if (!runs_[run].closed) {
-                    const auto at = surface.Coordinates(points_[mesh_.From(runs_[run].halves.front())]);
-                    tries.push_back(k == 0 ? at.first : at.second);
+            for (const auto& [run, forward] : layout_.loops[*end.loop]) {
+                if (!builder_.runs_[run].closed) {
+                    const auto at = surface_->Coordinates(builder_.points_[builder_.mesh_.From(builder_.runs_[run].halves.front())]);
+                    tries.push_back(k_ == 0 ? at.first : at.second);
                 }
             }
         }
@@ -252,47 +316,18 @@ bool RoundBuilder::Arrange(Layout& layout, Index region) {
     }
     // A seam that only touches a hole, or leaves an outline at a small angle, seems to cross it. So the
     // places with the most room come first.
-    std::vector<std::pair<double, double>> places;
     for (const double seam : tries) {
         double steepest = 1.0;
-        for (const auto& t : all) {
-            steepest = std::max(steepest, SteepnessAt(t.corners, t.at[k], t.turns[k] != 0, k, seam, surface));
+        for (const auto& t : all_) {
+            steepest = std::max(steepest, builder_.SteepnessAt(t.corners, t.at[k_], t.turns[k_] != 0, k_, seam, (*surface_)));
         }
-        places.emplace_back(std::round(steepest * 10.0), seam);
+        places_.emplace_back(std::round(steepest * 10.0), seam);
     }
-    std::stable_sort(places.begin(), places.end(), [](const auto& a, const auto& b) { return a.first < b.first; });
-    for (const auto& [steepness, seam] : places) {
-        const auto crossings = [&](const Turns& t) {
-            int count = 0;
-            for (std::size_t i = 0; i + 1 < t.at[k].size(); ++i) {
-                const double from = t.at[k][i] - Unwrapped(seam, t.at[k][i]);
-                const double to = t.at[k][i + 1] - t.at[k][i] + from;
-                count += (from <= 0.0) != (to <= 0.0) ? 1 : 0;
-            }
-            return count;
-        };
-        bool free = true;
-        for (const auto& t : all) {
-            free = free && crossings(t) == (t.turns[k] == 0 ? 0 : 1);
-        }
-        if (!free) {
-            continue;
-        }
-        layout.seam = seam;
-        bool met = true;
-        for (auto& end : layout.ends) {
-            met = met && (!end.loop || MeetLoop(layout, end));
-        }
-        if (met) {
-            for (const auto& end : layout.ends) {
-                if (end.at) {
-                    runs_[end.run].breaks.push_back(*end.at);
-                }
-            }
-            return true;
-        }
-    }
-    return false;
+    std::stable_sort(places_.begin(), places_.end(), [](const auto& a, const auto& b) { return a.first < b.first; });
+}
+
+bool RoundBuilder::Arrange(Layout& layout, Index region) {
+    return LoopArranging(*this, layout, region).Run();
 }
 
 double RoundBuilder::SteepnessAt(const std::vector<Index>& corners, const std::vector<double>& at, bool meets, std::size_t k, double seam,

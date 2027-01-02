@@ -17,7 +17,7 @@
 
     <application
         android:name="org.qtproject.qt.android.bindings.QtApplication"
-        android:label="SPARK3D"
+        android:label="Spark Designer"
         android:icon="@mipmap/ic_launcher"
         android:hardwareAccelerated="true"
         android:allowBackup="false"
@@ -32,7 +32,7 @@
         <activity
             android:name="org.spark3d.app.SparkActivity"
             android:configChanges="orientation|uiMode|screenLayout|screenSize|smallestScreenSize|layoutDirection|locale|fontScale|keyboard|keyboardHidden|navigation|touchscreen|mcc|mnc|density|colorMode|fontWeightAdjustment|grammaticalGender|assetsPaths"
-            android:label="SPARK3D"
+            android:label="Spark Designer"
             android:screenOrientation="fullUser"
             android:resizeableActivity="true"
             android:launchMode="singleTask"
@@ -44,7 +44,7 @@
             </intent-filter>
 
             <!-- Files that other apps open with this one. Most of them only know a general type. -->
-            <intent-filter android:label="SPARK3D">
+            <intent-filter android:label="Spark Designer">
                 <action android:name="android.intent.action.VIEW" />
                 <category android:name="android.intent.category.DEFAULT" />
                 <category android:name="android.intent.category.BROWSABLE" />

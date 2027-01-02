@@ -64,6 +64,9 @@ public slots:
     void reject() override;
 
 private:
+    void AddSupplies(QWidget* left, QFormLayout* form);
+    void AddRunning(QWidget* left, const electronics::CircuitSetup& setup, QFormLayout* form);
+    void MakePages();
     struct Run {
         electronics::Circuit circuit;
         kernel::Result<electronics::CircuitResult> result;

@@ -24,6 +24,8 @@ class MakeInstallerTest(unittest.TestCase):
         for tag in ("1.2.3", "v1.2", "v1.2.3 -x", "v1.2.3-$(x)"):
             with self.subTest(tag=tag), self.assertRaises(SystemExit):
                 make.version_of(tag)
+        self.assertEqual(make.version_of("v2027.1.1"), "2027.1.1")
+        self.assertEqual(make.windows_file_version("2027.1.1"), "2027.1.1.0")
         self.assertEqual(make.windows_file_version("1.2.3-review.4"), "1.2.3.4")
         self.assertEqual(make.windows_file_version("1.2.3"), "1.2.3.0")
         self.assertEqual(make.windows_file_version("1.2.3-dev"), "1.2.3.0")
@@ -53,8 +55,8 @@ class MakeInstallerTest(unittest.TestCase):
     def test_needs_of_rpm(self):
         libraries = {"ld-linux-x86-64.so.2": ["GLIBC_2.3"], "libX11.so.6": [], "libm.so.6": ["GLIBC_2.29"]}
         self.assertEqual(linux.rpm_needs(libraries), ["libX11.so.6()(64bit)", "libm.so.6(GLIBC_2.29)(64bit)"])
-        text = linux.rpm_spec(make.APPS["spark3d"], "1.2.3-review.4", ["libX11.so.6()(64bit)"], ["/opt/spark3d"])
-        for line in ("Name: spark3d", "Version: 1.2.3~review.4", "Requires: libX11.so.6()(64bit)", "AutoReqProv: no"):
+        text = linux.rpm_spec(make.APPS["spark-designer"], "1.2.3-review.4", ["libX11.so.6()(64bit)"], ["/opt/spark-designer"])
+        for line in ("Obsoletes: spark3d", "Name: spark-designer", "Version: 1.2.3~review.4", "Requires: libX11.so.6()(64bit)", "AutoReqProv: no"):
             with self.subTest(line=line):
                 self.assertIn(line, text.splitlines())
 
@@ -79,15 +81,28 @@ class MakeInstallerTest(unittest.TestCase):
                 self.assertTrue((root / f"usr/share/applications/{app.package}.desktop").is_file())
                 self.assertTrue((root / f"usr/share/icons/hicolor/scalable/apps/{app.package}.svg").is_file())
 
+    @unittest.skipIf(os.name == "nt", "needs the links and rights of Linux")
+    def test_old_places_still_lead_to_the_programs(self):
+        app = make.APPS["spark-designer"]
+        with tempfile.TemporaryDirectory() as folder:
+            programs = Path(folder, "app", "bin")
+            programs.mkdir(parents=True)
+            for name in (app.program, "spark3d-pdm-server"):
+                (programs / name).write_text(name)
+            root = Path(folder, "root")
+            linux.lay_out(app, Path(folder, "app"), root)
+            self.assertEqual((root / "opt/spark3d/bin/spark3d-pdm-server").read_text(), "spark3d-pdm-server")
+            self.assertEqual((root / "usr/bin/spark3d").readlink(), Path("spark-designer"))
+
     @unittest.skipIf(os.name == "nt", "needs a shell")
     def test_an_appimage_starts_the_program_by_its_own_place(self):
         with tempfile.TemporaryDirectory() as folder:
-            program = Path(folder, "bin", "SPARK3D")
+            program = Path(folder, "bin", "SparkDesigner")
             program.parent.mkdir()
             program.write_text("#!/bin/sh\necho \"$0\" \"$1\"\n")
             program.chmod(0o755)
             run = Path(folder, "AppRun")
-            run.write_text(linux.APP_RUN.format(program="SPARK3D"))
+            run.write_text(linux.APP_RUN.format(program="SparkDesigner"))
             answer = subprocess.run(["sh", str(run), "a file.SPARK"], capture_output=True, text=True,
                                     env={**os.environ, "APPDIR": folder}).stdout
             self.assertEqual(answer, f"{program} a file.SPARK\n")
@@ -109,7 +124,7 @@ class MakeInstallerTest(unittest.TestCase):
 
     def test_the_appimage_of_kicad_brings_its_own_libraries(self):
         with tempfile.TemporaryDirectory() as folder:
-            program = Path(folder, "bin", "SPARK3D")
+            program = Path(folder, "bin", "SparkDesigner")
             program.parent.mkdir()
             program.write_bytes(b"\x7fELF")
             self.assertEqual(linux.extra_packages(Path(folder)), [])
@@ -121,7 +136,7 @@ class MakeInstallerTest(unittest.TestCase):
 
     def test_unknown_kind_of_package(self):
         with self.assertRaisesRegex(SystemExit, "AppImage"):
-            linux.make_linux(make.APPS["spark3d"], Path("app"), Path("SPARK3D.snap"), "1.2.3")
+            linux.make_linux(make.APPS["spark-designer"], Path("app"), Path("Spark-Designer.snap"), "1.2.3")
 
     def test_uninstall_list_names_only_the_package(self):
         with tempfile.TemporaryDirectory() as folder:
@@ -141,7 +156,7 @@ class MakeInstallerTest(unittest.TestCase):
         with tempfile.TemporaryDirectory() as folder:
             with self.assertRaises(SystemExit):
                 make.check_release(Path(folder), "v1.2.3")
-            Path(folder, "SPARK3D.exe").write_bytes(b"\0v1.2.3-review.2\0")
+            Path(folder, "SparkDesigner.exe").write_bytes(b"\0v1.2.3-review.2\0")
             make.check_release(Path(folder), "v1.2.3-review.2")
             with self.assertRaises(SystemExit):
                 make.check_release(Path(folder), "v1.2.4")

@@ -47,6 +47,27 @@ QString IconOf(SketchConstraintKind kind) {
     }
 }
 
+/// The colors of what is drawn in a sketch
+struct Inks {
+    QColor selected{QStringLiteral("#ea580c")};
+    QColor projected;
+    QColor loose;
+    QColor loosePoint;
+    QColor held;
+    double looseWidth;
+
+    explicit Inks(const Theme& theme)
+        : projected(theme.sketchOutside),
+          loose(theme.sketchFree),
+          loosePoint(theme.sketchPoint),
+          held(theme.sketchHeld),
+          looseWidth(theme.freeWidth) {}
+
+    /// Each part of a sketch tells for itself whether it can still move.
+    const QColor& Of(const std::set<int>& isFree, int id) const { return isFree.contains(id) ? loose : held; }
+    const QColor& OfPoint(const std::set<int>& isFree, int id) const { return isFree.contains(id) ? loosePoint : held; }
+};
+
 } // namespace
 
 void SketchCanvas::DrawEdge(QPainter& painter, const sketch::ProjectedEdge2D& edge) const {
@@ -154,7 +175,7 @@ void SketchCanvas::PaintCopy(QPainter& painter, const QSize& wanted) {
 }
 
 const QImage& SketchCanvas::SignOf(const QString& icon, double ratio) {
-    const auto theme = CurrentTheme().dark ? icons::IconTheme::DesktopDark : icons::IconTheme::DesktopLight;
+    const auto theme = icons::DesktopIconTheme();
     const int pixels = static_cast<int>(std::ceil((kSign - 2.0) * ratio));
     const QString key = QStringLiteral("%1/%2/%3").arg(icon).arg(static_cast<int>(theme)).arg(pixels);
     auto& picture = signs_[key];
@@ -201,6 +222,88 @@ void SketchCanvas::DrawImages(QPainter& painter) {
     }
 }
 
+void SketchCanvas::DrawCurves(QPainter& painter) const {
+    const Theme& theme = CurrentTheme();
+    const Inks inks(theme);
+    const auto& drawn = editor_.Data();
+    const auto& freedom = editor_.Freedom();
+    painter.setBrush(Qt::NoBrush);
+    for (const auto& curve : drawn.curves) {
+        const bool isSelected = Contains(selection_.curves, curve.id);
+        if (sketch::SketchEditor::IsAxisLine(curve)) { // Drawn with the axes, unless it is selected
+            if (isSelected) {
+                painter.setPen(QPen(inks.selected, 3.0));
+                painter.drawPath(PathThrough(WholeAxis(curve)));
+            }
+            continue;
+        }
+        painter.setPen(QPen(isSelected ? inks.selected : curve.fixed ? inks.projected
+                                                                     : inks.Of(freedom.curves, curve.id),
+                            isSelected ? 3.0 : freedom.curves.contains(curve.id) ? inks.looseWidth
+                                                                                 : 2.0,
+                            curve.centerline ? Qt::DashDotLine : curve.construction ? Qt::DashLine
+                                                                                    : Qt::SolidLine));
+        if (sketch::SketchEditor::IsDatumLine(curve)) {
+            painter.drawPath(PathThrough(WholeAxis(curve)));
+            continue;
+        }
+        DrawCurve(painter, document::GeometryOf(drawn, curve));
+        if (curve.kind == SketchCurveKind::ControlSpline) {
+            painter.setPen(QPen(theme.faintText, 1.0, Qt::DotLine));
+            painter.drawPath(PathThrough(document::GeometryOf(drawn, curve).points));
+        }
+    }
+}
+
+void SketchCanvas::DrawPoints(QPainter& painter) const {
+    const Inks inks(CurrentTheme());
+    const auto& drawn = editor_.Data();
+    const auto& freedom = editor_.Freedom();
+    for (const auto& text : drawn.texts) {
+        const QColor color = Contains(selection_.points, text.anchor) ? inks.selected : inks.Of(freedom.points, text.anchor);
+        painter.setPen(QPen(color, 1.0));
+        painter.setBrush(QColor(color.red(), color.green(), color.blue(), 60));
+        painter.drawPath(PathOf(text));
+    }
+    for (const auto& at : document::LoosePointsOf(drawn)) {
+        const auto mark = std::find_if(drawn.points.begin(), drawn.points.end(), [&](const auto& p) { return p.at.u == at.u && p.at.v == at.v; });
+        painter.setPen(QPen(mark == drawn.points.end() ? inks.loosePoint : inks.OfPoint(freedom.points, mark->id), 1.5));
+        const QPointF center = ToScreen(at); // A cross, so that it stands out from the ends of lines
+        painter.drawLine(center - QPointF(6.0, 0.0), center + QPointF(6.0, 0.0));
+        painter.drawLine(center - QPointF(0.0, 6.0), center + QPointF(0.0, 6.0));
+    }
+    painter.setPen(Qt::NoPen);
+    const auto hidden = document::HiddenPointsOf(drawn);
+    for (const auto& point : drawn.points) {
+        if (IsAxisEnd(point.id) || Contains(hidden, point.id)) {
+            continue;
+        }
+        const bool isSelected = Contains(selection_.points, point.id);
+        painter.setBrush(isSelected ? inks.selected : point.fixed ? inks.projected
+                                                                  : inks.OfPoint(freedom.points, point.id));
+        painter.drawEllipse(ToScreen(point.at), isSelected ? 5.0 : 3.0, isSelected ? 5.0 : 3.0);
+    }
+}
+
+void SketchCanvas::DrawLabels(QPainter& painter) {
+    const Theme& theme = CurrentTheme();
+    const Inks inks(theme);
+    for (const auto& label : Labels()) {
+        const bool isSelected = Contains(selection_.constraints, label.constraint);
+        const bool isHovered = hover_.constraint == label.constraint;
+        painter.setPen(isSelected ? QPen(inks.selected, 2.0) : isHovered ? QPen(theme.accent, 2.0) : QPen(theme.faintText, 1.0));
+        painter.setBrush(isHovered ? theme.hover : label.isDimension ? theme.field : theme.surface);
+        painter.drawRoundedRect(label.box, 3.0, 3.0);
+        if (!label.icon.isEmpty()) {
+            const double ratio = painter.device() ? painter.device()->devicePixelRatioF() : 1.0;
+            painter.drawImage(label.box.adjusted(1.0, 1.0, -1.0, -1.0), SignOf(label.icon, ratio));
+            continue;
+        }
+        painter.setPen(isSelected ? inks.selected : theme.text);
+        painter.drawText(label.box, Qt::AlignCenter, label.text);
+    }
+}
+
 void SketchCanvas::Paint(QPainter& painter) {
     painter.setRenderHint(QPainter::Antialiasing, true);
     const Theme& theme = CurrentTheme();
@@ -210,10 +313,10 @@ void SketchCanvas::Paint(QPainter& painter) {
 
     DrawImages(painter);
 
-    painter.setPen(QPen(theme.dark ? QColor(0xc8, 0x55, 0x55) : QColor(0xd9, 0x4a, 0x4a), 1.2));
+    painter.setPen(QPen(theme.sketchAxisX, 1.2));
     const double reach = AxisReach();
     painter.drawPath(PathThrough({{-reach, 0.0}, {reach, 0.0}}));
-    painter.setPen(QPen(theme.dark ? QColor(0x46, 0xa8, 0x62) : QColor(0x2e, 0x9e, 0x4f), 1.2));
+    painter.setPen(QPen(theme.sketchAxisY, 1.2));
     painter.drawPath(PathThrough({{0.0, -reach}, {0.0, reach}}));
 
     if (tool_ == Tool::Project || !view_) {
@@ -227,59 +330,8 @@ void SketchCanvas::Paint(QPainter& painter) {
     }
     DrawHover(painter);
 
-    const auto& drawn = editor_.Data();
-    // Each curve tells for itself whether it can still move.
-    const auto& freedom = editor_.Freedom();
-    const QColor selected(QStringLiteral("#ea580c"));
-    const QColor projected = theme.dark ? QColor(0xe0, 0xb0, 0x50) : QColor(0xa1, 0x62, 0x07);
-    const QColor loose = theme.dark ? QColor(0x4d, 0xa6, 0xff) : QColor(0x1a, 0x6f, 0xe8);
-    const QColor held = theme.dark ? QColor(0xff, 0xff, 0xff) : QColor(0x10, 0x14, 0x1a);
-    const auto inkOf = [&](const std::set<int>& isFree, int id) { return isFree.contains(id) ? loose : held; };
-    painter.setBrush(Qt::NoBrush);
-    for (const auto& curve : drawn.curves) {
-        const bool isSelected = Contains(selection_.curves, curve.id);
-        if (sketch::SketchEditor::IsAxisLine(curve)) { // Drawn above, unless it is selected
-            if (isSelected) {
-                painter.setPen(QPen(selected, 3.0));
-                painter.drawPath(PathThrough(WholeAxis(curve)));
-            }
-            continue;
-        }
-        painter.setPen(QPen(isSelected ? selected : curve.fixed ? projected : inkOf(freedom.curves, curve.id), isSelected ? 3.0 : 2.0,
-                            curve.centerline ? Qt::DashDotLine : curve.construction ? Qt::DashLine : Qt::SolidLine));
-        if (sketch::SketchEditor::IsDatumLine(curve)) {
-            painter.drawPath(PathThrough(WholeAxis(curve)));
-            continue;
-        }
-        DrawCurve(painter, document::GeometryOf(drawn, curve));
-        if (curve.kind == SketchCurveKind::ControlSpline) {
-            painter.setPen(QPen(theme.faintText, 1.0, Qt::DotLine));
-            painter.drawPath(PathThrough(document::GeometryOf(drawn, curve).points));
-        }
-    }
-    for (const auto& text : drawn.texts) {
-        const QColor color = Contains(selection_.points, text.anchor) ? selected : inkOf(freedom.points, text.anchor);
-        painter.setPen(QPen(color, 1.0));
-        painter.setBrush(QColor(color.red(), color.green(), color.blue(), 60));
-        painter.drawPath(PathOf(text));
-    }
-    for (const auto& at : document::LoosePointsOf(drawn)) {
-        const auto mark = std::find_if(drawn.points.begin(), drawn.points.end(), [&](const auto& p) { return p.at.u == at.u && p.at.v == at.v; });
-        painter.setPen(QPen(mark == drawn.points.end() ? loose : inkOf(freedom.points, mark->id), 1.5));
-        const QPointF center = ToScreen(at); // A cross, so that it stands out from the ends of lines
-        painter.drawLine(center - QPointF(6.0, 0.0), center + QPointF(6.0, 0.0));
-        painter.drawLine(center - QPointF(0.0, 6.0), center + QPointF(0.0, 6.0));
-    }
-    painter.setPen(Qt::NoPen);
-    const auto hidden = document::HiddenPointsOf(drawn);
-    for (const auto& point : drawn.points) {
-        if (IsAxisEnd(point.id) || Contains(hidden, point.id)) {
-            continue;
-        }
-        const bool isSelected = Contains(selection_.points, point.id);
-        painter.setBrush(isSelected ? selected : point.fixed ? projected : inkOf(freedom.points, point.id));
-        painter.drawEllipse(ToScreen(point.at), isSelected ? 5.0 : 3.0, isSelected ? 5.0 : 3.0);
-    }
+    DrawCurves(painter);
+    DrawPoints(painter);
 
     painter.setBrush(Qt::NoBrush);
     if (openEndsShown_) {
@@ -289,20 +341,7 @@ void SketchCanvas::Paint(QPainter& painter) {
         }
     }
     DrawDimensions(painter);
-    for (const auto& label : Labels()) {
-        const bool isSelected = Contains(selection_.constraints, label.constraint);
-        const bool isHovered = hover_.constraint == label.constraint;
-        painter.setPen(isSelected ? QPen(selected, 2.0) : isHovered ? QPen(theme.accent, 2.0) : QPen(theme.faintText, 1.0));
-        painter.setBrush(isHovered ? theme.hover : label.isDimension ? theme.field : theme.surface);
-        painter.drawRoundedRect(label.box, 3.0, 3.0);
-        if (!label.icon.isEmpty()) {
-            const double ratio = painter.device() ? painter.device()->devicePixelRatioF() : 1.0;
-            painter.drawImage(label.box.adjusted(1.0, 1.0, -1.0, -1.0), SignOf(label.icon, ratio));
-            continue;
-        }
-        painter.setPen(isSelected ? selected : theme.text);
-        painter.drawText(label.box, Qt::AlignCenter, label.text);
-    }
+    DrawLabels(painter);
 
     DrawMarks(painter);
     painter.setBrush(Qt::NoBrush);

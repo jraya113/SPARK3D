@@ -35,6 +35,8 @@ struct Size {
     int decimals = 2;
     std::string prefix; // Before the sign of a diameter or radius, such as "4X "
     std::string suffix;
+    /// Of a diameter: also writes the depth, the counterbore, the countersink and the thread of the hole. See hole_callout.hpp
+    bool wholeHole = false;
     bool operator==(const Size&) const = default;
 };
 
@@ -47,11 +49,13 @@ struct Note {
 struct Annotation {
     int id = 0;
     std::vector<Reference> on; // The faces or edges that it is about. A distance or an angle can have two
+    std::vector<Reference> also{}; // One face or edge of each of the other equal ones, such as the other holes of 4X
     drawing::Frame frame{};    // Of the plane that it lies in
     Vec3 tip{};                // Where the arrow was put. It follows the face when that moves
     Vec3 offset{};             // From the tip to the text or sign
     bool hidden = false;
     std::variant<Size, drawing::Sign, Note> content;
+    int number = 0;     // In the inspection list. 0 until it gets one. See characteristics.hpp
     std::string weld{}; // The ID of the Weld feature that this is the symbol of. See weld_symbols.hpp
     std::optional<drawing::ModelWeld> solid{}; // What that weld comes to. Not saved
 };
@@ -63,6 +67,9 @@ struct AnnotationSet {
     GeneralTolerance general = GeneralTolerance::None;
     DecimalTolerances byDecimals{};
     drawing::DimensionStandard standard = drawing::DimensionStandard::Asme;
+    std::string notes; // About the whole part, one on each line, such as how to handle edges without a size
+    int nextNumber = 1; // For the inspection list. A number that is gone does not come back
+    bool partsShown = false; // In an assembly, the 3D view shows what is written on its parts in their files
     bool shown = true; // In the 3D view. Drawings show them anyway
     std::vector<Annotation> items;
 
@@ -86,6 +93,8 @@ struct Sight {
     Vec3 up{0.0, 0.0, 1.0};
 };
 
+/// What it says about the whole hole. Null when it does not, or when its face is no longer the narrowest wall of a hole.
+[[nodiscard]] const drawing::Hole* WholeHoleOf(const Annotation& annotation, const PartFeatures& part);
 /// Which sizes these faces or edges have, the most likely one first.
 [[nodiscard]] std::vector<SizeKind> PossibleSizes(const std::vector<Reference>& on, const PartFeatures& part);
 /// The plane that suits an annotation best: one that can show it, and that faces the viewer most.
@@ -108,6 +117,8 @@ void Place(Annotation& annotation, const PartFeatures& part, const Sight& sight,
 /// What to draw. A size that is lost becomes a note with a question mark. Leaves out hidden ones
 /// unless `withHidden`, but a hidden weld stays as one that is only listed.
 [[nodiscard]] std::vector<drawing::ModelAnnotation> Shown(const AnnotationSet& set, const PartFeatures& part, bool withHidden = false);
+/// Such as "4X " for a size of four holes. Empty for one alone, and when the text before the size has a number already.
+[[nodiscard]] std::string CountText(const Annotation& annotation);
 /// What an annotation says, on one line for a list.
 [[nodiscard]] std::string Describe(const Annotation& annotation, const PartFeatures& part,
                                    drawing::DimensionStandard standard = drawing::DimensionStandard::Asme);

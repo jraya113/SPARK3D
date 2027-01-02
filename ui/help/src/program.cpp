@@ -35,7 +35,7 @@ QString ProgramName() {
     case Program::Other: return Facts().name;
     case Program::Spark3d: break;
     }
-    return QStringLiteral("SPARK3D");
+    return QStringLiteral("Spark Designer");
 }
 
 } // namespace spark3d::ui::help

@@ -319,18 +319,38 @@ struct Group {
 
 } // namespace
 
-kernel::Result<Sketch2DData> IoPipeline::ImportSvg(const std::filesystem::path& path) {
+namespace {
+
+/// Reads the lines of an SVG file
+class SvgReading {
+public:
+    explicit SvgReading(const std::filesystem::path& path) : path_(path) {}
+
+    kernel::Result<Sketch2DData> Run();
+
+private:
     using Out = kernel::Result<Sketch2DData>;
-    std::ifstream in(path, std::ios::binary);
-    if (!in || !std::filesystem::is_regular_file(path)) {
+
+    static kernel::Result<Sketch2DData> Fail(const std::string& what);
+    static std::basic_string_view<char> Attribute(std::string_view wanted, const std::optional<SvgAttributes>& attributes);
+    static double Get(std::string_view wanted, const std::optional<SvgAttributes>& attributes, bool& isSound);
+    void Put(const ProfileCurve& curve, const FlatMove& here);
+    std::optional<kernel::Result<Sketch2DData>> ReadShape(std::string_view name, bool& isSound, const FlatMove& here,
+                                                          const std::optional<SvgAttributes>& attributes);
+
+    const std::filesystem::path& path_;
+    Sketch2DData out_;
+};
+
+kernel::Result<Sketch2DData> SvgReading::Run() {
+    std::ifstream in(path_, std::ios::binary);
+    if (!in || !std::filesystem::is_regular_file(path_)) {
         return Out::Failure("The file could not be opened");
     }
     const std::string text{std::istreambuf_iterator<char>(in), std::istreambuf_iterator<char>()};
     const std::string_view xml(text);
-    const auto fail = [](const std::string& what) { return Out::Failure("The file could not be read: " + what); };
 
     // A plain scan over the tags. (std::regex can overflow the stack on long input.)
-    Sketch2DData out;
     std::vector<Group> groups;
     std::size_t pos = 0;
     while ((pos = xml.find('<', pos)) != std::string_view::npos) {
@@ -343,7 +363,7 @@ kernel::Result<Sketch2DData> IoPipeline::ImportSvg(const std::filesystem::path& 
         if (rest.starts_with("<!--")) {
             pos += 4;
             if (!skipTo("-->")) {
-                return fail("unterminated comment");
+                return Fail("unterminated comment");
             }
             continue;
         }
@@ -367,24 +387,20 @@ kernel::Result<Sketch2DData> IoPipeline::ImportSvg(const std::filesystem::path& 
             continue;
         }
         if (nameEnd == std::string_view::npos) {
-            return fail("unterminated element");
+            return Fail("unterminated element");
         }
         pos = nameEnd;
         const auto attributes = ParseSvgAttributes(xml, pos);
         if (!attributes) {
-            return fail("malformed element");
+            return Fail("malformed element");
         }
-        const auto attribute = [&](std::string_view wanted) {
-            const auto found = attributes->find(wanted);
-            return found == attributes->end() ? std::string_view() : found->second;
-        };
-        const auto move = TransformOf(attribute("transform"));
+        const auto move = TransformOf(Attribute("transform", attributes));
         if (!move) {
-            return fail("invalid transform");
+            return Fail("invalid transform");
         }
-        std::string style(attribute("style"));
+        std::string style(Attribute("style", attributes));
         std::erase_if(style, [](char c) { return std::isspace(static_cast<unsigned char>(c)) != 0; });
-        const bool isHidden = (!groups.empty() && groups.back().hidden) || attribute("display") == "none" ||
+        const bool isHidden = (!groups.empty() && groups.back().hidden) || Attribute("display", attributes) == "none" ||
                               style.find("display:none") != std::string::npos;
         const FlatMove here = groups.empty() ? *move : groups.back().move.After(*move);
         const bool isEmpty = xml[pos - 2] == '/';
@@ -393,104 +409,133 @@ kernel::Result<Sketch2DData> IoPipeline::ImportSvg(const std::filesystem::path& 
         if (!isEmpty) {
             groups.push_back({name, here, isHidden || isStore});
         }
-        if (name == "svg" && out.millimetersPerUnit == 0.0 && !attribute("width").empty()) {
-            const auto box = detail::SplitFields(attribute("viewBox"), ", \t\r\n");
+        if (name == "svg" && out_.millimetersPerUnit == 0.0 && !Attribute("width", attributes).empty()) {
+            const auto box = detail::SplitFields(Attribute("viewBox", attributes), ", \t\r\n");
             const double wide = box.size() == 4 ? detail::ParseDouble(box[2]).value_or(0.0) : 0.0;
-            const double width = MillimetersOf(attribute("width"));
-            out.millimetersPerUnit = wide > 0.0 ? width / wide : 25.4 / 96.0;
+            const double width = MillimetersOf(Attribute("width", attributes));
+            out_.millimetersPerUnit = wide > 0.0 ? width / wide : 25.4 / 96.0;
         }
         if (isHidden) {
             continue;
         }
 
         bool isSound = true;
-        const auto get = [&](std::string_view wanted) {
-            const auto value = ParseSvgCoordinate(*attributes, wanted);
-            isSound = isSound && value.has_value();
-            return value.value_or(0.0);
-        };
-        const auto put = [&](const ProfileCurve& curve) {
-            ProfileCurve moved = detail::Moved(detail::Sound(curve), here);
-            if (moved.kind == SketchCurveKind::Line) {
-                out.segments.push_back({moved.points[0], moved.points[1], "svg"});
-            } else {
-                out.curves.push_back({std::move(moved), "svg"});
-            }
-        };
-        if (name == "line") {
-            const ProfileCurve line{SketchCurveKind::Line, {{get("x1"), get("y1")}, {get("x2"), get("y2")}}, 0.0};
-            if (!isSound) {
-                return fail("line has an invalid coordinate");
-            }
-            put(line);
-        } else if (name == "polyline" || name == "polygon") {
-            const auto fields = detail::SplitFields(attribute("points"), ", \t\r\n\f\v");
-            if (fields.size() % 2 != 0) {
-                return fail("polyline has an odd number of coordinates");
-            }
-            Polyline2D poly;
-            poly.closed = name == "polygon";
-            poly.points.reserve(fields.size() / 2);
-            for (std::size_t i = 0; i < fields.size(); i += 2) {
-                const auto x = detail::ParseDouble(fields[i]);
-                const auto y = detail::ParseDouble(fields[i + 1]);
-                if (!x || !y) {
-                    return fail("polyline has an invalid coordinate");
-                }
-                poly.points.push_back(here({*x, *y}));
-            }
-            if (poly.points.size() >= 2) {
-                out.polylines.push_back(std::move(poly));
-            }
-        } else if (name == "circle" || name == "ellipse") {
-            const Vec2 center{get("cx"), get("cy")};
-            const double rx = get(name == "circle" ? "r" : "rx");
-            const double ry = get(name == "circle" ? "r" : "ry");
-            if (!isSound) {
-                return fail("circle has an invalid size");
-            }
-            if (rx > 0.0 && ry > 0.0) {
-                put(rx == ry ? ProfileCurve{SketchCurveKind::Circle, {center}, rx}
-                             : ProfileCurve{SketchCurveKind::Ellipse, {center, {center.u + rx, center.v}}, ry});
-            }
-        } else if (name == "rect") {
-            const double x = get("x");
-            const double y = get("y");
-            const double w = get("width");
-            const double h = get("height");
-            const bool hasBoth = attributes->contains("rx") && attributes->contains("ry");
-            double rx = get(attributes->contains("rx") ? "rx" : "ry");
-            double ry = hasBoth ? get("ry") : rx;
-            if (!isSound) {
-                return fail("rect has an invalid size");
-            }
-            rx = std::clamp(rx, 0.0, std::max(0.5 * w, 0.0));
-            ry = std::clamp(ry, 0.0, std::max(0.5 * h, 0.0));
-            if (w > 0.0 && h > 0.0) {
-                const std::vector<Vec2> ends{{x + rx, y}, {x + w - rx, y}, {x + w, y + ry}, {x + w, y + h - ry},
-                                             {x + w - rx, y + h}, {x + rx, y + h}, {x, y + h - ry}, {x, y + ry}};
-                for (std::size_t i = 0; i < ends.size(); ++i) {
-                    const Vec2& a = ends[i];
-                    const Vec2& b = ends[(i + 1) % ends.size()];
-                    if (std::hypot(b.u - a.u, b.v - a.v) < 1.0e-9) {
-                        continue;
-                    }
-                    put(i % 2 == 0 ? ProfileCurve{SketchCurveKind::Line, {a, b}, 0.0} : PathArc(a, b, rx, ry, 0.0, false, true));
-                }
-            }
-        } else if (name == "path") {
-            const auto pieces = PathOf(attribute("d"));
-            if (!pieces) {
-                return fail("path is damaged");
-            }
-            for (const auto& piece : *pieces) {
-                put(piece);
-            }
-        } else if (name == "text" || name == "image" || name == "use") {
-            ++out.skipped[std::string(name)];
+        if (auto early = ReadShape(name, isSound, here, attributes)) {
+            return std::move(*early);
         }
     }
-    return Out::Success(std::move(out));
+    return Out::Success(std::move(out_));
+}
+
+kernel::Result<Sketch2DData> SvgReading::Fail(const std::string& what) {
+    return Out::Failure("The file could not be read: " + what);
+}
+
+std::basic_string_view<char> SvgReading::Attribute(std::string_view wanted, const std::optional<SvgAttributes>& attributes) {
+    const auto found = attributes->find(wanted);
+    return found == attributes->end() ? std::string_view() : found->second;
+}
+
+double SvgReading::Get(std::string_view wanted, const std::optional<SvgAttributes>& attributes, bool& isSound) {
+    const auto value = ParseSvgCoordinate(*attributes, wanted);
+    isSound = isSound && value.has_value();
+    return value.value_or(0.0);
+}
+
+void SvgReading::Put(const ProfileCurve& curve, const FlatMove& here) {
+    ProfileCurve moved = detail::Moved(detail::Sound(curve), here);
+    if (moved.kind == SketchCurveKind::Line) {
+        out_.segments.push_back({moved.points[0], moved.points[1], "svg"});
+    } else {
+        out_.curves.push_back({std::move(moved), "svg"});
+    }
+}
+
+std::optional<kernel::Result<Sketch2DData>> SvgReading::ReadShape(std::string_view name, bool& isSound, const FlatMove& here,
+                                                                  const std::optional<SvgAttributes>& attributes) {
+    if (name == "line") {
+        const ProfileCurve line{SketchCurveKind::Line,
+                                {{Get("x1", attributes, isSound), Get("y1", attributes, isSound)},
+                                 {Get("x2", attributes, isSound), Get("y2", attributes, isSound)}},
+                                0.0};
+        if (!isSound) {
+            return Fail("line has an invalid coordinate");
+        }
+        Put(line, here);
+    } else if (name == "polyline" || name == "polygon") {
+        const auto fields = detail::SplitFields(Attribute("points", attributes), ", \t\r\n\f\v");
+        if (fields.size() % 2 != 0) {
+            return Fail("polyline has an odd number of coordinates");
+        }
+        Polyline2D poly;
+        poly.closed = name == "polygon";
+        poly.points.reserve(fields.size() / 2);
+        for (std::size_t i = 0; i < fields.size(); i += 2) {
+            const auto x = detail::ParseDouble(fields[i]);
+            const auto y = detail::ParseDouble(fields[i + 1]);
+            if (!x || !y) {
+                return Fail("polyline has an invalid coordinate");
+            }
+            poly.points.push_back(here({*x, *y}));
+        }
+        if (poly.points.size() >= 2) {
+            out_.polylines.push_back(std::move(poly));
+        }
+    } else if (name == "circle" || name == "ellipse") {
+        const Vec2 center{Get("cx", attributes, isSound), Get("cy", attributes, isSound)};
+        const double rx = Get(name == "circle" ? "r" : "rx", attributes, isSound);
+        const double ry = Get(name == "circle" ? "r" : "ry", attributes, isSound);
+        if (!isSound) {
+            return Fail("circle has an invalid size");
+        }
+        if (rx > 0.0 && ry > 0.0) {
+            Put(rx == ry ? ProfileCurve{SketchCurveKind::Circle, {center}, rx}
+                         : ProfileCurve{SketchCurveKind::Ellipse, {center, {center.u + rx, center.v}}, ry},
+                here);
+        }
+    } else if (name == "rect") {
+        const double x = Get("x", attributes, isSound);
+        const double y = Get("y", attributes, isSound);
+        const double w = Get("width", attributes, isSound);
+        const double h = Get("height", attributes, isSound);
+        const bool hasBoth = attributes->contains("rx") && attributes->contains("ry");
+        double rx = Get(attributes->contains("rx") ? "rx" : "ry", attributes, isSound);
+        double ry = hasBoth ? Get("ry", attributes, isSound) : rx;
+        if (!isSound) {
+            return Fail("rect has an invalid size");
+        }
+        rx = std::clamp(rx, 0.0, std::max(0.5 * w, 0.0));
+        ry = std::clamp(ry, 0.0, std::max(0.5 * h, 0.0));
+        if (w > 0.0 && h > 0.0) {
+            const std::vector<Vec2> ends{{x + rx, y},         {x + w - rx, y}, {x + w, y + ry}, {x + w, y + h - ry},
+                                         {x + w - rx, y + h}, {x + rx, y + h}, {x, y + h - ry}, {x, y + ry}};
+            for (std::size_t i = 0; i < ends.size(); ++i) {
+                const Vec2& a = ends[i];
+                const Vec2& b = ends[(i + 1) % ends.size()];
+                if (std::hypot(b.u - a.u, b.v - a.v) < 1.0e-9) {
+                    continue;
+                }
+                Put(i % 2 == 0 ? ProfileCurve{SketchCurveKind::Line, {a, b}, 0.0} : PathArc(a, b, rx, ry, 0.0, false, true), here);
+            }
+        }
+    } else if (name == "path") {
+        const auto pieces = PathOf(Attribute("d", attributes));
+        if (!pieces) {
+            return Fail("path is damaged");
+        }
+        for (const auto& piece : *pieces) {
+            Put(piece, here);
+        }
+    } else if (name == "text" || name == "image" || name == "use") {
+        ++out_.skipped[std::string(name)];
+    }
+    return std::nullopt;
+}
+
+} // namespace
+
+kernel::Result<Sketch2DData> IoPipeline::ImportSvg(const std::filesystem::path& path) {
+    return SvgReading(path).Run();
 }
 
 } // namespace spark3d::io

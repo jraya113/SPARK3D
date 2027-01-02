@@ -51,6 +51,7 @@
 #include <algorithm>
 #include <cmath>
 #include <memory>
+#include <optional>
 #include <string>
 #include <vector>
 
@@ -129,7 +130,7 @@ void DesktopWorkspace::UpdateDocumentTitle() {
                            : drawingFile_ ? MakeCadIcon(QStringLiteral("new-drawing"), 16)
                                           : QIcon());
     tiles_->SetTitle(title);
-    titleLabel_->SetTitle(tr("%1  -  SPARK3D").arg(title), title);
+    titleLabel_->SetTitle(tr("%1  -  Spark Designer").arg(title), title);
     if (title != documentTitle_) {
         documentTitle_ = title;
         emit DocumentTitleChanged(title);
@@ -421,246 +422,319 @@ QString DesktopWorkspace::WithNewEnding(const QString& file, package::OwnFile ki
         return file;
     }
     MoveRecentFile(file, named);
-    note = tr("Opened %1. SPARK3D gave it the new ending.").arg(named);
+    note = tr("Opened %1. Spark Designer gave it the new ending.").arg(named);
     return named;
 }
 
-bool DesktopWorkspace::ReadDocument(const QString& file, const RecoveredDocument* recovered) {
+/// Opens one file
+class DocumentReading {
+public:
+    DocumentReading(DesktopWorkspace& workspace, const QString& file, const RecoveredDocument* recovered)
+        : workspace_(workspace), file_(file), recovered_(recovered) {}
+
+    bool Run();
+
+private:
+    bool FindOut();
+    bool Read();
+    bool Load();
+    void ShowDocument();
+    void Report();
+
+    DesktopWorkspace& workspace_;
+    const QString& file_;
+    const RecoveredDocument* recovered_;
+    QString place_;
+    QFileInfo info_;
+    std::optional<PickedFile> picked_; // Its copy of the file stays until the document is read.
+    QString path_;
+    bool isRocket_ = false;
+    bool isOwn_ = false;
+    bool isPresentation_ = false;
+    bool isDrawing_ = false;
+    std::optional<DesktopWorkspace::Presentation> presentation_;
+    kernel::Result<document::DocumentState> state_;
+    QString note_;
+    QStringList differences_; // Of a rocket from its design
+    QString repairs_;
+    bool isDraft_ = false;
+    std::optional<electronics::Device> device_;
+    std::string deviceError_;
+    QString shownName_;
+    QString renaming_;
+    kernel::Result<drawing::Drawing> drawing_;
+    std::string simulationError_;
+    QString unknownMaterial_;
+};
+
+bool DocumentReading::Run() {
     // A copy names its pictures and its spreadsheet from the place of the document.
-    QString place = recovered ? PresentFile(PlaceNow(recovered->original)) : file;
-    const QFileInfo info(place);
-    const PickedFile picked(file);
-    if (!picked.Error().isEmpty()) {
-        Refuse(picked.Error());
-        QMessageBox::critical(this, tr("Open"), picked.Error());
+    if (!FindOut()) {
         return false;
     }
-    const QString& path = picked.ReadablePath();
+    if (!Read()) {
+        return false;
+    }
+    if (!Load()) {
+        return false;
+    }
+
+    ShowDocument();
+    Report();
+    return true;
+}
+
+bool DocumentReading::FindOut() {
+    place_ = recovered_ ? PresentFile(PlaceNow(recovered_->original)) : file_;
+    info_ = QFileInfo(place_);
+    picked_.emplace(file_);
+    if (!picked_->Error().isEmpty()) {
+        workspace_.Refuse(picked_->Error());
+        QMessageBox::critical(&workspace_, DesktopWorkspace::tr("Open"), picked_->Error());
+        return false;
+    }
+    path_ = picked_->ReadablePath();
     // Android's file addresses have no extension, but the copy is named like the file.
-    const bool isRocket = path.endsWith(QStringLiteral(".ork"), Qt::CaseInsensitive);
-    const bool isOwn = IsModelFile(path);
-    const bool isPresentation = OwnFileOf(path) == package::OwnFile::Presentation;
-    bool isDrawing = OwnFileOf(path) == package::OwnFile::Drawing;
-    std::optional<Presentation> presentation;
-    kernel::Result<document::DocumentState> state;
-    QString note;
-    QStringList differences; // Of a rocket from its design
-    QString repairs;
-    bool isDraft = false;
-    std::optional<electronics::Device> device;
-    if (isPresentation) {
-        presentation = Presentation{};
-        auto loaded = LoadPresented(path, *presentation);
+    isRocket_ = path_.endsWith(QStringLiteral(".ork"), Qt::CaseInsensitive);
+    isOwn_ = IsModelFile(path_);
+    isPresentation_ = OwnFileOf(path_) == package::OwnFile::Presentation;
+    isDrawing_ = OwnFileOf(path_) == package::OwnFile::Drawing;
+    return true;
+}
+
+bool DocumentReading::Read() {
+    if (isPresentation_) {
+        presentation_ = DesktopWorkspace::Presentation{};
+        auto loaded = workspace_.LoadPresented(path_, *presentation_);
         if (!loaded) {
             return false; // The user does not look for the model.
         }
-        state = std::move(*loaded);
+        state_ = std::move(*loaded);
         QGuiApplication::setOverrideCursor(Qt::WaitCursor);
-    } else if (isDrawing) {
+    } else if (isDrawing_) {
         QGuiApplication::setOverrideCursor(Qt::WaitCursor);
-        state = LoadDrawingFile(path);
-    } else if (isOwn) {
+        state_ = DesktopWorkspace::LoadDrawingFile(path_);
+    } else if (isOwn_) {
         QGuiApplication::setOverrideCursor(Qt::WaitCursor);
-        if (const auto draft = recovered ? nullptr : components_.Drafts().Find(document::ComponentFileName(ToPath(path)))) {
-            state = kernel::Result<document::DocumentState>::Success(*draft); // It has changes from an assembly.
-            isDraft = true;
-        } else if (leaveOutOnOpen_.empty() || recovered) {
-            state = document::LoadDocument(ToPath(path), &components_);
-        } else if (state = document::LoadDocumentWithoutParts(ToPath(path), components_); state) {
-            document::LeaveOutParts(state.value, leaveOutOnOpen_, components_);
+        if (const auto draft = recovered_ ? nullptr : workspace_.components_.Drafts().Find(document::ComponentFileName(ToPath(path_)))) {
+            state_ = kernel::Result<document::DocumentState>::Success(*draft); // It has changes from an assembly.
+            isDraft_ = true;
+        } else if (workspace_.leaveOutOnOpen_.empty() || recovered_) {
+            state_ = document::LoadDocument(ToPath(path_), &workspace_.components_);
+        } else if (state_ = document::LoadDocumentWithoutParts(ToPath(path_), workspace_.components_); state_) {
+            document::LeaveOutParts(state_.value, workspace_.leaveOutOnOpen_, workspace_.components_);
         }
-        if (const auto& kept = state.value.properties; recovered && kept.contains(kPresentedModel) && kept.contains(kPresentedView)) {
-            presentation = Presentation{};
-            presentation->model = QString::fromStdString(kept.at(kPresentedModel));
-            presentation->shown = QString::fromStdString(kept.at(kPresentedView)).toInt();
+        if (const auto& kept = state_.value.properties; recovered_ && kept.contains(kPresentedModel) && kept.contains(kPresentedView)) {
+            presentation_ = DesktopWorkspace::Presentation{};
+            presentation_->model = QString::fromStdString(kept.at(kPresentedModel));
+            presentation_->shown = QString::fromStdString(kept.at(kPresentedView)).toInt();
         }
-        isDrawing = recovered && state.value.properties.contains(kDrawingFileProperty);
-    } else if (isRocket) {
+        isDrawing_ = recovered_ && state_.value.properties.contains(kDrawingFileProperty);
+    } else if (isRocket_) {
         QGuiApplication::setOverrideCursor(Qt::WaitCursor);
-        QFile design(path);
+        QFile design(path_);
         auto rocket = design.open(QIODevice::ReadOnly)
                           ? document::ImportOpenRocket(design.readAll().toStdString(), ReadyMotors())
                           : kernel::Result<document::ImportedRocket>::Failure("The file could not be read");
         for (const auto& text : rocket.value.notes) {
-            differences << QString::fromStdString(text);
+            differences_ << QString::fromStdString(text);
         }
-        state = rocket ? kernel::Result<document::DocumentState>::Success(std::move(rocket.value.state))
-                       : kernel::Result<document::DocumentState>::Failure(rocket.error);
+        state_ = rocket ? kernel::Result<document::DocumentState>::Success(std::move(rocket.value.state))
+                        : kernel::Result<document::DocumentState>::Failure(rocket.error);
     } else {
-        auto parts = ImportFile(path);
+        auto parts = workspace_.ImportFile(path_);
         if (parts && parts.value.features.empty()) {
             return false; // The user changed their mind.
         }
-        note = parts.value.note;
-        repairs = parts.value.repairs;
-        device = std::move(parts.value.device);
-        state = parts ? kernel::Result<document::DocumentState>::Success(parts.value.hasSteps ? document::DocumentWithSteps(std::move(parts.value.features))
-                                                                                              : document::DocumentOf(std::move(parts.value.features)))
-                      : kernel::Result<document::DocumentState>::Failure(parts.error);
+        note_ = parts.value.note;
+        repairs_ = parts.value.repairs;
+        device_ = std::move(parts.value.device);
+        state_ = parts ? kernel::Result<document::DocumentState>::Success(
+                             parts.value.hasSteps ? document::DocumentWithSteps(std::move(parts.value.features))
+                                                  : document::DocumentOf(std::move(parts.value.features)))
+                       : kernel::Result<document::DocumentState>::Failure(parts.error);
         if (parts) {
-            AddFileLooks(parts.value, state.value);
+            DesktopWorkspace::AddFileLooks(parts.value, state_.value);
         }
-        if (device) {
-            RecordBoard(state.value, *device, &parts.value, {});
+        if (device_) {
+            DesktopWorkspace::RecordBoard(state_.value, *device_, &parts.value, {});
         }
         QGuiApplication::setOverrideCursor(Qt::WaitCursor);
         if (parts && parts.value.annotated) {
             document::DocumentSession trial; // The annotations need the names of the faces.
-            if (trial.LoadState(state.value).ok) {
-                const int leftOut = AddFileAnnotations(parts.value, document::BodiesMadeBy(state.value.features), trial);
-                note = leftOut > 0 && note.isEmpty() ? LeftOutAnnotations(leftOut) : note;
-                state.value.records = trial.ExportState().records;
+            if (trial.LoadState(state_.value).ok) {
+                const int leftOut = DesktopWorkspace::AddFileAnnotations(parts.value, document::BodiesMadeBy(state_.value.features), trial);
+                note_ = leftOut > 0 && note_.isEmpty() ? DesktopWorkspace::LeftOutAnnotations(leftOut) : note_;
+                state_.value.records = trial.ExportState().records;
             }
         }
     }
-    std::string deviceError;
-    if (const auto text = state.value.properties.find(kDevice); text != state.value.properties.end()) {
+    return true;
+}
+
+bool DocumentReading::Load() {
+    if (const auto text = state_.value.properties.find(kDevice); text != state_.value.properties.end()) {
         if (auto saved = electronics::ParseDevice(text->second)) {
-            device = std::move(saved.value);
-            RecordBoard(state.value, *device, nullptr, place);
+            device_ = std::move(saved.value);
+            DesktopWorkspace::RecordBoard(state_.value, *device_, nullptr, place_);
         } else {
-            deviceError = saved.error;
+            deviceError_ = saved.error;
         }
     }
-    const QString shownName = recovered ? recovered->name : IsFileAddress(place) ? ShownFile(place) : info.fileName();
-    const auto loaded = state ? session_.LoadState(state.value) : document::CommandResult::Failure("Open", state.error);
+    shownName_ = recovered_ ? recovered_->name : IsFileAddress(place_) ? ShownFile(place_)
+                                                                       : info_.fileName();
+    const auto loaded = state_ ? workspace_.session_.LoadState(state_.value) : document::CommandResult::Failure("Open", state_.error);
     QGuiApplication::restoreOverrideCursor();
     if (!loaded.ok) {
-        const QString reason = tr("%1 was not opened. %2").arg(shownName, QString::fromStdString(loaded.error));
-        Refuse(reason);
-        QMessageBox::critical(this, tr("Open"), reason);
+        const QString reason = DesktopWorkspace::tr("%1 was not opened. %2").arg(shownName_, QString::fromStdString(loaded.error));
+        workspace_.Refuse(reason);
+        QMessageBox::critical(&workspace_, DesktopWorkspace::tr("Open"), reason);
         return false;
     }
-    QString renaming;
-    if (!recovered && (isOwn || isPresentation || isDrawing)) {
-        const auto kind = isPresentation                                                         ? package::OwnFile::Presentation
-                          : isDrawing                                                             ? package::OwnFile::Drawing
-                          : document::KindOf(state.value) == package::Kind::Assembly ? package::OwnFile::Assembly
-                                                                                                  : package::OwnFile::Part;
-        place = WithNewEnding(file, kind, renaming);
-    }
-
-    if (inSketch_) {
-        ExitSketchMode();
-    }
-    presentation_ = std::move(presentation);
-    drawingFile_.reset();
-    if (isDrawing) {
-        BeDrawingFile();
-    }
-    if (presentation_) {
-        session_.AllowOnlyRecord(document::kPresentationRecord);
-        presentation_->modelTime = PresentedFileTime();
-    }
-    const auto property = [&state](const char* name) {
-        const auto it = state.value.properties.find(name);
-        return it == state.value.properties.end() ? QString() : QString::fromStdString(it->second);
-    };
-    const QString sheets = property(kDrawing);
-    auto drawing = sheets.isEmpty() ? kernel::Result<drawing::Drawing>::Success(commands_->sheets.FreshDrawing())
-                                    : drawing::Parse(sheets.toStdString());
-    drawing_.Reset(drawing ? std::move(drawing.value) : commands_->sheets.FreshDrawing());
-    drawingStarted_ = !sheets.isEmpty();
-    if (drawingCanvas_) {
-        drawingCanvas_->FitAll();
-    }
-    const std::string simulationError = LoadSimulation(property(kSimulation).toStdString());
-    ResetRender(FromText(property(kRender).toStdString(), place).value_or(RenderSettings{}));
-    device_ = std::move(device);
-    boardRecord_ = session_.Record(kBoardRecord);
-    openEnvironments_.clear();
-    isAssembly_ = !property(kAssembly).isEmpty();
-    circuitSetup_ = property(kCircuit).toStdString();
-    wiring_ = property(kWiring).toStdString();
-    aircraftData_ = property(kAircraft).toStdString();
-    viewCube_->Unlock();
-    sectionTool_->EndSection();
-    SetObjectVisibility({});
-    const QString view = property(kView);
-    viewCube_->ChangeDocumentView(view.isEmpty() ? DocumentView{} : ParseDocumentView(view.toStdString()));
-    const QString unknownMaterial = RestoreMaterial(state.value);
-    rocket_->SetSetupText(property(kRocketFlight).toStdString());
-    documentName_ = recovered ? recovered->name : QFileInfo(NameWithEnding(place)).completeBaseName();
-    returnTo_.clear();
-    surroundings_.reset();
-    exploded_ = ExplodedView::FromText(property(kExploded));
-    LeaveExplodedView();
-    isReplaceable_ = false;
-    documentPath_ = isOwn || isPresentation || isDrawing ? place : QString(); // Saving never overwrites an imported file.
-    findChild<DiskChanges*>()->Note(documentPath_);
-    SetSheet({});
-    if (const QString sheet = QDir::cleanPath(property(kSheet)); !property(kSheet).isEmpty() && !place.isEmpty()) {
-        // Never follows a document to another folder or computer.
-        const QString whole = QDir(FolderWith(place)).absoluteFilePath(sheet);
-        if (QDir::isRelativePath(sheet) && !sheet.startsWith(QLatin1String("..")) && !sheet.contains(QLatin1Char(':'))) {
-            SetSheet(whole);
-        }
-    }
-    if (!recovered) {
-        AddRecentFile(FileWith(LastingPlaceOf(place).file));
-    }
-    ShowHome(false);
-    ClearError();
-    const bool modelMoved = presentation_ && !recovered && presentation_->model != presentation_->savedModel;
-    MarkSaved();
-    if (recovered || modelMoved || isDraft) {
-        isRecovered_ = true;
-        findChild<PartParameterController*>()->TabOpened(recoveryKey_, ContentText());
-        UpdateDocumentTitle();
-    }
-    emit DocumentMutated();
-    if (drawingFile_) {
-        GoToTab(drawingTabIndex_);
-    }
-    if (presentation_) {
-        TurnToShownView(false);
-    } else {
-        GoHome(false);
-    }
-    if (const QString changed = BodiesWithAnotherSize(state.value); !changed.isEmpty()) {
-        Refuse(tr("Opened %1, but these bodies have another size than when they were saved: %2. "
-                  "Check them before you save.")
-                   .arg(shownName, changed));
-    } else if (const auto lost = drawingFile_ ? LostDrawnModels() : QStringList(); !lost.isEmpty()) {
-        Refuse(tr("Opened %1 without some of its views. %2. Right-click the model in the browser to choose another file.")
-                   .arg(shownName, lost.join(QStringLiteral(". "))));
-    } else if (const auto missing = MissingComponents(); !missing.isEmpty()) {
-        Refuse(tr("Opened %1 without some of its parts: %2.").arg(shownName, missing.join(QStringLiteral(", "))));
-    } else if (const QString old = FileContents(*this).OldParts(); !old.isEmpty()) {
-        Refuse(tr("Opened %1.").arg(shownName) + QLatin1Char(' ') + old);
-    } else if (!drawing) {
-        Refuse(tr("Opened %1 without its drawing. %2. Saving the document would remove the drawing from the file.")
-                   .arg(shownName, QString::fromStdString(drawing.error)));
-    } else if (!unknownMaterial.isEmpty()) {
-        Refuse(tr("Opened %1, but this version of SPARK3D does not know its material %2. It now has the material Generic, "
-                  "so choose another one before you use its mass.")
-                   .arg(shownName, unknownMaterial));
-    } else if (!simulationError.empty()) {
-        Refuse(tr("Opened %1 without its simulations. %2. Saving the document would remove them from the file.")
-                   .arg(shownName, QString::fromStdString(simulationError)));
-    } else if (!deviceError.empty()) {
-        Refuse(tr("Opened %1 without its connectors and components. %2. Saving the document would remove them from the file.")
-                   .arg(shownName, QString::fromStdString(deviceError)));
-    } else if (!note.isEmpty()) {
-        Refuse(note);
-    } else if (!differences.isEmpty()) {
-        const QString text = tr("Opened %1. Some things differ from the design.").arg(shownName);
-        auto* box = new QMessageBox(QMessageBox::Information, tr("Open"), text, QMessageBox::Ok, this);
-        box->setObjectName(QStringLiteral("rocketDifferences"));
-        box->setAttribute(Qt::WA_DeleteOnClose);
-        box->setInformativeText(QStringLiteral("• ") + differences.join(QStringLiteral("\n• ")));
-        box->open();
-        emit StatusMessage(text);
-    } else {
-        emit StatusMessage(recovered             ? tr("Recovered %1. Save it to keep the changes.").arg(shownName)
-                           : !renaming.isEmpty() ? renaming
-                           : repairs.isEmpty()   ? tr("Opened %1").arg(ShownFile(file))
-                                                 : tr("Opened %1.").arg(ShownFile(file)) + repairs);
-        if (!sheetPath_.isEmpty()) {
-            UpdateFromSheet();
-        }
+    if (!recovered_ && (isOwn_ || isPresentation_ || isDrawing_)) {
+        const auto kind = isPresentation_                                             ? package::OwnFile::Presentation
+                          : isDrawing_                                                ? package::OwnFile::Drawing
+                          : document::KindOf(state_.value) == package::Kind::Assembly ? package::OwnFile::Assembly
+                                                                                      : package::OwnFile::Part;
+        place_ = workspace_.WithNewEnding(file_, kind, renaming_);
     }
     return true;
+}
+
+void DocumentReading::ShowDocument() {
+    if (workspace_.inSketch_) {
+        workspace_.ExitSketchMode();
+    }
+    workspace_.presentation_ = std::move(presentation_);
+    workspace_.drawingFile_.reset();
+    if (isDrawing_) {
+        workspace_.BeDrawingFile();
+    }
+    if (workspace_.presentation_) {
+        workspace_.session_.AllowOnlyRecord(document::kPresentationRecord);
+        workspace_.presentation_->modelTime = workspace_.PresentedFileTime();
+    }
+    const auto property = [this](const char* name) {
+        const auto it = state_.value.properties.find(name);
+        return it == state_.value.properties.end() ? QString() : QString::fromStdString(it->second);
+    };
+    const QString sheets = property(kDrawing);
+    drawing_ = sheets.isEmpty() ? kernel::Result<drawing::Drawing>::Success(workspace_.commands_->sheets.FreshDrawing())
+                                : drawing::Parse(sheets.toStdString());
+    workspace_.drawing_.Reset(drawing_ ? std::move(drawing_.value) : workspace_.commands_->sheets.FreshDrawing());
+    workspace_.drawingStarted_ = !sheets.isEmpty();
+    if (workspace_.drawingCanvas_) {
+        workspace_.drawingCanvas_->FitAll();
+    }
+    simulationError_ = workspace_.LoadSimulation(property(kSimulation).toStdString());
+    workspace_.ResetRender(FromText(property(kRender).toStdString(), place_).value_or(RenderSettings{}));
+    workspace_.device_ = std::move(device_);
+    workspace_.boardRecord_ = workspace_.session_.Record(kBoardRecord);
+    workspace_.openEnvironments_.clear();
+    workspace_.isAssembly_ = !property(kAssembly).isEmpty();
+    workspace_.circuitSetup_ = property(kCircuit).toStdString();
+    workspace_.wiring_ = property(kWiring).toStdString();
+    workspace_.aircraftData_ = property(kAircraft).toStdString();
+    workspace_.viewCube_->Unlock();
+    workspace_.sectionTool_->EndSection();
+    workspace_.SetObjectVisibility({});
+    const QString view = property(kView);
+    workspace_.viewCube_->ChangeDocumentView(view.isEmpty() ? DocumentView{} : ParseDocumentView(view.toStdString()));
+    unknownMaterial_ = workspace_.RestoreMaterial(state_.value);
+    workspace_.rocket_->SetSetupText(property(kRocketFlight).toStdString());
+    workspace_.documentName_ = recovered_ ? recovered_->name : QFileInfo(NameWithEnding(place_)).completeBaseName();
+    workspace_.returnTo_.clear();
+    workspace_.surroundings_.reset();
+    workspace_.exploded_ = DesktopWorkspace::ExplodedView::FromText(property(kExploded));
+    workspace_.LeaveExplodedView();
+    workspace_.isReplaceable_ = false;
+    workspace_.documentPath_ = isOwn_ || isPresentation_ || isDrawing_ ? place_ : QString(); // Saving never overwrites an imported file.
+    workspace_.findChild<DiskChanges*>()->Note(workspace_.documentPath_);
+    workspace_.SetSheet({});
+    if (const QString sheet = QDir::cleanPath(property(kSheet)); !property(kSheet).isEmpty() && !place_.isEmpty()) {
+        // Never follows a document to another folder or computer.
+        const QString whole = QDir(FolderWith(place_)).absoluteFilePath(sheet);
+        if (QDir::isRelativePath(sheet) && !sheet.startsWith(QLatin1String("..")) && !sheet.contains(QLatin1Char(':'))) {
+            workspace_.SetSheet(whole);
+        }
+    }
+    if (!recovered_) {
+        workspace_.AddRecentFile(FileWith(LastingPlaceOf(place_).file));
+    }
+    workspace_.ShowHome(false);
+    workspace_.ClearError();
+    const bool modelMoved = workspace_.presentation_ && !recovered_ && workspace_.presentation_->model != workspace_.presentation_->savedModel;
+    workspace_.MarkSaved();
+    if (recovered_ || modelMoved || isDraft_) {
+        workspace_.isRecovered_ = true;
+        workspace_.findChild<PartParameterController*>()->TabOpened(workspace_.recoveryKey_, workspace_.ContentText());
+        workspace_.UpdateDocumentTitle();
+    }
+    emit workspace_.DocumentMutated();
+    if (workspace_.drawingFile_) {
+        workspace_.GoToTab(workspace_.drawingTabIndex_);
+    }
+    if (workspace_.presentation_) {
+        workspace_.TurnToShownView(false);
+    } else {
+        workspace_.GoHome(false);
+    }
+}
+
+void DocumentReading::Report() {
+    if (const QString changed = workspace_.BodiesWithAnotherSize(state_.value); !changed.isEmpty()) {
+        workspace_.Refuse(DesktopWorkspace::tr("Opened %1, but these bodies have another size than when they were saved: %2. "
+                                               "Check them before you save.")
+                              .arg(shownName_, changed));
+    } else if (const auto lost = workspace_.drawingFile_ ? workspace_.LostDrawnModels() : QStringList(); !lost.isEmpty()) {
+        workspace_.Refuse(
+            DesktopWorkspace::tr(
+                "Opened %1 without some of its views. %2. Right-click the model in the browser to choose another file.")
+                .arg(shownName_, lost.join(QStringLiteral(". "))));
+    } else if (const auto missing = workspace_.MissingComponents(); !missing.isEmpty()) {
+        workspace_.Refuse(DesktopWorkspace::tr("Opened %1 without some of its parts: %2.").arg(shownName_, missing.join(QStringLiteral(", "))));
+    } else if (const QString old = DesktopWorkspace::FileContents(workspace_).OldParts(); !old.isEmpty()) {
+        workspace_.Refuse(DesktopWorkspace::tr("Opened %1.").arg(shownName_) + QLatin1Char(' ') + old);
+    } else if (!drawing_) {
+        workspace_.Refuse(DesktopWorkspace::tr("Opened %1 without its drawing. %2. Saving the document would remove the drawing from the file.")
+                              .arg(shownName_, QString::fromStdString(drawing_.error)));
+    } else if (!unknownMaterial_.isEmpty()) {
+        workspace_.Refuse(
+            DesktopWorkspace::tr(
+                "Opened %1, but this version of Spark Designer does not know its material %2. It now has the material Generic, "
+                "so choose another one before you use its mass.")
+                .arg(shownName_, unknownMaterial_));
+    } else if (!simulationError_.empty()) {
+        workspace_.Refuse(DesktopWorkspace::tr("Opened %1 without its simulations. %2. Saving the document would remove them from the file.")
+                              .arg(shownName_, QString::fromStdString(simulationError_)));
+    } else if (!deviceError_.empty()) {
+        workspace_.Refuse(
+            DesktopWorkspace::tr(
+                "Opened %1 without its connectors and components. %2. Saving the document would remove them from the file.")
+                .arg(shownName_, QString::fromStdString(deviceError_)));
+    } else if (!note_.isEmpty()) {
+        workspace_.Refuse(note_);
+    } else if (!differences_.isEmpty()) {
+        const QString text = DesktopWorkspace::tr("Opened %1. Some things differ from the design.").arg(shownName_);
+        auto* box = new QMessageBox(QMessageBox::Information, DesktopWorkspace::tr("Open"), text, QMessageBox::Ok, &workspace_);
+        box->setObjectName(QStringLiteral("rocketDifferences"));
+        box->setAttribute(Qt::WA_DeleteOnClose);
+        box->setInformativeText(QStringLiteral("• ") + differences_.join(QStringLiteral("\n• ")));
+        box->open();
+        emit workspace_.StatusMessage(text);
+    } else {
+        emit workspace_.StatusMessage(recovered_             ? DesktopWorkspace::tr("Recovered %1. Save it to keep the changes.").arg(shownName_)
+                                      : !renaming_.isEmpty() ? renaming_
+                                      : repairs_.isEmpty()   ? DesktopWorkspace::tr("Opened %1").arg(ShownFile(file_))
+                                                             : DesktopWorkspace::tr("Opened %1.").arg(ShownFile(file_)) + repairs_);
+        if (!workspace_.sheetPath_.isEmpty()) {
+            workspace_.UpdateFromSheet();
+        }
+    }
+}
+
+bool DesktopWorkspace::ReadDocument(const QString& file, const RecoveredDocument* recovered) {
+    return DocumentReading(*this, file, recovered).Run();
 }
 
 QString DesktopWorkspace::BodiesWithAnotherSize(const document::DocumentState& saved) const {

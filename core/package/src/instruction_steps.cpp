@@ -1,5 +1,7 @@
 #include "spark3d/package/instruction_steps.hpp"
 
+#include "spark3d/package/instruction_program.hpp"
+
 #include <nlohmann/json.hpp>
 
 #include <algorithm>
@@ -123,11 +125,11 @@ std::optional<InstructionSteps> ReadInstructionSteps(const Reader& file, std::st
     const auto text = file.Read("project.json");
     const Json project = text && !IsTooDeep(*text) ? Json::parse(*text, nullptr, false) : Json();
     if (!project.is_object() || TextIn(project, "format") != "Instructor project") {
-        problem = "This is no instruction from Instructor, or it is damaged";
+        problem = std::string("This is no instruction from ") + kInstructionProgram + ", or it is damaged";
         return std::nullopt;
     }
     if (NumberIn(project, "version", kNewestVersion + 1) > kNewestVersion) {
-        problem = "A newer version of Instructor made this instruction";
+        problem = std::string("A newer version of ") + kInstructionProgram + " made this instruction";
         return std::nullopt;
     }
     InstructionSteps out;

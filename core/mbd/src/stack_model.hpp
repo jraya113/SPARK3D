@@ -83,7 +83,6 @@ struct StackModel::Impl {
     void Read(const document::ICommandSession& session, const AnnotationSet& set);
 
     /// The same annotations on the faces that the part has in the assembly.
-    static AnnotationSet InAssembly(AnnotationSet set, const document::ComponentPart& file, const document::ICommandSession& session, const std::string& body);
 
     [[nodiscard]] std::string NameOf(const std::string& body) const;
     [[nodiscard]] std::string KeyOf(const Layer& layer, const Annotation& item) const {

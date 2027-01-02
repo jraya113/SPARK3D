@@ -1,6 +1,14 @@
 #include "geometry.hpp"
 
+#include "spark3d/kernel/mass_properties.hpp"
 #include <BRepAdaptor_Curve.hxx>
+#include <gp_Pnt2d.hxx>
+#include <TopoDS_Face.hxx>
+#include <ElSLib.hxx>
+#include <Extrema_GenLocateExtPS.hxx>
+#include <BRepTopAdaptor_FClass2d.hxx>
+#include <BRepTools.hxx>
+#include <BRepAdaptor_Surface.hxx>
 #include <BRepAlgoAPI_Common.hxx>
 #include <BRepAlgoAPI_Cut.hxx>
 #include <BRepAlgoAPI_Defeaturing.hxx>
@@ -22,6 +30,7 @@
 #include <Message_ProgressIndicator.hxx>
 #include <Message_ProgressScope.hxx>
 #include <NCollection_List.hxx>
+#include <ShapeFix_Shape.hxx>
 #include <ShapeUpgrade_UnifySameDomain.hxx>
 #include <Precision.hxx>
 #include <TopExp.hxx>
@@ -34,6 +43,7 @@
 #include <gp_Vec.hxx>
 
 #include <algorithm>
+#include <optional>
 #include <cmath>
 #include <functional>
 #include <utility>
@@ -106,8 +116,7 @@ struct Mass {
     double inertia[3] = {0.0, 0.0, 0.0};
 };
 Mass MassOf(const TopoDS_Shape& shape, double tolerance) {
-    GProp_GProps volume;
-    BRepGProp::VolumeProperties(shape, volume, tolerance);
+    const GProp_GProps volume = kernel::VolumeProperties(shape, tolerance);
     Mass mass;
     mass.volume = volume.Mass();
     mass.area = AreaOf(shape);
@@ -160,7 +169,15 @@ TopoDS_Shape Tidy(const TopoDS_Shape& shape) {
         }
         TopoDS_Solid solid = TopoDS::Solid(CopyOf(solids.front()));
         BRepLib::OrientClosedSolid(solid); // Some programs write solids inside out.
-        for (const TopoDS_Shape& candidate : {Try(TopoDS_Shape(), [&] { return Unified(WithPlainGeometry(solid)); }), TopoDS_Shape(solid)}) {
+        const TopoDS_Shape unified = Try(TopoDS_Shape(), [&] { return Unified(WithPlainGeometry(solid)); });
+        const auto repaired = [&] {
+            ShapeFix_Shape fix(CopyOf(unified)); // Joined faces can have their borders in the wrong order.
+            fix.Perform();
+            return fix.Shape();
+        };
+        using Attempt = std::function<TopoDS_Shape()>;
+        for (const Attempt& attempt : {Attempt([&] { return unified; }), Attempt(repaired), Attempt([&]() -> TopoDS_Shape { return solid; })}) {
+            const TopoDS_Shape candidate = Try(TopoDS_Shape(), attempt);
             const auto found = SolidsIn(candidate);
             if (found.size() == 1 && BRepCheck_Analyzer(found.front(), true).IsValid()) {
                 return found.front();
@@ -171,9 +188,7 @@ TopoDS_Shape Tidy(const TopoDS_Shape& shape) {
 }
 
 double VolumeOf(const TopoDS_Shape& shape) {
-    GProp_GProps props;
-    BRepGProp::VolumeProperties(shape, props, kMassTolerance);
-    return props.Mass();
+    return kernel::VolumeProperties(shape, kMassTolerance).Mass();
 }
 double AreaOf(const TopoDS_Shape& shape) {
     GProp_GProps props;
@@ -226,6 +241,12 @@ bool AreSame(const TopoDS_Shape& a, const TopoDS_Shape& b, double apart) {
                              off(first.inertia[2], second.inertia[2], 1.0e-5)}) /
                    looser;
         };
+        // Most attempts are far off, which shows much faster.
+        constexpr double kRough = 1.0e-4;
+        constexpr double kFarOff = 3000.0;
+        if (measure(kRough) > kFarOff) {
+            return false;
+        }
         const double off = measure(kMassTolerance);
         // A round face whose border is in pieces can alone be off by this much. Then a closer look decides.
         constexpr double kUnsure = 5.0;
@@ -262,6 +283,82 @@ SurfaceDistance::SurfaceDistance(const TopoDS_Shape& shape) {
     });
 }
 
+namespace {
+
+/// The parameters of the nearest place on a freely formed surface, searched from the nearest of many points on it.
+std::optional<gp_Pnt2d> NearestOnFreeForm(const gp_Pnt& p, const BRepAdaptor_Surface& surface, const gp_Pnt2d& low, const gp_Pnt2d& high) {
+    constexpr int kAlong = 300;
+    constexpr int kAcross = 6;
+    gp_Pnt2d best;
+    double least = -1.0;
+    for (const auto& [countU, countV] : {std::pair(kAlong, kAcross), std::pair(kAcross, kAlong)}) {
+        for (int i = 0; i <= countU; ++i) {
+            for (int j = 0; j <= countV; ++j) {
+                const gp_Pnt2d at(low.X() + (high.X() - low.X()) * i / countU, low.Y() + (high.Y() - low.Y()) * j / countV);
+                const double here = surface.Value(at.X(), at.Y()).SquareDistance(p);
+                if (least < 0.0 || here < least) {
+                    least = here;
+                    best = at;
+                }
+            }
+        }
+    }
+    Extrema_GenLocateExtPS near(surface);
+    near.Perform(p, best.X(), best.Y());
+    if (!near.IsDone()) {
+        return std::nullopt;
+    }
+    double u = 0.0;
+    double v = 0.0;
+    near.Point().Parameter(u, v);
+    return gp_Pnt2d(u, v);
+}
+
+/// The distance to the inside of a face. None when the nearest place of its surface lies outside the face. Open CASCADE
+/// misses that place on the strips of a thread, which wind around many times.
+std::optional<double> DistanceInside(const gp_Pnt& p, const TopoDS_Face& face) {
+    const BRepAdaptor_Surface surface(face, false);
+    double u0 = 0.0;
+    double u1 = 0.0;
+    double v0 = 0.0;
+    double v1 = 0.0;
+    BRepTools::UVBounds(face, u0, u1, v0, v1);
+    double u = 0.0;
+    double v = 0.0;
+    switch (surface.GetType()) {
+    case GeomAbs_Plane:
+        ElSLib::Parameters(surface.Plane(), p, u, v);
+        break;
+    case GeomAbs_Cylinder:
+        ElSLib::Parameters(surface.Cylinder(), p, u, v);
+        break;
+    case GeomAbs_Cone:
+        ElSLib::Parameters(surface.Cone(), p, u, v);
+        break;
+    default:
+        if (const auto near = NearestOnFreeForm(p, surface, gp_Pnt2d(u0, v0), gp_Pnt2d(u1, v1))) {
+            near->Coord(u, v);
+        } else {
+            return std::nullopt;
+        }
+    }
+    // A strip that winds around a cylinder meets the same place of the surface again in every turn
+    const double turn = surface.IsUPeriodic() ? surface.UPeriod() : 0.0;
+    const double first = turn > 0.0 ? u - turn * std::floor((u - u0) / turn) : u; // The first one after u0
+    const BRepTopAdaptor_FClass2d inside(face, 1.0e-7);
+    for (double at = first; at <= std::max(u1, first) + Precision::PConfusion(); at += turn) {
+        if (inside.Perform(gp_Pnt2d(at, v), false) != TopAbs_OUT) {
+            return surface.Value(at, v).Distance(p);
+        }
+        if (turn <= 0.0) {
+            break;
+        }
+    }
+    return std::nullopt;
+}
+
+} // namespace
+
 double SurfaceDistance::From(const gp_Pnt& p) const {
     std::vector<std::pair<double, const TopoDS_Shape*>> order; // By the least that the distance can be
     for (const auto& [face, low, high] : faces_) {
@@ -282,6 +379,10 @@ double SurfaceDistance::From(const gp_Pnt& p) const {
         const BRepExtrema_DistShapeShape distance(point, *face);
         if (distance.IsDone() && (closest < 0.0 || distance.Value() < closest)) {
             closest = distance.Value();
+        }
+        if (distance.IsDone() && distance.Value() > 1.0e-3) {
+            const auto again = Try(std::optional<double>(), [&] { return DistanceInside(p, TopoDS::Face(*face)); });
+            closest = again ? std::min(closest, *again) : closest;
         }
     }
     return std::max(closest, 0.0);

@@ -68,7 +68,7 @@ CommandResult PutInPlace(ICommandSession& session, const ScanRecognition& recogn
             return removed;
         }
     }
-    return session.ReplaceFeature(ids.front(), recognition.found.features);
+    return UseFeatures(session, ids.front(), recognition.found);
 }
 
 } // namespace

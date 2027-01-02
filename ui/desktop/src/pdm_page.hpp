@@ -21,6 +21,7 @@ class QTabWidget;
 class QTimer;
 class QTreeWidget;
 class QToolButton;
+class QVBoxLayout;
 
 namespace spark3d::ui::desktop {
 
@@ -136,6 +137,38 @@ signals:
     void ShapeProgress(int done, int all);
 
 private:
+    /// The window with the users
+    void ShowUsers();
+    /// Adds files that the user picks
+    void AskForFiles();
+    /// Adds the open document
+    void AddOpenDocument();
+    /// Makes a folder
+    void AddNewFolder();
+    /// Gives back files without their changes
+    void GiveBack(int count, const std::vector<services::pdm::Id>& ids);
+    /// Starts a revision
+    void StartRevision(const std::vector<services::pdm::Id>& ids, int count);
+    /// Looks for files by what the user asks
+    void FindFiles();
+    /// Looks for files with the same shape
+    void FindSameShape(int count);
+    /// Brings a deleted file back
+    void RestoreFile(const std::vector<services::pdm::Id>& ids);
+    /// The parts list of a file, or where it is used
+    void ShowStructure(PdmCommand command);
+    /// Shows the branches or the change orders
+    void ShowBranchesOrOrders(PdmCommand command);
+    /// Files for production
+    void ShowProductionFiles();
+    /// Where the files of the vault are
+    void ShowStorage();
+    /// The folders, the files, and what belongs to a file
+    void BuildLists(QVBoxLayout* column);
+    /// The line that shows what the page waits for
+    void BuildBusyLine(QVBoxLayout* column);
+    /// What a click in the lists does
+    void ConnectLists();
     using Id = services::pdm::Id;
     using Problem = services::pdm::VaultError;
     enum class View { Folder, Search, Found, CheckedOut, Deleted };

@@ -3,7 +3,7 @@
     "id": "fans",
     "name": "Fans",
     "version": "1.0",
-    "author": "SPARK3D",
+    "author": "Spark Designer",
     "description": "Guards, openings and wheels for fans in the usual sizes. An opening is ready for a Cooling study.",
     "commands": [
         {

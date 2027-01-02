@@ -53,7 +53,7 @@ AssistantFolders::AssistantFolders(QWidget* parent) : QWidget(parent) {
 
     mayReplace_ = new QCheckBox(tr("May replace files that they did not make"), this);
     mayReplace_->setObjectName(QStringLiteral("assistantReplace"));
-    mayReplace_->setToolTip(tr("SPARK3D cannot bring a replaced file back."));
+    mayReplace_->setToolTip(tr("Spark Designer cannot bring a replaced file back."));
     mayReplace_->setChecked(rules.mayReplace);
     layout->addWidget(mayReplace_);
 

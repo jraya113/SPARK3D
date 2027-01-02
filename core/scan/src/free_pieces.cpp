@@ -109,132 +109,171 @@ bool ScanMesh::IsOnePiece(const std::vector<int>& triangles) const {
     return doubled < 0.01 * area;
 }
 
-std::vector<std::vector<int>> ScanMesh::Halves(const std::vector<int>& triangles) const {
+/// Divides triangles into two groups that lie together
+class Halving {
+public:
+    Halving(const ScanMesh& mesh, const std::vector<int>& triangles) : mesh_(mesh), triangles_(triangles) {}
+
+    std::vector<std::vector<int>> Run();
+
+private:
     // Two groups with similar places and directions each
     using Spot = std::array<double, 6>;
-    std::vector<Spot> spots;
-    spots.reserve(triangles.size());
-    Vec3 low{1.0e300, 1.0e300, 1.0e300}, high{-1.0e300, -1.0e300, -1.0e300};
-    for (const int each : triangles) {
-        const Vec3& p = points_[corners_[static_cast<std::size_t>(each)][0]];
+
+    static double Apart(const Spot& a, const Spot& b);
+    std::array<double, 6> Farthest(const Spot& from);
+    void MoveCenters();
+    void JoinPieces();
+
+    const ScanMesh& mesh_;
+    const std::vector<int>& triangles_;
+    std::vector<Spot> spots_;
+    std::array<Spot, 2> middles_;
+    std::vector<int> side_;
+    std::vector<int> at_;
+    std::vector<int> piece_;
+    std::vector<std::vector<int>> pieces_;
+    std::vector<double> areas_;
+    double area_ = 0.0;
+};
+
+std::vector<std::vector<int>> Halving::Run() {
+    spots_.reserve(triangles_.size());
+    Vec3 low{1.0e300, 1.0e300, 1.0e300};
+    Vec3 high{-1.0e300, -1.0e300, -1.0e300};
+    for (const int each : triangles_) {
+        const Vec3& p = mesh_.points_[mesh_.corners_[static_cast<std::size_t>(each)][0]];
         low = {std::min(low.x, p.x), std::min(low.y, p.y), std::min(low.z, p.z)};
         high = {std::max(high.x, p.x), std::max(high.y, p.y), std::max(high.z, p.z)};
     }
     const double scale = 1.5 / std::max(Norm(Minus(high, low)), 1.0e-300);
-    for (const int each : triangles) {
+    for (const int each : triangles_) {
         const auto t = static_cast<std::size_t>(each);
-        const Vec3& p = points_[corners_[t][0]];
-        const Vec3 n = NormalOf(t);
-        spots.push_back({n.x, n.y, n.z, scale * p.x, scale * p.y, scale * p.z});
+        const Vec3& p = mesh_.points_[mesh_.corners_[t][0]];
+        const Vec3 n = mesh_.NormalOf(t);
+        spots_.push_back({n.x, n.y, n.z, scale * p.x, scale * p.y, scale * p.z});
     }
-    const auto apart = [](const Spot& a, const Spot& b) {
-        double sum = 0.0;
-        for (std::size_t k = 0; k < a.size(); ++k) {
-            sum += (a[k] - b[k]) * (a[k] - b[k]);
+    middles_ = std::array<Spot, 2>{Farthest(spots_.front()), {}};
+    middles_[1] = Farthest(middles_[0]);
+    side_ = std::vector<int>(triangles_.size(), 0);
+    MoveCenters();
+    // Every connected part is a piece of its own, and crumbs join the piece beside them.
+    piece_ = std::vector<int>(triangles_.size(), -1);
+    JoinPieces();
+    std::vector<std::vector<int>> out;
+    for (const auto& group : pieces_) {
+        if (!group.empty()) {
+            out.emplace_back();
+            for (const int i : group) {
+                out.back().push_back(triangles_[static_cast<std::size_t>(i)]);
+            }
         }
-        return sum;
-    };
-    const auto farthest = [&](const Spot& from) {
-        return *std::max_element(spots.begin(), spots.end(), [&](const Spot& a, const Spot& b) { return apart(a, from) < apart(b, from); });
-    };
-    std::array<Spot, 2> middles{farthest(spots.front()), {}};
-    middles[1] = farthest(middles[0]);
-    std::vector<int> side(triangles.size(), 0);
+    }
+    return out;
+}
+
+double Halving::Apart(const Spot& a, const Spot& b) {
+    double sum = 0.0;
+    for (std::size_t k = 0; k < a.size(); ++k) {
+        sum += (a[k] - b[k]) * (a[k] - b[k]);
+    }
+    return sum;
+}
+
+std::array<double, 6> Halving::Farthest(const Spot& from) {
+    return *std::max_element(spots_.begin(), spots_.end(), [&](const Spot& a, const Spot& b) { return Apart(a, from) < Apart(b, from); });
+}
+
+void Halving::MoveCenters() {
     for (int pass = 0; pass < 30; ++pass) {
         std::array<Spot, 2> sums{};
         std::array<double, 2> weights{};
-        for (std::size_t i = 0; i < spots.size(); ++i) {
-            side[i] = apart(spots[i], middles[1]) < apart(spots[i], middles[0]) ? 1 : 0;
-            const auto s = static_cast<std::size_t>(side[i]);
-            const double area = areas_[static_cast<std::size_t>(triangles[i])];
+        for (std::size_t i = 0; i < spots_.size(); ++i) {
+            side_[i] = Apart(spots_[i], middles_[1]) < Apart(spots_[i], middles_[0]) ? 1 : 0;
+            const auto s = static_cast<std::size_t>(side_[i]);
+            const double area = mesh_.areas_[static_cast<std::size_t>(triangles_[i])];
             weights[s] += area;
             for (std::size_t k = 0; k < sums[s].size(); ++k) {
-                sums[s][k] += area * spots[i][k];
+                sums[s][k] += area * spots_[i][k];
             }
         }
         for (std::size_t s = 0; s < 2; ++s) {
             for (auto& value : sums[s]) {
                 value /= std::max(weights[s], 1.0e-300);
             }
-            middles[s] = weights[s] > 0.0 ? sums[s] : middles[s];
+            middles_[s] = weights[s] > 0.0 ? sums[s] : middles_[s];
         }
     }
     // The line between them gets straighter when each triangle does as its neighbors do.
-    const auto at = PlacesIn(triangles, corners_.size());
+    at_ = PlacesIn(triangles_, mesh_.corners_.size());
     for (int pass = 0; pass < 12; ++pass) {
-        const auto before = side;
-        for (std::size_t i = 0; i < triangles.size(); ++i) {
-            int ones = 0, all = 0;
-            for (const int n : beside_[static_cast<std::size_t>(triangles[i])]) {
-                if (n >= 0 && at[static_cast<std::size_t>(n)] >= 0) {
-                    ones += before[static_cast<std::size_t>(at[static_cast<std::size_t>(n)])];
+        const auto before = side_;
+        for (std::size_t i = 0; i < triangles_.size(); ++i) {
+            int ones = 0;
+            int all = 0;
+            for (const int n : mesh_.beside_[static_cast<std::size_t>(triangles_[i])]) {
+                if (n >= 0 && at_[static_cast<std::size_t>(n)] >= 0) {
+                    ones += before[static_cast<std::size_t>(at_[static_cast<std::size_t>(n)])];
                     ++all;
                 }
             }
-            side[i] = 2 * ones > all ? 1 : 2 * ones < all ? 0 : before[i];
+            side_[i] = 2 * ones > all ? 1 : 2 * ones < all ? 0
+                                                           : before[i];
         }
     }
-    // Every connected part is a piece of its own, and crumbs join the piece beside them.
-    std::vector<int> piece(triangles.size(), -1);
-    std::vector<std::vector<int>> pieces;
-    std::vector<double> areas;
-    double area = 0.0;
-    for (std::size_t start = 0; start < triangles.size(); ++start) {
-        if (piece[start] >= 0) {
+}
+
+void Halving::JoinPieces() {
+    for (std::size_t start = 0; start < triangles_.size(); ++start) {
+        if (piece_[start] >= 0) {
             continue;
         }
-        const int mine = static_cast<int>(pieces.size());
+        const int mine = static_cast<int>(pieces_.size());
         std::vector<int> group{static_cast<int>(start)};
-        piece[start] = mine;
-        areas.push_back(0.0);
+        piece_[start] = mine;
+        areas_.push_back(0.0);
         for (std::size_t k = 0; k < group.size(); ++k) {
             const auto i = static_cast<std::size_t>(group[k]);
-            areas.back() += areas_[static_cast<std::size_t>(triangles[i])];
-            for (const int n : beside_[static_cast<std::size_t>(triangles[i])]) {
-                const int other = n < 0 ? -1 : at[static_cast<std::size_t>(n)];
-                if (other >= 0 && piece[static_cast<std::size_t>(other)] < 0 && side[static_cast<std::size_t>(other)] == side[i]) {
-                    piece[static_cast<std::size_t>(other)] = mine;
+            areas_.back() += mesh_.areas_[static_cast<std::size_t>(triangles_[i])];
+            for (const int n : mesh_.beside_[static_cast<std::size_t>(triangles_[i])]) {
+                const int other = n < 0 ? -1 : at_[static_cast<std::size_t>(n)];
+                if (other >= 0 && piece_[static_cast<std::size_t>(other)] < 0 && side_[static_cast<std::size_t>(other)] == side_[i]) {
+                    piece_[static_cast<std::size_t>(other)] = mine;
                     group.push_back(other);
                 }
             }
         }
-        area += areas.back();
-        pieces.push_back(std::move(group));
+        area_ += areas_.back();
+        pieces_.push_back(std::move(group));
     }
-    for (std::size_t p = 0; p < pieces.size(); ++p) {
-        if (areas[p] > kSmallPiece * area) {
+    for (std::size_t p = 0; p < pieces_.size(); ++p) {
+        if (areas_[p] > kSmallPiece * area_) {
             continue;
         }
         std::map<int, double> beside;
-        for (const int i : pieces[p]) {
-            for (const int n : beside_[static_cast<std::size_t>(triangles[static_cast<std::size_t>(i)])]) {
-                const int other = n < 0 ? -1 : at[static_cast<std::size_t>(n)];
-                if (other >= 0 && piece[static_cast<std::size_t>(other)] != static_cast<int>(p)) {
-                    beside[piece[static_cast<std::size_t>(other)]] += 1.0;
+        for (const int i : pieces_[p]) {
+            for (const int n : mesh_.beside_[static_cast<std::size_t>(triangles_[static_cast<std::size_t>(i)])]) {
+                const int other = n < 0 ? -1 : at_[static_cast<std::size_t>(n)];
+                if (other >= 0 && piece_[static_cast<std::size_t>(other)] != static_cast<int>(p)) {
+                    beside[piece_[static_cast<std::size_t>(other)]] += 1.0;
                 }
             }
         }
         const auto most = std::max_element(beside.begin(), beside.end(), [](const auto& a, const auto& b) { return a.second < b.second; });
         if (most != beside.end()) {
             const auto to = static_cast<std::size_t>(most->first);
-            for (const int i : pieces[p]) {
-                piece[static_cast<std::size_t>(i)] = most->first;
-                pieces[to].push_back(i);
+            for (const int i : pieces_[p]) {
+                piece_[static_cast<std::size_t>(i)] = most->first;
+                pieces_[to].push_back(i);
             }
-            areas[to] += areas[p];
-            pieces[p].clear();
+            areas_[to] += areas_[p];
+            pieces_[p].clear();
         }
     }
-    std::vector<std::vector<int>> out;
-    for (const auto& group : pieces) {
-        if (!group.empty()) {
-            out.emplace_back();
-            for (const int i : group) {
-                out.back().push_back(triangles[static_cast<std::size_t>(i)]);
-            }
-        }
-    }
-    return out;
+}
+
+std::vector<std::vector<int>> ScanMesh::Halves(const std::vector<int>& triangles) const {
+    return Halving(*this, triangles).Run();
 }
 
 bool ScanMesh::IsSharp(std::size_t t, std::size_t n) const {

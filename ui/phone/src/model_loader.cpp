@@ -54,7 +54,7 @@ kernel::Result<DocumentState> ReadForeign(const fs::path& file) {
     using Out = kernel::Result<DocumentState>;
     const auto* format = io::FormatOf(file);
     if (!format) {
-        return Out::Failure("SPARK3D cannot open this kind of file");
+        return Out::Failure("Spark Designer cannot open this kind of file");
     }
     std::vector<FeatureNode> parts;
     std::vector<std::optional<std::array<double, 3>>> colors; // One for each part

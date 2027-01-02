@@ -37,7 +37,7 @@ const QString kStartTemplate = QStringLiteral("drawing/template");
 const QString kSuffix = QStringLiteral("spark3dsheet");
 
 QString TemplateFilter() {
-    return DesktopWorkspace::tr("SPARK3D Sheet Templates (*.%1)").arg(kSuffix);
+    return DesktopWorkspace::tr("Spark Designer Sheet Templates (*.%1)").arg(kSuffix);
 }
 
 QString DxfFilter() {
@@ -197,7 +197,7 @@ void DrawingSheetCommands::OnTitleBlock() {
                                "replaced by their values: %1. Any other name in angle brackets gets its own line in Sheet Setup.")
                                 .arg(names)
                       : what->currentIndex() == kStandard
-                          ? tr("All sheets get the title block of SPARK3D again.")
+                          ? tr("All sheets get the title block of Spark Designer again.")
                           : tr("Writes the title block of this sheet to a DXF file. Change it in a program that draws DXF files, then come back "
                                "here and choose the file."));
     };

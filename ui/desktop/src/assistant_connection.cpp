@@ -88,7 +88,7 @@ void AssistantConnection::MakeServer() {
     server_->SetDocumentThread([this](const std::function<void()>& action) { return OnDocumentThread(action); });
     server_->SetChangeGate([this]() {
         if (readOnly_) {
-            return tr("The person allows looking at the document only. They can change that in the AI Assistant window of SPARK3D.").toStdString();
+            return tr("The person allows looking at the document only. They can change that in the AI Assistant window of Spark Designer.").toStdString();
         }
         const QString reason = paused_ || IsCallStopped() ? PausedReason() : busy_();
         if (reason.isEmpty()) {
@@ -205,7 +205,7 @@ void AssistantConnection::Continue() {
 }
 
 QString AssistantConnection::PausedReason() {
-    return tr("The person pressed Stop in SPARK3D, so nothing can be changed until they press Continue there. Do not try again before they say so.");
+    return tr("The person pressed Stop in Spark Designer, so nothing can be changed until they press Continue there. Do not try again before they say so.");
 }
 
 void AssistantConnection::End() {
@@ -263,7 +263,7 @@ void AssistantConnection::AddTools(services::mcp::McpServer& server) {
     server.AddTool({"look", "A picture of the model as it is now. It can be cut open, and faces or edges can be colored to find out which is which",
                     kPictureSchema, false, [this](const std::string& arguments) {
                         ToolAnswer answer;
-                        return OnDocumentThread([&]() { answer = DrawPicture(arguments); }) ? answer : Failed(tr("SPARK3D has stopped the connection"));
+                        return OnDocumentThread([&]() { answer = DrawPicture(arguments); }) ? answer : Failed(tr("Spark Designer has stopped the connection"));
                     }});
     server.AddTool({"run_script",
                     "Runs a script in JavaScript that builds or changes the part, as one step for undo. Use it for many features at once and for "
@@ -309,13 +309,13 @@ void AssistantConnection::AddJobTools(services::mcp::McpServer& server) {
                             EndJob();
                             job_.Begin(Parse(arguments)["name"].toString().simplified().toStdString());
                         });
-                        return ran ? ToolAnswer{true, tr("The job has begun").toStdString(), {}} : Failed(tr("SPARK3D has stopped the connection"));
+                        return ran ? ToolAnswer{true, tr("The job has begun").toStdString(), {}} : Failed(tr("Spark Designer has stopped the connection"));
                     }});
     server.AddTool({"end_job", "Call this when the task of begin_job is finished, also when it failed", R"({"type": "object", "properties": {}})", true,
                     [this](const std::string&) {
                         auto outcome = AssistantJob::Outcome::NoJob;
                         if (!OnDocumentThread([&]() { outcome = EndJob(); })) {
-                            return Failed(tr("SPARK3D has stopped the connection"));
+                            return Failed(tr("Spark Designer has stopped the connection"));
                         }
                         switch (outcome) {
                         case AssistantJob::Outcome::NoJob:
@@ -408,7 +408,7 @@ ToolAnswer AssistantConnection::DrawPicture(const std::string& arguments) {
 
 // The script runs in the thread of the request, on a copy, so that the window stays usable.
 ToolAnswer AssistantConnection::RunScript(const QString& script, const services::scripting::ScriptOptions& options, const std::string& name) {
-    const QString stopped = tr("SPARK3D has stopped the connection");
+    const QString stopped = tr("Spark Designer has stopped the connection");
     std::unique_ptr<document::ICommandSession> copy;
     std::uint64_t before = 0;
     if (!OnDocumentThread([&]() {
@@ -489,7 +489,7 @@ QString AssistantConnection::TakeOver(const document::ICommandSession& changed, 
         }
         TellChange();
     });
-    return ran ? problem : tr("SPARK3D has stopped the connection");
+    return ran ? problem : tr("Spark Designer has stopped the connection");
 }
 
 // Also in the thread of the request, because a large part can take most of a minute.
@@ -501,7 +501,7 @@ ToolAnswer AssistantConnection::FindFeatures([[maybe_unused]] const std::string&
             before = session_.ContentId();
             copy = session_.Copy();
         })) {
-        return Failed(tr("SPARK3D has stopped the connection"));
+        return Failed(tr("Spark Designer has stopped the connection"));
     }
     const auto bodies = copy->ListBodies();
     std::string body = Parse(arguments)["body"].toString().toStdString();
@@ -545,7 +545,7 @@ ToolAnswer AssistantConnection::FindFeatures([[maybe_unused]] const std::string&
     if (!found) {
         return Failed(IsCallStopped() ? PausedReason() : QString::fromStdString(found.error));
     }
-    if (const auto replaced = scanSolid.empty() ? copy->ReplaceFeature(import, found.value.features) : recognition::UseScanFeatures(*copy, scan); !replaced.ok) {
+    if (const auto replaced = scanSolid.empty() ? recognition::UseFeatures(*copy, import, found.value) : recognition::UseScanFeatures(*copy, scan); !replaced.ok) {
         return Failed(QString::fromStdString(replaced.error));
     }
     if (const QString problem = TakeOver(*copy, before, "Find Features"); !problem.isEmpty()) {
@@ -554,7 +554,7 @@ ToolAnswer AssistantConnection::FindFeatures([[maybe_unused]] const std::string&
     const auto& counts = found.value.counts;
     const auto& difference = found.value.comparison;
     const QJsonObject answer{
-        {"found", QJsonObject{{"extrusions", counts.extrusions}, {"revolutions", counts.revolutions}, {"shells", counts.shells}, {"sweeps", counts.sweeps}, {"lofts", counts.lofts}, {"pockets", counts.pockets}, {"holes", counts.holes}, {"fillets", counts.fillets}, {"chamfers", counts.chamfers}, {"patterns", counts.patterns}}},
+        {"found", QJsonObject{{"extrusions", counts.extrusions}, {"revolutions", counts.revolutions}, {"shells", counts.shells}, {"sweeps", counts.sweeps}, {"lofts", counts.lofts}, {"coils", counts.coils}, {"pockets", counts.pockets}, {"holes", counts.holes}, {"fillets", counts.fillets}, {"chamfers", counts.chamfers}, {"patterns", counts.patterns}}},
         {"complete", found.value.complete}, // Else the first feature is a fixed shape with the rest.
         {"matches", difference.Matches()},
         {"originalVolume", difference.originalVolume},

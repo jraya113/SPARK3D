@@ -441,6 +441,40 @@ bool Impact::FlyApart() const {
     return pace[0] / mass[0] < other;
 }
 
+void Impact::Record(double& curveFrom, double& curveEvery, double& pushed, ImpactResult& impact, double& peakAt,
+                    double& nextFrame, double& frameEvery) {
+    if (time_ - curveFrom >= curveEvery) {
+        const double mean = pushed / (time_ - curveFrom);
+        if (mean > impact.force) {
+            impact.force = mean;
+            peakAt = 0.5 * (time_ + curveFrom);
+        }
+        impact.curve.push_back({1.0e3 * 0.5 * (time_ + curveFrom), mean});
+        curveFrom = time_;
+        pushed = 0.0;
+        if (impact.curve.size() >= kCurve) {
+            std::vector<std::array<double, 2>> half;
+            for (std::size_t i = 0; i + 1 < impact.curve.size(); i += 2) {
+                half.push_back({0.5 * (impact.curve[i][0] + impact.curve[i + 1][0]), 0.5 * (impact.curve[i][1] + impact.curve[i + 1][1])});
+            }
+            impact.curve = std::move(half);
+            curveEvery *= 2.0;
+        }
+    }
+    if (time_ >= nextFrame) {
+        Keep();
+        if (frames_.size() >= kFrames) {
+            std::vector<Frame> half;
+            for (std::size_t i = 1; i < frames_.size(); i += 2) {
+                half.push_back(std::move(frames_[i]));
+            }
+            frames_ = std::move(half);
+            frameEvery *= 2.0;
+        }
+        nextFrame = time_ + frameEvery;
+    }
+}
+
 std::string Impact::Follow() {
     stopped_ = !floor_ && std::ranges::all_of(moves_, [](bool m) { return m; });
     Vec3 low{1.0e300, 1.0e300, 1.0e300};
@@ -475,36 +509,7 @@ std::string Impact::Follow() {
             first = first < 0.0 ? time_ - step_ : first;
             last = time_;
         }
-        if (time_ - curveFrom >= curveEvery) {
-            const double mean = pushed / (time_ - curveFrom);
-            if (mean > impact.force) {
-                impact.force = mean;
-                peakAt = 0.5 * (time_ + curveFrom);
-            }
-            impact.curve.push_back({1.0e3 * 0.5 * (time_ + curveFrom), mean});
-            curveFrom = time_;
-            pushed = 0.0;
-            if (impact.curve.size() >= kCurve) {
-                std::vector<std::array<double, 2>> half;
-                for (std::size_t i = 0; i + 1 < impact.curve.size(); i += 2) {
-                    half.push_back({0.5 * (impact.curve[i][0] + impact.curve[i + 1][0]), 0.5 * (impact.curve[i][1] + impact.curve[i + 1][1])});
-                }
-                impact.curve = std::move(half);
-                curveEvery *= 2.0;
-            }
-        }
-        if (time_ >= nextFrame) {
-            Keep();
-            if (frames_.size() >= kFrames) {
-                std::vector<Frame> half;
-                for (std::size_t i = 1; i < frames_.size(); i += 2) {
-                    half.push_back(std::move(frames_[i]));
-                }
-                frames_ = std::move(half);
-                frameEvery *= 2.0;
-            }
-            nextFrame = time_ + frameEvery;
-        }
+        Record(curveFrom, curveEvery, pushed, impact, peakAt, nextFrame, frameEvery);
         if (count_ % 64 == 0) {
             if (Cancelled()) {
                 return {};

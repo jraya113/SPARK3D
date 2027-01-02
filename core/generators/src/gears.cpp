@@ -261,167 +261,220 @@ std::string CheckSizes(const GearSpec& s) {
     return {};
 }
 
-Result<Pair> Plan(const GearSpec& s) {
+/// Finds the sizes of a pair of gears
+class PairPlanning {
+public:
+    explicit PairPlanning(const GearSpec& s) : s_(s) {}
+
+    Result<Pair> Run();
+
+private:
     using Out = Result<Pair>;
-    if (auto error = CheckSizes(s); !error.empty()) {
+
+    std::string PlanWorm();
+    std::string PlanBevel();
+    std::string PlanSpur();
+    Result<Pair> CheckTeeth();
+
+    const GearSpec& s_;
+    Pair pair_;
+    GearFacts* facts_ = nullptr;
+    double m_ = 0.0;
+    double helix_ = 0.0;
+    double transverse_ = 0.0;
+    double alpha_ = 0.0;
+    double r1_ = 0.0;
+    double r2_ = 0.0;
+};
+
+Result<Pair> PairPlanning::Run() {
+    if (auto error = CheckSizes(s_); !error.empty()) {
         return Out::Failure(std::move(error));
     }
-    Pair pair;
-    GearFacts& facts = pair.facts;
-    const double m = s.module;
-    const bool turned = s.kind == GearKind::Cylindrical || s.kind == GearKind::Internal || s.kind == GearKind::Rack;
-    const double helix = turned ? s.helixAngle : 0.0;
-    pair.first = {m, s.teeth, s.pressureAngle, helix, s.shift, 0.5 * s.backlash, 1.0, 1.25};
-    pair.mating = {m, s.matingTeeth, s.pressureAngle, -helix, s.matingShift, 0.5 * s.backlash, 1.0, 1.25};
-    facts.ratio = static_cast<double>(s.matingTeeth) / s.teeth;
-    const double transverse = m / std::cos(helix * kDegree);
-    const double alpha = TransverseAngle(s.pressureAngle, helix);
-    const double r1 = 0.5 * transverse * s.teeth;
-    const double r2 = 0.5 * transverse * s.matingTeeth;
-    pair.workingAngle = alpha;
+    facts_ = &pair_.facts;
+    m_ = s_.module;
+    const bool turned = s_.kind == GearKind::Cylindrical || s_.kind == GearKind::Internal || s_.kind == GearKind::Rack;
+    helix_ = turned ? s_.helixAngle : 0.0;
+    pair_.first = {m_, s_.teeth, s_.pressureAngle, helix_, s_.shift, 0.5 * s_.backlash, 1.0, 1.25};
+    pair_.mating = {m_, s_.matingTeeth, s_.pressureAngle, -helix_, s_.matingShift, 0.5 * s_.backlash, 1.0, 1.25};
+    facts_->ratio = static_cast<double>(s_.matingTeeth) / s_.teeth;
+    transverse_ = m_ / std::cos(helix_ * kDegree);
+    alpha_ = TransverseAngle(s_.pressureAngle, helix_);
+    r1_ = 0.5 * transverse_ * s_.teeth;
+    r2_ = 0.5 * transverse_ * s_.matingTeeth;
+    pair_.workingAngle = alpha_;
 
-    if (s.kind == GearKind::Worm) {
-        const double pitch = s.wormDiameter > 0.0 ? s.wormDiameter : 10.0 * m;
-        if (pitch < 4.0 * m) {
-            return Out::Failure("The pitch diameter of the worm must be at least 4 modules");
+    if (s_.kind == GearKind::Worm) {
+        if (const std::string problem = PlanWorm(); !problem.empty()) {
+            return Out::Failure(problem);
         }
-        pair.lead = kPi * m * s.teeth;
-        const double leadAngle = std::atan2(pair.lead, kPi * pitch) / kDegree;
-        if (leadAngle > 45.0) {
-            return Out::Failure("The worm has too many threads for its diameter");
+    } else if (s_.kind == GearKind::Bevel) {
+        if (const std::string problem = PlanBevel(); !problem.empty()) {
+            return Out::Failure(problem);
         }
-        const double across = std::cos(leadAngle * kDegree);
-        // The wheel has the pitch and the depth of the worm along its axis.
-        pair.mating.module = m * across;
-        pair.mating.pressureAngle = std::atan(std::tan(s.pressureAngle * kDegree) * across) / kDegree;
-        pair.mating.helixAngle = s.helixAngle < 0.0 ? -leadAngle : leadAngle;
-        pair.mating.addendum = 1.0 / across;
-        pair.mating.dedendum = 1.25 / across;
-        facts.pitchDiameter = pitch;
-        facts.tipDiameter = pitch + 2.0 * m;
-        facts.rootDiameter = pitch - 2.0 * kWormDedendum * m;
-        facts.matingPitchDiameter = m * s.matingTeeth;
-        facts.matingTipDiameter = facts.matingPitchDiameter + 2.0 * m * (1.0 + s.matingShift * across);
-        facts.matingRootDiameter = facts.matingPitchDiameter - 2.0 * m * (1.25 - s.matingShift * across);
-        facts.centerDistance = 0.5 * (pitch + facts.matingPitchDiameter) + s.matingShift * pair.mating.module;
-        pair.wormLength = s.wormLength > 0.0
-                              ? s.wormLength
-                              : 2.0 * std::sqrt(facts.matingTipDiameter * m) + 2.0 * m; // Covers all of the contact
-    } else if (s.kind == GearKind::Bevel) {
-        const double sigma = s.shaftAngle * kDegree;
-        if (s.shaftAngle < 20.0 || s.shaftAngle > 150.0) {
-            return Out::Failure("The angle between the shafts must be from 20 to 150 degrees");
-        }
-        pair.pitchCone = std::atan2(std::sin(sigma), facts.ratio + std::cos(sigma));
-        pair.matingPitchCone = sigma - pair.pitchCone;
-        if (pair.pitchCone > 85.0 * kDegree || pair.matingPitchCone > 85.0 * kDegree) {
-            return Out::Failure("At this angle between the shafts one of the gears would be flat. Use a smaller angle");
-        }
-        if (std::abs(s.shift + s.matingShift) > 1.0e-9) {
-            return Out::Failure("The profile shifts of two bevel gears must add up to 0");
-        }
-        const double cone = r1 / std::sin(pair.pitchCone);
-        if (s.width > 0.45 * cone) {
-            return Out::Failure("The teeth are too long for this size. Use a width of at most " +
-                                std::to_string(static_cast<int>(0.45 * cone)) + " mm");
-        }
-        const auto sizes = [&](double r, double delta, double shift, double& pitch, double& tip, double& root) {
-            pitch = 2.0 * r;
-            tip = 2.0 * (r + (1.0 + shift) * m * std::cos(delta));
-            root = 2.0 * (r - (1.25 - shift) * m * std::cos(delta));
-        };
-        sizes(r1, pair.pitchCone, s.shift, facts.pitchDiameter, facts.tipDiameter, facts.rootDiameter);
-        sizes(r2, pair.matingPitchCone, s.matingShift, facts.matingPitchDiameter, facts.matingTipDiameter,
-              facts.matingRootDiameter);
-        facts.centerDistance = cone;
     } else {
-        const double base1 = r1 * std::cos(alpha);
-        const double base2 = r2 * std::cos(alpha);
-        const double tangent = std::tan(s.pressureAngle * kDegree);
-        const double pitch = 2.0 * kPi * base1 / s.teeth;
-        const auto reach = [](double tip, double base) { return std::sqrt(std::max(0.0, tip * tip - base * base)); };
-        facts.pitchDiameter = 2.0 * r1;
-        facts.matingPitchDiameter = 2.0 * r2;
-        if (s.kind == GearKind::Rack) {
-            facts.matingPitchDiameter = 0.0;
-            facts.centerDistance = r1 + s.shift * m;
-            facts.ratio = 0.0;
-            const double tip = r1 + (1.0 + s.shift) * m;
-            facts.tipDiameter = 2.0 * tip;
-            facts.rootDiameter = 2.0 * (r1 - (1.25 - s.shift) * m);
-            facts.contactRatio = (reach(tip, base1) - r1 * std::sin(alpha) + (1.0 - s.shift) * m / std::sin(alpha)) / pitch;
-        } else {
-            const bool inside = s.kind == GearKind::Internal;
-            if (inside && s.matingTeeth - s.teeth < 8) {
-                return Out::Failure("The ring gear needs at least 8 teeth more than the gear inside it");
-            }
-            const double teeth = inside ? s.matingTeeth - s.teeth : s.matingTeeth + s.teeth;
-            const double shifts = inside ? s.matingShift - s.shift : s.matingShift + s.shift;
-            const double wanted = Involute(alpha) + 2.0 * shifts / teeth * tangent;
-            if (wanted <= 0.0) {
-                return Out::Failure("The profile shifts are too negative for these gears");
-            }
-            pair.workingAngle = InvoluteAngle(wanted);
-            const double plain = 0.5 * transverse * teeth;
-            facts.centerDistance = plain * std::cos(alpha) / std::cos(pair.workingAngle);
-            if (!inside) {
-                // Shorter teeth keep the clearance when the shifted gears move closer together.
-                const double shorter = std::max(0.0, shifts - (facts.centerDistance - plain) / m);
-                pair.first.addendum -= shorter;
-                pair.mating.addendum -= shorter;
-            } else {
-                pair.mating.helixAngle = helix;
-                pair.mating.thinner = -0.5 * s.backlash;
-                pair.mating.addendum = 1.25;
-                // Below its base circle a ring gear has no involute to run on.
-                pair.mating.dedendum = std::min(1.0, (r2 - base2) / m + s.matingShift - 0.02);
-                if (pair.mating.dedendum < 0.5) {
-                    return Out::Failure("The ring gear has too few teeth");
-                }
-            }
-            const double tip1 = r1 + (pair.first.addendum + s.shift) * m;
-            facts.tipDiameter = 2.0 * tip1;
-            facts.rootDiameter = 2.0 * (r1 - (1.25 - s.shift) * m);
-            const double outer = r2 + (pair.mating.addendum + s.matingShift) * m;
-            const double inner = r2 - (pair.mating.dedendum - s.matingShift) * m;
-            facts.matingTipDiameter = 2.0 * (inside ? inner : outer);
-            facts.matingRootDiameter = 2.0 * (inside ? outer : inner);
-            const double along = facts.centerDistance * std::sin(pair.workingAngle);
-            facts.contactRatio = inside ? (reach(tip1, base1) - reach(inner, base2) + along) / pitch
-                                        : (reach(tip1, base1) + reach(outer, base2) - along) / pitch;
+        if (const std::string problem = PlanSpur(); !problem.empty()) {
+            return Out::Failure(problem);
         }
-        facts.contactRatio += s.width * std::sin(std::abs(helix) * kDegree) / (kPi * m);
+        facts_->contactRatio += s_.width * std::sin(std::abs(helix_) * kDegree) / (kPi * m_);
     }
 
+    return CheckTeeth();
+}
+
+std::string PairPlanning::PlanWorm() {
+    const double pitch = s_.wormDiameter > 0.0 ? s_.wormDiameter : 10.0 * m_;
+    if (pitch < 4.0 * m_) {
+        return "The pitch diameter of the worm must be at least 4 modules";
+    }
+    pair_.lead = kPi * m_ * s_.teeth;
+    const double leadAngle = std::atan2(pair_.lead, kPi * pitch) / kDegree;
+    if (leadAngle > 45.0) {
+        return "The worm has too many threads for its diameter";
+    }
+    const double across = std::cos(leadAngle * kDegree);
+    // The wheel has the pitch and the depth of the worm along its axis.
+    pair_.mating.module = m_ * across;
+    pair_.mating.pressureAngle = std::atan(std::tan(s_.pressureAngle * kDegree) * across) / kDegree;
+    pair_.mating.helixAngle = s_.helixAngle < 0.0 ? -leadAngle : leadAngle;
+    pair_.mating.addendum = 1.0 / across;
+    pair_.mating.dedendum = 1.25 / across;
+    facts_->pitchDiameter = pitch;
+    facts_->tipDiameter = pitch + 2.0 * m_;
+    facts_->rootDiameter = pitch - 2.0 * kWormDedendum * m_;
+    facts_->matingPitchDiameter = m_ * s_.matingTeeth;
+    facts_->matingTipDiameter = facts_->matingPitchDiameter + 2.0 * m_ * (1.0 + s_.matingShift * across);
+    facts_->matingRootDiameter = facts_->matingPitchDiameter - 2.0 * m_ * (1.25 - s_.matingShift * across);
+    facts_->centerDistance = 0.5 * (pitch + facts_->matingPitchDiameter) + s_.matingShift * pair_.mating.module;
+    pair_.wormLength = s_.wormLength > 0.0
+                           ? s_.wormLength
+                           : 2.0 * std::sqrt(facts_->matingTipDiameter * m_) + 2.0 * m_; // Covers all of the contact
+    return {};
+}
+
+std::string PairPlanning::PlanBevel() {
+    const double sigma = s_.shaftAngle * kDegree;
+    if (s_.shaftAngle < 20.0 || s_.shaftAngle > 150.0) {
+        return "The angle between the shafts must be from 20 to 150 degrees";
+    }
+    pair_.pitchCone = std::atan2(std::sin(sigma), facts_->ratio + std::cos(sigma));
+    pair_.matingPitchCone = sigma - pair_.pitchCone;
+    if (pair_.pitchCone > 85.0 * kDegree || pair_.matingPitchCone > 85.0 * kDegree) {
+        return "At this angle between the shafts one of the gears would be flat. Use a smaller angle";
+    }
+    if (std::abs(s_.shift + s_.matingShift) > 1.0e-9) {
+        return "The profile shifts of two bevel gears must add up to 0";
+    }
+    const double cone = r1_ / std::sin(pair_.pitchCone);
+    if (s_.width > 0.45 * cone) {
+        return "The teeth are too long for this size. Use a width of at most " +
+               std::to_string(static_cast<int>(0.45 * cone)) + " mm";
+    }
+    const auto sizes = [&](double r, double delta, double shift, double& pitch, double& tip, double& root) {
+        pitch = 2.0 * r;
+        tip = 2.0 * (r + (1.0 + shift) * m_ * std::cos(delta));
+        root = 2.0 * (r - (1.25 - shift) * m_ * std::cos(delta));
+    };
+    sizes(r1_, pair_.pitchCone, s_.shift, facts_->pitchDiameter, facts_->tipDiameter, facts_->rootDiameter);
+    sizes(r2_, pair_.matingPitchCone, s_.matingShift, facts_->matingPitchDiameter, facts_->matingTipDiameter,
+          facts_->matingRootDiameter);
+    facts_->centerDistance = cone;
+    return {};
+}
+
+std::string PairPlanning::PlanSpur() {
+    const double base1 = r1_ * std::cos(alpha_);
+    const double base2 = r2_ * std::cos(alpha_);
+    const double tangent = std::tan(s_.pressureAngle * kDegree);
+    const double pitch = 2.0 * kPi * base1 / s_.teeth;
+    const auto reach = [](double tip, double base) { return std::sqrt(std::max(0.0, tip * tip - base * base)); };
+    facts_->pitchDiameter = 2.0 * r1_;
+    facts_->matingPitchDiameter = 2.0 * r2_;
+    if (s_.kind == GearKind::Rack) {
+        facts_->matingPitchDiameter = 0.0;
+        facts_->centerDistance = r1_ + s_.shift * m_;
+        facts_->ratio = 0.0;
+        const double tip = r1_ + (1.0 + s_.shift) * m_;
+        facts_->tipDiameter = 2.0 * tip;
+        facts_->rootDiameter = 2.0 * (r1_ - (1.25 - s_.shift) * m_);
+        facts_->contactRatio = (reach(tip, base1) - r1_ * std::sin(alpha_) + (1.0 - s_.shift) * m_ / std::sin(alpha_)) / pitch;
+    } else {
+        const bool inside = s_.kind == GearKind::Internal;
+        if (inside && s_.matingTeeth - s_.teeth < 8) {
+            return "The ring gear needs at least 8 teeth more than the gear inside it";
+        }
+        const double teeth = inside ? s_.matingTeeth - s_.teeth : s_.matingTeeth + s_.teeth;
+        const double shifts = inside ? s_.matingShift - s_.shift : s_.matingShift + s_.shift;
+        const double wanted = Involute(alpha_) + 2.0 * shifts / teeth * tangent;
+        if (wanted <= 0.0) {
+            return "The profile shifts are too negative for these gears";
+        }
+        pair_.workingAngle = InvoluteAngle(wanted);
+        const double plain = 0.5 * transverse_ * teeth;
+        facts_->centerDistance = plain * std::cos(alpha_) / std::cos(pair_.workingAngle);
+        if (!inside) {
+            // Shorter teeth keep the clearance when the shifted gears move closer together.
+            const double shorter = std::max(0.0, shifts - (facts_->centerDistance - plain) / m_);
+            pair_.first.addendum -= shorter;
+            pair_.mating.addendum -= shorter;
+        } else {
+            pair_.mating.helixAngle = helix_;
+            pair_.mating.thinner = -0.5 * s_.backlash;
+            pair_.mating.addendum = 1.25;
+            // Below its base circle a ring gear has no involute to run on.
+            pair_.mating.dedendum = std::min(1.0, (r2_ - base2) / m_ + s_.matingShift - 0.02);
+            if (pair_.mating.dedendum < 0.5) {
+                return "The ring gear has too few teeth";
+            }
+        }
+        const double tip1 = r1_ + (pair_.first.addendum + s_.shift) * m_;
+        facts_->tipDiameter = 2.0 * tip1;
+        facts_->rootDiameter = 2.0 * (r1_ - (1.25 - s_.shift) * m_);
+        const double outer = r2_ + (pair_.mating.addendum + s_.matingShift) * m_;
+        const double inner = r2_ - (pair_.mating.dedendum - s_.matingShift) * m_;
+        facts_->matingTipDiameter = 2.0 * (inside ? inner : outer);
+        facts_->matingRootDiameter = 2.0 * (inside ? outer : inner);
+        const double along = facts_->centerDistance * std::sin(pair_.workingAngle);
+        facts_->contactRatio = inside ? (reach(tip1, base1) - reach(inner, base2) + along) / pitch
+                                      : (reach(tip1, base1) + reach(outer, base2) - along) / pitch;
+    }
+    return {};
+}
+
+Result<Pair> PairPlanning::CheckTeeth() {
     // Making the flanks finds teeth that do not work, and those with weak roots.
     const auto examine = [](const Cut& cut, bool& undercut) -> std::string {
         const auto flank = CutFlank(cut);
         undercut = flank && flank.value.undercut;
         return flank ? std::string() : flank.error;
     };
-    if (s.kind == GearKind::Bevel) {
+    if (s_.kind == GearKind::Bevel) {
         for (const bool mating : {false, true}) {
-            Cut cut = CutOf(mating ? pair.mating : pair.first);
-            const double flatten = std::cos(mating ? pair.matingPitchCone : pair.pitchCone);
+            Cut cut = CutOf(mating ? pair_.mating : pair_.first);
+            const double flatten = std::cos(mating ? pair_.matingPitchCone : pair_.pitchCone);
             cut.pitchRadius /= flatten;
             cut.teeth /= flatten;
-            if (auto error = examine(cut, mating ? facts.matingUndercut : facts.undercut); !error.empty()) {
+            if (auto error = examine(cut, mating ? facts_->matingUndercut : facts_->undercut); !error.empty()) {
                 return Out::Failure(std::move(error));
             }
         }
-        return Out::Success(std::move(pair));
+        return Out::Success(std::move(pair_));
     }
-    if (s.kind != GearKind::Worm) {
-        if (auto error = examine(CutOf(pair.first), facts.undercut); !error.empty()) {
+    if (s_.kind != GearKind::Worm) {
+        if (auto error = examine(CutOf(pair_.first), facts_->undercut); !error.empty()) {
             return Out::Failure(std::move(error));
         }
     }
-    if (s.kind != GearKind::Rack) {
-        if (auto error = examine(CutOf(pair.mating), facts.matingUndercut); !error.empty()) {
-            return Out::Failure((s.kind == GearKind::Internal ? "Ring gear: " : "Second gear: ") + error);
+    if (s_.kind != GearKind::Rack) {
+        if (auto error = examine(CutOf(pair_.mating), facts_->matingUndercut); !error.empty()) {
+            return Out::Failure((s_.kind == GearKind::Internal ? "Ring gear: " : "Second gear: ") + error);
         }
     }
-    return Out::Success(std::move(pair));
+    return Out::Success(std::move(pair_));
+}
+
+Result<Pair> Plan(const GearSpec& s) {
+    return PairPlanning(s).Run();
 }
 
 /// Adds the hub, the bore and the keyway to a gear between `bottom` and `top`.

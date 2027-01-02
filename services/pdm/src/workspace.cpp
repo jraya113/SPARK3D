@@ -152,7 +152,7 @@ fs::path Workspace::PathOf(const std::string& vaultPath) const {
         path /= FromUtf8(part);
     }
     if (const std::string key = KeyOf(vaultPath); key == kIndexFile || key == Hold::kLockFile) {
-        throw VaultError("The name " + key + " is used by SPARK3D itself.");
+        throw VaultError("The name " + key + " is used by Spark Designer itself.");
     }
     return path;
 }

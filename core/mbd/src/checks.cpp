@@ -2,6 +2,7 @@
 
 #include "math.hpp"
 #include "spark3d/drawing/dimensions.hpp"
+#include "spark3d/mbd/hole_callout.hpp"
 #include "spark3d/mbd/welds.hpp"
 
 #include <algorithm>
@@ -70,6 +71,7 @@ public:
                 Add(Level::Error, "The face or edge that this belongs to is no longer in the model.");
                 continue;
             }
+            CheckOthers();
             if (const auto* size = std::get_if<Size>(&item.content)) {
                 CheckSize(*size);
             } else if (const auto* sign = std::get_if<drawing::Sign>(&item.content)) {
@@ -113,6 +115,28 @@ private:
     [[nodiscard]] const Feature* FeatureOfDatum(const std::string& name) const {
         const auto it = datums_.find(DatumLetter(name));
         return it == datums_.end() ? nullptr : FeatureOf(*it->second.front());
+    }
+
+    /// The other equal ones, such as those of 4X
+    void CheckOthers() {
+        const auto lost = std::count_if(item_->also.begin(), item_->also.end(), [&](const auto& other) { return !part_.Find(other); });
+        if (lost > 0) {
+            Add(Level::Error, std::to_string(lost) + " of the " + std::to_string(item_->also.size() + 1) + " places that this is about are no longer in the model.");
+        }
+        const auto* size = std::get_if<Size>(&item_->content);
+        const Feature* first = FeatureOf(*item_);
+        if (!size || !first || !first->IsRound()) {
+            return;
+        }
+        const auto other = std::count_if(item_->also.begin(), item_->also.end(), [&](const auto& each) {
+            const Feature* feature = part_.Find(each);
+            return feature && std::abs(feature->radius - first->radius) > 1.0e-4;
+        });
+        if (other > 0) {
+            Add(Level::Error, std::to_string(other) + " of the other places have another diameter than this size says.");
+        } else if (const auto equal = OnEqualHoles(*item_, part_).also.size(); equal < item_->also.size()) {
+            Add(Level::Error, std::to_string(item_->also.size() - equal) + " of the other holes are no longer like this one, so the callout leaves them out.");
+        }
     }
 
     void CheckSize(const Size& size) {
@@ -177,10 +201,11 @@ private:
     /// Also when the annotation is on another part of the same hole.
     [[nodiscard]] bool IsOn(const Annotation& item, const Reference& reference) const {
         const Feature* wanted = part_.Find(reference);
-        return std::any_of(item.on.begin(), item.on.end(), [&](const auto& on) {
+        const auto isIt = [&](const Reference& on) {
             const Feature* feature = part_.Find(on);
             return on == reference || (feature && wanted && on.body == reference.body && SameRoundFeature(*feature, *wanted));
-        });
+        };
+        return std::any_of(item.on.begin(), item.on.end(), isIt) || std::any_of(item.also.begin(), item.also.end(), isIt);
     }
 
     void CheckDatum(const drawing::Datum& datum) {

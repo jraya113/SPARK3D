@@ -167,43 +167,21 @@ QWidget* RenderPage::BuildMaterials() {
     return page;
 }
 
-QWidget* RenderPage::BuildLighting() {
-    auto* page = new QWidget(this);
-    auto* form = MakeForm(page);
-    lighting_ = new QComboBox(page);
-    lighting_->setObjectName(QStringLiteral("renderLighting"));
-    for (const auto& [name, setup] : {std::pair{tr("Soft studio"), render::Lighting::SoftStudio},
-                                      std::pair{tr("Light tent"), render::Lighting::ProductTent},
-                                      std::pair{tr("Dark studio"), render::Lighting::DarkStudio},
-                                      std::pair{tr("Warm room"), render::Lighting::WarmRoom},
-                                      std::pair{tr("Sun and sky"), render::Lighting::SunAndSky},
-                                      std::pair{tr("Overcast"), render::Lighting::Overcast},
-                                      std::pair{tr("Photo of surroundings"), render::Lighting::Photo},
-                                      std::pair{tr("Only your own lamps"), render::Lighting::Dark}}) {
-        lighting_->addItem(name, static_cast<int>(setup));
-    }
-    form->addRow(tr("Light:"), lighting_);
-    photoLabel_ = new QLabel(page);
-    photoLabel_->setObjectName(QStringLiteral("renderPhotoName"));
-    photoLabel_->setWordWrap(true);
-    form->addRow(tr("Photo:"), photoLabel_);
-    auto* open = new QPushButton(tr("Open Surroundings..."), page);
-    open->setObjectName(QStringLiteral("renderOpenPhoto"));
-    connect(open, &QPushButton::clicked, this, &RenderPage::OpenPhoto);
-    form->addRow(open);
-    turn_ = MakeSlider(page, "renderLightTurn", -180, 180);
-    form->addRow(tr("Turn:"), turn_);
-    brightness_ = MakeSlider(page, "renderBrightness", -30, 30);
-    form->addRow(tr("Brightness:"), brightness_);
-    sunHeight_ = MakeSlider(page, "renderSunHeight", 2, 90);
-    form->addRow(tr("Sun height:"), sunHeight_);
-    buildingInputs_->AddSun(*form);
-    follow_ = new QCheckBox(tr("Lights follow the camera"), page);
-    follow_->setObjectName(QStringLiteral("renderLightsFollow"));
-    form->addRow(follow_);
-    form->addRow(MakeNote(page, tr("Free photos of surroundings, as HDR files: <a href=\"https://polyhaven.com/hdris\">Poly Haven</a>, "
-                                   "<a href=\"https://ambientcg.com\">ambientCG</a>")));
+namespace {
 
+QDoubleSpinBox* Number(const char* name, double least, double most, const QString& unit, QWidget* page) {
+    auto* box = new QDoubleSpinBox(page);
+    box->setObjectName(QLatin1String(name));
+    box->setRange(least, most);
+    box->setDecimals(1);
+    box->setSuffix(unit);
+    box->setKeyboardTracking(false);
+    return box;
+}
+
+} // namespace
+
+void RenderPage::AddLamps(QWidget* page, QFormLayout* form) {
     lamps_ = new QComboBox(page);
     lamps_->setObjectName(QStringLiteral("renderLamp"));
     form->addRow(tr("Lamp:"), lamps_);
@@ -229,50 +207,21 @@ QWidget* RenderPage::BuildLighting() {
     form->addRow(tr("Lamp brightness:"), lampBrightness_);
     lampColor_ = button({}, "renderLampColor");
     form->addRow(tr("Lamp color:"), lampColor_);
-    const auto number = [page](const char* name, double least, double most, const QString& unit) {
-        auto* box = new QDoubleSpinBox(page);
-        box->setObjectName(QLatin1String(name));
-        box->setRange(least, most);
-        box->setDecimals(1);
-        box->setSuffix(unit);
-        box->setKeyboardTracking(false);
-        return box;
-    };
     lampSize_ = new ValueBox({}, page);
     lampSize_->setObjectName(QStringLiteral("renderLampSize"));
     lampSize_->setRange(0.1, 10000.0);
     lampSize_->setKeyboardTracking(false);
     lampSize_->setToolTip(tr("Large lamps make soft shadows"));
     form->addRow(tr("Lamp diameter:"), lampSize_);
-    lampBeam_ = number("renderLampBeam", 0.0, 170.0, tr("°"));
+    lampBeam_ = Number("renderLampBeam", 0.0, 170.0, tr("°"), page);
     lampBeam_->setDecimals(0);
     lampBeam_->setSpecialValueText(tr("To all sides"));
     form->addRow(tr("Beam:"), lampBeam_);
     const std::array<const char*, 3> placeNames{"renderLampX", "renderLampY", "renderLampZ"};
     const std::array<const char*, 3> targetNames{"renderLampTargetX", "renderLampTargetY", "renderLampTargetZ"};
     const std::array<QString, 3> axes{QStringLiteral("X"), QStringLiteral("Y"), QStringLiteral("Z")};
-    const auto place = [&](std::array<QDoubleSpinBox*, 3>& boxes, const std::array<const char*, 3>& names, const QString& title,
-                           const QString& spoken, kernel::Vec3 RenderLamp::*member) {
-        auto* line = new QHBoxLayout;
-        line->setSpacing(3);
-        for (std::size_t i = 0; i < 3; ++i) {
-            boxes[i] = number(names[i], -1.0e6, 1.0e6, {});
-            boxes[i]->setButtonSymbols(QAbstractSpinBox::NoButtons);
-            boxes[i]->setMinimumWidth(40);
-            boxes[i]->setAccessibleName(spoken.arg(axes[i]));
-            boxes[i]->setToolTip(tr("%1 in millimeters").arg(axes[i]));
-            line->addWidget(boxes[i], 1);
-            connect(boxes[i], &QDoubleSpinBox::valueChanged, this, [this, i, member](double value) {
-                SetLamp(QStringLiteral("lampPlace"), [&](RenderLamp& lamp) {
-                    auto& point = lamp.*member;
-                    (i == 0 ? point.x : i == 1 ? point.y : point.z) = value;
-                });
-            });
-        }
-        form->addRow(title, line);
-    };
-    place(lampPlace_, placeNames, tr("Place:"), tr("Lamp %1"), &RenderLamp::position);
-    place(lampTarget_, targetNames, tr("Shines at:"), tr("Shines at %1"), &RenderLamp::target);
+    AddPlace(lampPlace_, placeNames, tr("Place:"), tr("Lamp %1"), &RenderLamp::position, axes, form, page);
+    AddPlace(lampTarget_, targetNames, tr("Shines at:"), tr("Shines at %1"), &RenderLamp::target, axes, form, page);
     form->addRow(MakeNote(page, tr("Drag a lamp or the ring that it shines at in the picture.")));
 
     connect(lamps_, &QComboBox::currentIndexChanged, this, [this](int index) {
@@ -299,7 +248,32 @@ QWidget* RenderPage::BuildLighting() {
             [this](double value) { SetLamp(QStringLiteral("lampSize"), [value](RenderLamp& lamp) { lamp.size = value; }); });
     connect(lampBeam_, &QDoubleSpinBox::valueChanged, this,
             [this](double value) { SetLamp(QStringLiteral("lampBeam"), [value](RenderLamp& lamp) { lamp.beam = value; }); });
+}
 
+void RenderPage::AddPlace(std::array<QDoubleSpinBox*, 3>& boxes, const std::array<const char*, 3>& names, const QString& title,
+                          const QString& spoken, kernel::Vec3 RenderLamp::*member, const std::array<QString, 3>& axes,
+                          QFormLayout* form, QWidget* page) {
+    auto* line = new QHBoxLayout;
+    line->setSpacing(3);
+    for (std::size_t i = 0; i < 3; ++i) {
+        boxes[i] = Number(names[i], -1.0e6, 1.0e6, {}, page);
+        boxes[i]->setButtonSymbols(QAbstractSpinBox::NoButtons);
+        boxes[i]->setMinimumWidth(40);
+        boxes[i]->setAccessibleName(spoken.arg(axes[i]));
+        boxes[i]->setToolTip(tr("%1 in millimeters").arg(axes[i]));
+        line->addWidget(boxes[i], 1);
+        connect(boxes[i], &QDoubleSpinBox::valueChanged, this, [this, i, member](double value) {
+            SetLamp(QStringLiteral("lampPlace"), [&](RenderLamp& lamp) {
+                auto& point = lamp.*member;
+                (i == 0 ? point.x : i == 1 ? point.y
+                                           : point.z) = value;
+            });
+        });
+    }
+    form->addRow(title, line);
+}
+
+QWidget* RenderPage::ConnectLighting(QWidget* page) {
     connect(lighting_, &QComboBox::currentIndexChanged, this, [this]() {
         if (filling_) {
             return;
@@ -337,6 +311,48 @@ QWidget* RenderPage::BuildLighting() {
     connect(follow_, &QCheckBox::toggled, this,
             [this](bool on) { Set(QStringLiteral("follow"), [on](RenderSettings& s) { s.lightsFollowCamera = on; }); });
     return page;
+}
+
+QWidget* RenderPage::BuildLighting() {
+    auto* page = new QWidget(this);
+    auto* form = MakeForm(page);
+    lighting_ = new QComboBox(page);
+    lighting_->setObjectName(QStringLiteral("renderLighting"));
+    for (const auto& [name, setup] : {std::pair{tr("Soft studio"), render::Lighting::SoftStudio},
+                                      std::pair{tr("Light tent"), render::Lighting::ProductTent},
+                                      std::pair{tr("Dark studio"), render::Lighting::DarkStudio},
+                                      std::pair{tr("Warm room"), render::Lighting::WarmRoom},
+                                      std::pair{tr("Sun and sky"), render::Lighting::SunAndSky},
+                                      std::pair{tr("Overcast"), render::Lighting::Overcast},
+                                      std::pair{tr("Photo of surroundings"), render::Lighting::Photo},
+                                      std::pair{tr("Only your own lamps"), render::Lighting::Dark}}) {
+        lighting_->addItem(name, static_cast<int>(setup));
+    }
+    form->addRow(tr("Light:"), lighting_);
+    photoLabel_ = new QLabel(page);
+    photoLabel_->setObjectName(QStringLiteral("renderPhotoName"));
+    photoLabel_->setWordWrap(true);
+    form->addRow(tr("Photo:"), photoLabel_);
+    auto* open = new QPushButton(tr("Open Surroundings..."), page);
+    open->setObjectName(QStringLiteral("renderOpenPhoto"));
+    connect(open, &QPushButton::clicked, this, &RenderPage::OpenPhoto);
+    form->addRow(open);
+    turn_ = MakeSlider(page, "renderLightTurn", -180, 180);
+    form->addRow(tr("Turn:"), turn_);
+    brightness_ = MakeSlider(page, "renderBrightness", -30, 30);
+    form->addRow(tr("Brightness:"), brightness_);
+    sunHeight_ = MakeSlider(page, "renderSunHeight", 2, 90);
+    form->addRow(tr("Sun height:"), sunHeight_);
+    buildingInputs_->AddSun(*form);
+    follow_ = new QCheckBox(tr("Lights follow the camera"), page);
+    follow_->setObjectName(QStringLiteral("renderLightsFollow"));
+    form->addRow(follow_);
+    form->addRow(MakeNote(page, tr("Free photos of surroundings, as HDR files: <a href=\"https://polyhaven.com/hdris\">Poly Haven</a>, "
+                                   "<a href=\"https://ambientcg.com\">ambientCG</a>")));
+
+    AddLamps(page, form);
+
+    return ConnectLighting(page);
 }
 
 QWidget* RenderPage::BuildBackground() {

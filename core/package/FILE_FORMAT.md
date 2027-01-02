@@ -1,6 +1,6 @@
-# The SPARK3D document format
+# The Spark Designer document format
 
-All files of SPARK3D end in `.SPARK`. Capital and small letters are the same. A file holds one document or several: parts, assemblies, [drawings](#drawings) and [presentations](#presentations). Older versions of SPARK3D gave each kind an ending of its own:
+All files of Spark Designer end in `.SPARK`. Capital and small letters are the same. A file holds one document or several: parts, assemblies, [drawings](#drawings) and [presentations](#presentations). Older versions of Spark Designer gave each kind an ending of its own:
 
 | Former ending | File |
 | --- | --- |
@@ -9,7 +9,7 @@ All files of SPARK3D end in `.SPARK`. Capital and small letters are the same. A 
 | `.SPARKP`, `.spark3dshow` | A presentation |
 | `.spark3d` | A part or an assembly |
 
-SPARK3D still opens those and then renames them, without changing what is inside. So a file can still name another one with its old ending. When there is no such file, look for the same name with the new ending. When that name belongs to a file of another kind, the kind is part of the new name, such as `Pump Drawing.SPARK`.
+Spark Designer still opens those and then renames them, without changing what is inside. So a file can still name another one with its old ending. When there is no such file, look for the same name with the new ending. When that name belongs to a file of another kind, the kind is part of the new name, such as `Pump Drawing.SPARK`.
 
 A file is an ordinary ZIP file. Rename a copy to `.zip`, or open it with any ZIP program, to look inside. Anyone may read and write this format.
 
@@ -27,7 +27,7 @@ A file is an ordinary ZIP file. Rename a copy to `.zip`, or open it with any ZIP
 
 Only the one with the document must be there. Entries are stored or packed with deflate, and not encrypted. An entry or a file of 4 GB or more has the longer numbers of ZIP64. The dates in the ZIP file are always 1 January 1980, and there are no other dates: saving the same document again gives the same bytes.
 
-SPARK3D writes a file under another name first, such as `Pump.SPARK.sparktmp.4711.09af33c1`, and puts it in the place of the old one when all of it is on the disk. When it saves a file with several documents for the first time after it was started, it keeps the file from before as `Pump.SPARK.bak`.
+Spark Designer writes a file under another name first, such as `Pump.SPARK.sparktmp.4711.09af33c1`, and puts it in the place of the old one when all of it is on the disk. When it saves a file with several documents for the first time after it was started, it keeps the file from before as `Pump.SPARK.bak`.
 
 ## Several documents in one file
 
@@ -56,13 +56,13 @@ UTF-8 JSON. A file without it is from an older version, and is read as before.
 - `entries` has each other entry by its name, with its checksum in `sha256`, its unpacked size in `bytes`, and what it is for in `role`. `schema_version` is the version of the entry when it has one.
 - `producer` says which program wrote the file. Its version is not there, because the same document would then not give the same bytes.
 
-An entry with another checksum is damaged. SPARK3D refuses to open a damaged document, but builds finished bodies again when only those are damaged. A program that changes an entry has to write its new checksum.
+An entry with another checksum is damaged. Spark Designer refuses to open a damaged document, but builds finished bodies again when only those are damaged. A program that changes an entry has to write its new checksum.
 
-SPARK3D saves one document into a file with others only when it can read where all of them are. Otherwise it says so and leaves the file as it is.
+Spark Designer saves one document into a file with others only when it can read where all of them are. Otherwise it says so and leaves the file as it is.
 
 ## Older documents
 
-SPARK3D documents first were the text of `document.json` alone, without a ZIP file around it. SPARK3D still opens those, also when another program made them. The next save writes a ZIP file. Versions of SPARK3D from before this change cannot open the ZIP file, but they open the unpacked `document.json`.
+Spark Designer documents first were the text of `document.json` alone, without a ZIP file around it. Spark Designer still opens those, also when another program made them. The next save writes a ZIP file. Versions of Spark Designer from before this change cannot open the ZIP file, but they open the unpacked `document.json`.
 
 ## document.json
 
@@ -70,12 +70,12 @@ UTF-8 JSON. `format` is `"SPARK3D document"`, and `version` is 3. The version go
 
 Version 3 can name documents of the same file, and has JSON as JSON where version 2 had a text with JSON in it: in `properties` and `records`. A program that reads version 3 should understand both, because the text stays where it is not valid JSON or would not give the same text again. A standard part can end with `&thread=modeled` when its thread is cut into it, which older versions do not know.
 
-From version 2 on, `offsetU` and `offsetV` count from the center of what the outer border of the face encloses. In version 1 they counted from the center of the area that earlier holes had left. A feature with `placedFromArea` still does. SPARK3D sets it when it opens a document of version 1, so that nothing moves.
+From version 2 on, `offsetU` and `offsetV` count from the center of what the outer border of the face encloses. In version 1 they counted from the center of the area that earlier holes had left. A feature with `placedFromArea` still does. Spark Designer sets it when it opens a document of version 1, so that nothing moves.
 
 On a flat face, `offsetU` runs along U and `offsetV` along V. With the normal N of the face, which points out of the body, U is the unit vector along Z × N, or along X × N when the Z part of N is 0.9 or more, up or down. V is N × U. So on a face that looks up, U runs along -Y and V along X. On a face that looks down, U runs along Y and V along X. These directions do not depend on the shape of the face.
 
 - `features` is the history of the model, in order. Each one has a `type`, `parameters`, and the bodies, faces and edges that it works on. An imported body has its shape in `brep`, and a part of an assembly has the path of its file in `component`, relative to the file, or its place in the same file. `configuration` names the version of that part which the assembly shows, one of the `rows` of its `configurations`. Without it, the part shows the version that is `active` in its file. See [links to other files](#links-to-other-files) for `componentContent`. A solid from a sketch can have `areas`: the closed areas of the sketch that it uses, each with a point `inside` and the numbers of the curves around it in `border`. Without them it uses the whole sketch.
-- `madeFaces` and `madeEdges` of a Shell hold the names of its walls and of their edges. Each one has an `id` and `from`: the names of the outside faces behind the wall, with `out:` before the name for a wall that was added on the outside, or the names of the faces at the edge. They keep a later feature at its wall when the part changes its size. SPARK3D fills them in. A program that leaves them out gets names by the order of the faces.
+- `madeFaces` and `madeEdges` of a feature hold the names of the faces and edges that it made. Each one has an `id` and `from`. For an edge, `from` has the names of the faces at it. For a wall of a Shell, it has the names of the outside faces behind the wall, with `out:` before the name for a wall that was added on the outside. For the other features it says what the face comes from, such as the curve of the sketch and its side, an end of the extrusion, the point of a hole, or the face of the body that was joined. They keep a later feature at its face when the part changes its size. Spark Designer fills them in. A program that leaves them out gets names by the order of the faces.
 - `steadyFaces` is true for a feature that makes walls or moves faces by a distance (`Shell`, `ThickenFace`, `OffsetSurface`, `CopyObject`, `MoldedPart`, `CompositeLayup` and `Weld`) when its new faces are listed in an order that stays the same each time. Files of older versions lack it. Their faces keep the order that they had, so that later features stay on them. A program that writes a new feature sets it.
 - `parameters` are the global parameters with their formulas.
 - `boundaryGroups`, `configurations`, `rules`, `records` and `animation` belong to the features with the same names in the user manual. The `records` are texts or JSON by name. `project` has the part number, revision, title, description and comments, and `browser` the names and colors of bodies, the folders, and which sketches are shared, shown or show their sizes. Leaving them out changes no shape.
@@ -98,16 +98,17 @@ Feeds are in millimeters per minute, spindle speeds in turns per minute, and `pi
 
 The record `annotations` has what is written on the model: sizes, geometric tolerances, datums, surface textures, welds and notes. It changes no shape, and a program that does not know it can keep it as it is. `version` is 1, and `nextId` is the number of the next annotation.
 
-- `items` has an `id` for each annotation. `on` names the faces and edges that it is about, as `{"body": ..., "face": ...}` or `{"body": ..., "edge": ...}`, with the names from [the finished bodies](#the-finished-bodies). A distance or an angle can have two, and a note can have none. A name that no longer exists stays, and SPARK3D shows that the face or edge is gone.
+- `items` has an `id` for each annotation. `on` names the faces and edges that it is about, as `{"body": ..., "face": ...}` or `{"body": ..., "edge": ...}`, with the names from [the finished bodies](#the-finished-bodies). A distance or an angle can have two, and a note can have none. A name that no longer exists stays, and Spark Designer shows that the face or edge is gone. `also` names one face or edge of each of the other equal ones, such as the other holes of 4X.
+- `number` is the number of the item in the inspection list. An item without one has not been listed yet. `nextNumber` of the record is the next free one, and numbers of deleted items are not used again.
 - `right` and `up` are the directions of the plane that the text lies in, `tip` is the point where the arrow was put, and `offset` leads from there to the text. `hidden` is true when the annotation is not shown.
 - An item has one of `size`, `sign` and `note`. A `note` is a text.
-- `size` has `kind` (`distance`, `diameter`, `radius`, `angle`) and `tolerance` (`general`, `symmetric`, `deviation`, `limits`, `fit`, `exact`, `reference`). The size itself is not in the file, because the model has it. `upper` and `lower` are added to it, and a symmetric tolerance uses only `upper`. `fit` is a class such as `H7`, and counts only for the tolerance `fit`. `decimals`, `prefix` and `suffix` are about the text.
+- `size` has `kind` (`distance`, `diameter`, `radius`, `angle`) and `tolerance` (`general`, `symmetric`, `deviation`, `limits`, `fit`, `exact`, `reference`). The size itself is not in the file, because the model has it. `upper` and `lower` are added to it, and a symmetric tolerance uses only `upper`. `fit` is a class such as `H7`, and counts only for the tolerance `fit`. `decimals`, `prefix` and `suffix` are about the text. `wholeHole` is true when a diameter also writes the depth, the counterbore, the countersink and the thread of its hole, which come from the model.
 - A `sign` has a `kind`:
   - `datum` has its `letter`.
   - `tolerance` has the `characteristic` (`straightness`, `flatness`, `roundness`, `cylindricity`, `lineProfile`, `surfaceProfile`, `angularity`, `perpendicularity`, `parallelism`, `position`, `concentricity`, `symmetry`, `runout`, `totalRunout`), `diameter` for a round zone, the `value`, and up to three `datums`, the most important one first. `more` has further rows of the same frame, and `reach` is `allAround` or `allOver`.
   - `surface` has a `process` (`any`, `machined`, `notMachined`) and a `value` such as `Ra 1.6`.
   - `weld` has the sides `arrow` and `other`, each with `weld` for its form, `size`, `length`, `angle`, `root`, `contour` and `finish`, and for both sides `tail`, `allAround`, `onSite`, `staggered` and `standard`.
-- `standard` is `asme` or `iso`; without it, `iso`. `general` is the general tolerance of the part: `none`, `fine`, `medium`, `coarse` or `veryCoarse` of ISO 2768, `weldedA` to `weldedD` of ISO 13920, or `decimals`, which takes the tolerance from the number of decimals as `byDecimals` says. `textHeight` is in millimeters of the model, and `shown` is false when the 3D view shows no annotations.
+- `standard` is `asme` or `iso`; without it, `iso`. `general` is the general tolerance of the part: `none`, `fine`, `medium`, `coarse` or `veryCoarse` of ISO 2768, `weldedA` to `weldedD` of ISO 13920, or `decimals`, which takes the tolerance from the number of decimals as `byDecimals` says. `textHeight` is in millimeters of the model, and `shown` is false when the 3D view shows no annotations. `notes` has the general notes, one on each line. `partsShown` is true when the 3D view of an assembly shows the annotations from the files of its parts.
 
 The `value` of a tolerance and its `datums` are texts, as they stand in the frame, in the unit of the document. Letters in a circle are written in parentheses: `0.2(M)` holds at maximum material, and `(L)`, `(F)`, `(T)`, `(ST)` and others work the same way. `0.2(M)(P)20` has a zone that stands out of the part by 20, and `0.2(M) 0.5 MAX` never grows beyond 0.5. A datum can have such signs too, and others in brackets, such as `A(M)[z]`. Two letters with `-` between them are one common datum. Datum targets of a STEP file are notes, such as `DATUM TARGET A1, Ø10`.
 
@@ -131,7 +132,7 @@ Each of the `studies` has:
 - `material` with the values that the study uses, so that it does not change with the library: `young`, `yield` in MPa, `poisson`, `density` in kg/m³, `conductivity` in W/(m K) and `expansion` in 1/K. `breaks` has the tensile strength in MPa and the stretch at which it breaks, and `across` the conductivity through the thickness of a plate. A value of 0 is not known.
 - `supports` with their `kind` (`fixed`, `frictionless`, `pin`, `displacement`) and `faces`. `holds` says whether a pin holds the part around it, along it, and against turning. `move` is the displacement along x, y and z, and an axis with `null` is free.
 - `loads` with their `kind`, `faces` and `magnitude`. `along` is `face` for a load against the face or around its axis, or `vector` for one along `direction`, which can have any length.
-- `elementSize` for the mesh, where 0 lets SPARK3D choose, and `localSizes` with a finer `size` on some `faces`. The mesh is not in the file.
+- `elementSize` for the mesh, where 0 lets Spark Designer choose, and `localSizes` with a finer `size` on some `faces`. The mesh is not in the file.
 - `modes`, the number of shapes to find in a vibration or buckling study, and `freeTemperature`, at which the part has no stress.
 
 A face of the main body has its own name in `faces`. One of another body has the name of the body and `#` before it, such as `body-2#face-4`.
@@ -175,7 +176,7 @@ These keys are only there when a study needs them:
 
 `component` can name a file that also belongs to other assemblies. `componentContent` then stands for what that part was like when the assembly took it over: a SHA-256 checksum of its content, which does not change when the part is only saved again, looked at in another way or released.
 
-The file can keep a copy of the linked part in `linked/`, named by that checksum: `linked/<componentContent>.SPARK`. The copy is a whole file of this format, with everything that the part uses. SPARK3D shows the copy when the linked file is missing or has another content, until the user takes over the changed part. Without a copy, it shows the file as it is. A program that cannot tell whether the linked file is still the same can always use the copy.
+The file can keep a copy of the linked part in `linked/`, named by that checksum: `linked/<componentContent>.SPARK`. The copy is a whole file of this format, with everything that the part uses. Spark Designer shows the copy when the linked file is missing or has another content, until the user takes over the changed part. Without a copy, it shows the file as it is. A program that cannot tell whether the linked file is still the same can always use the copy.
 
 ## Revisions
 
@@ -183,7 +184,7 @@ Each part and assembly has a revision of its own, in `revision` of its record `p
 
 `released.json` is there once a document was released. `revision` is what was released last, `content` stands for what the document was like, and `earlier` lists the revisions before. While the document has another content, its revision is the one after `revision`; otherwise it is `revision`. The content of an assembly includes its parts from the same file, and that of every item includes its drawings, but not settings of the view. So one released change gives the part, its drawing and every assembly around it one new revision, and leaves all other parts alone.
 
-A program that changes documents and does not work with revisions can leave `released.json` as it is. SPARK3D corrects the revisions when it saves the file.
+A program that changes documents and does not work with revisions can leave `released.json` as it is. Spark Designer corrects the revisions when it saves the file.
 
 ## The finished bodies
 
@@ -192,12 +193,12 @@ The features are what counts. The finished bodies only save the time to build th
 `shapes/shapes.json`:
 
 - `version` is 2, or 3 for [bodies that are only for showing the model](#bodies-for-showing-the-model). A program that does not know the version ignores the folder.
-- `history` stands for the features that the bodies were made from: the 64-bit FNV-1a hash, as 16 hexadecimal digits, of the array `features` written without spaces and with sorted keys, the way JSON for Modern C++ writes it. When it does not fit, SPARK3D builds the bodies again.
-- `threads` is 2 when a thread is cut into a body. SPARK3D builds the bodies again when such a thread comes without this number, because earlier versions made threads that could not always be drawn right.
+- `history` stands for the features that the bodies were made from: the 64-bit FNV-1a hash, as 16 hexadecimal digits, of the array `features` written without spaces and with sorted keys, the way JSON for Modern C++ writes it. When it does not fit, Spark Designer builds the bodies again.
+- `threads` is 2 when a thread is cut into a body. Spark Designer builds the bodies again when such a thread comes without this number, because earlier versions made threads that could not always be drawn right.
 - `bodies` has an `id`, a `name` and the `file` of each body. `faces` and `edges` list the names of its faces and edges. `from` is the feature that made or last changed the item, `role` is `generated`, `modified` or `split`, and `parent` is the item that a piece was split from. `lostIds` are names that no longer exist and must not be used again.
 - `mapIndex` is the place of the face or edge in the order in which `TopExp::MapShapes` finds them, from 0. `sig` says what it looks like: `surf`, `area`, `centroid` and `normal` of a face, and `curve`, `length`, `midpoint` and `direction` of an edge. When the item at `mapIndex` does not fit, because another version of Open CASCADE counts in another order, look for the only one that does. Sizes may differ by 1%, places by 0.001 mm, and directions by a cosine of 0.99; an edge can also run the other way. Without a clear answer, build the bodies again. Version 1 has neither, and there the order of the list counts.
 
-SPARK3D does not store finished bodies in these cases, and builds them when it opens the document:
+Spark Designer does not store finished bodies in these cases, and builds them when it opens the document:
 
 - Assemblies without features of their own whose parts all show the version that is active in their files. Those files have the finished bodies.
 - Assemblies with a part whose file has changed since the assembly took it over, or cannot be read, and that has no copy in `linked/`.
@@ -205,7 +206,7 @@ SPARK3D does not store finished bodies in these cases, and builds them when it o
 
 ### Bodies for showing the model
 
-Patterns, mirrors and cuts that are made in an assembly are in no part. A part with a `configuration` is not in its file either, because the file has only the bodies of the active version. Sheet metal that was unfolded and not folded back, and molded parts, need more than their shape to go on with them. SPARK3D builds all of these again when it opens the document, and stores the bodies for other programs. Then `version` is 3 and `displayOnly` is true. `history`, `bodies`, `faces` and `edges` are as above, and `faces`, `edges` and `lostIds` can be missing.
+Patterns, mirrors and cuts that are made in an assembly are in no part. A part with a `configuration` is not in its file either, because the file has only the bodies of the active version. Sheet metal that was unfolded and not folded back, and molded parts, need more than their shape to go on with them. Spark Designer builds all of these again when it opens the document, and stores the bodies for other programs. Then `version` is 3 and `displayOnly` is true. `history`, `bodies`, `faces` and `edges` are as above, and `faces`, `edges` and `lostIds` can be missing.
 
 For sheet metal and molded parts, `bodies` has all bodies of the part. For an assembly there is more:
 
@@ -219,7 +220,7 @@ To show the assembly, take the bodies of all parts in their places, leave out th
 
 The bodies count only when `history` fits and every part that the program is about to show has the content in `parts`. `history` alone is not enough, because it does not change when a part in the same file does. The content of an assembly covers the assemblies and parts of the same file in it, but only names the linked ones. So look at each linked part inside a part as well: its content must be the `componentContent` in the assembly that uses it, which the copies in `linked/` always fulfill. Otherwise do not show these bodies, and say that they are missing. The same goes for a part with a `configuration` that is not in `bodies`, for example in an assembly that was saved by an earlier version.
 
-When documents are renamed or put into another file, their links change, and `history` no longer fits. The next save in SPARK3D writes the bodies again.
+When documents are renamed or put into another file, their links change, and `history` no longer fits. The next save in Spark Designer writes the bodies again.
 
 ## Presentations
 
@@ -246,7 +247,7 @@ A program must also keep every value that it does not know, whatever its type is
 
 ### Instructions in the steps
 
-SPARK3D keeps these values and does not show them yet. The program Instructor writes and shows them. Texts are plain UTF-8 without formatting, and their lines end with `\n`. Lists keep their order.
+Spark Designer keeps these values and does not show them yet. The program for work instructions writes and shows them. Texts are plain UTF-8 without formatting, and their lines end with `\n`. Lists keep their order.
 
 - `id` is a text that names the step, so that it is found again after steps were moved. No two steps of a view have the same one, so a copied step gets a new one.
 - `text` says what to do.

@@ -24,18 +24,18 @@ Kind LinuxKindOf(const QString& programFolder, const LinuxTraces& traces) {
         return Kind::AppImage;
     }
     // Where the packages put it. The lists of the system tell it from a folder that someone made by hand.
-    if (!place.startsWith(traces.root + QStringLiteral("/opt/spark3d/"))) {
+    if (!place.startsWith(traces.root + QStringLiteral("/opt/spark-designer/"))) {
         return Kind::LinuxFolder;
     }
-    if (QFileInfo::exists(traces.root + QStringLiteral("/var/lib/dpkg/info/spark3d.list"))) {
+    if (QFileInfo::exists(traces.root + QStringLiteral("/var/lib/dpkg/info/spark-designer.list"))) {
         return Kind::DebPackage;
     }
-    if (!QDir(traces.root + QStringLiteral("/var/lib/pacman/local")).entryList({QStringLiteral("spark3d-[0-9]*")}, QDir::Dirs).isEmpty()) {
+    if (!QDir(traces.root + QStringLiteral("/var/lib/pacman/local")).entryList({QStringLiteral("spark-designer-[0-9]*")}, QDir::Dirs).isEmpty()) {
         return Kind::ArchPackage;
     }
     // The list of rpm is a database, so the command that only the package adds has to do.
     const bool hasRpm = QFileInfo::exists(traces.root + QStringLiteral("/usr/lib/sysimage/rpm")) || QFileInfo::exists(traces.root + QStringLiteral("/var/lib/rpm"));
-    const bool hasCommand = QFileInfo(traces.root + QStringLiteral("/usr/bin/spark3d")).isSymLink();
+    const bool hasCommand = QFileInfo(traces.root + QStringLiteral("/usr/bin/spark-designer")).isSymLink();
     return hasRpm && hasCommand ? Kind::RpmPackage : Kind::LinuxFolder;
 }
 

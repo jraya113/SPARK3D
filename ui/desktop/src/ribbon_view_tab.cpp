@@ -10,6 +10,7 @@
 #include "settings.hpp"
 #include "view_cube_controller.hpp"
 #include "spark3d/ui/shell/command_registry.hpp"
+#include "theme.hpp"
 
 #include <QComboBox>
 #include <QDialog>
@@ -146,10 +147,10 @@ void DesktopWorkspace::BuildViewTab() {
                                         },
                                         tr("Shows or hides the cube that turns the view")});
     cube->setCheckable(true);
-    const auto theme = [this](bool dark) {
-        return [this, dark]() {
-            Settings().setValue(QStringLiteral("darkTheme"), dark);
-            ApplyTheme(dark);
+    const auto theme = [this](ThemeName name) {
+        return [this, name]() {
+            RememberTheme(name);
+            ApplyTheme(name);
         };
     };
     auto* reverse = MakeSmallButtons(
@@ -211,11 +212,11 @@ void DesktopWorkspace::BuildViewTab() {
                                        {QStringLiteral("stackWindowsButton"), tr("Stacked"), QStringLiteral("windows-stacked"),
                                         [this]() { tiles_->ArrangeWindows(WindowLayout::Stacked); }, tr("Shows all open documents below each other. Again shows one")}})}},
              {tr("Theme"),
-              {MakeSmallButtons(this, {{QStringLiteral("lightThemeButton"), tr("Light"), QStringLiteral("light-theme"), theme(false), {}},
-                                       {QStringLiteral("darkThemeButton"), tr("Dark"), QStringLiteral("dark-theme"), theme(true), {}}})}},
+              {MakeSmallButtons(this, {{QStringLiteral("lightThemeButton"), tr("Light"), QStringLiteral("light-theme"), theme(ThemeName::Light), {}},
+                                       {QStringLiteral("darkThemeButton"), tr("Dark"), QStringLiteral("dark-theme"), theme(ThemeName::Dark), {}},
+                                       {QStringLiteral("blueprintThemeButton"), tr("Blueprint"), QStringLiteral("blueprint-theme"), theme(ThemeName::Blueprint), {}}})}},
              {tr("Options"),
-              {large({QStringLiteral("workspaceButton"), tr("Workspace"), QStringLiteral("workspace-preset"), {},
-                      tr("Chooses which tabs and commands the ribbon shows")}),
+              {large({QStringLiteral("workspaceButton"), tr("Workspace"), QStringLiteral("workspace-preset"), {}, tr("Chooses which tabs and commands the ribbon shows")}),
                reverse}}}),
         tr("View"));
     for (const char* name : {"partColorsButton", "sideBySideButton", "stackWindowsButton"}) {

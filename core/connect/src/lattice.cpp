@@ -24,6 +24,7 @@
 #include <cmath>
 #include <map>
 #include <numbers>
+#include <optional>
 #include <utility>
 #include <vector>
 
@@ -87,6 +88,150 @@ double InnerRadius(const Triangle& t) {
 
 } // namespace
 
+namespace {
+
+/// Makes a wall of bars along stations
+class TubeMaking {
+public:
+    TubeMaking(double bar, const std::vector<std::vector<kernel::Vec3>>& outer, std::vector<Corners>& inner, double size)
+        : bar_(bar), outer_(outer), inner_(inner), size_(size) {}
+
+    TopoDS_Shape Run();
+
+private:
+    void Face(const Corners& corners, const std::vector<Triangle>& windows);
+    bool IsFlat(const Corners& q);
+    std::optional<TopoDS_Shape> MakeWalls();
+
+    double bar_;
+    const std::vector<std::vector<kernel::Vec3>>& outer_;
+    std::vector<Corners>& inner_;
+    double size_;
+    Sides sides_{1.0e-7 * std::max(size_, 1.0e-9)};
+    BRep_Builder builder_;
+    TopoDS_Shell shell_;
+    bool isSound_ = true;
+    TopoDS_Shape solid_;
+};
+
+TopoDS_Shape TubeMaking::Run() {
+    builder_.MakeShell(shell_);
+    if (auto early = MakeWalls()) {
+        return std::move(*early);
+    }
+    return BRepCheck_Analyzer(solid_).IsValid() ? solid_ : TopoDS_Shape();
+}
+
+void TubeMaking::Face(const Corners& corners, const std::vector<Triangle>& windows) {
+    Vec3 middle{};
+    Vec3 normal{};
+    for (std::size_t i = 0; i < corners.size(); ++i) {
+        middle = middle + corners[i] * (1.0 / static_cast<double>(corners.size()));
+        normal = normal + Cross(corners[i], corners[(i + 1) % corners.size()]);
+    }
+    if (Length(normal) < 1.0e-12 * size_ * size_) {
+        isSound_ = false;
+        return;
+    }
+    normal = Unit(normal);
+    const TopoDS_Wire ring = sides_.Ring(corners);
+    if (ring.IsNull()) {
+        isSound_ = false;
+        return;
+    }
+    BRepBuilderAPI_MakeFace make(gp_Pln(gp_Pnt(middle.x, middle.y, middle.z), gp_Dir(normal.x, normal.y, normal.z)), ring, true);
+    for (const auto& window : windows) { // The other way round than the face itself
+        const TopoDS_Wire hole = sides_.Ring({window[2], window[1], window[0]});
+        if (hole.IsNull()) {
+            isSound_ = false;
+            return;
+        }
+        make.Add(hole);
+    }
+    if (!make.IsDone()) {
+        isSound_ = false;
+        return;
+    }
+    builder_.Add(shell_, make.Face());
+}
+
+bool TubeMaking::IsFlat(const Corners& q) {
+    const Vec3 normal = Unit(Cross(q[1] - q[0], q[2] - q[0]));
+    return std::abs(Dot(q[3] - q[0], normal)) < 1.0e-7 * size_;
+}
+
+std::optional<TopoDS_Shape> TubeMaking::MakeWalls() {
+    for (std::size_t s = 0; s + 1 < outer_.size(); ++s) {
+        for (std::size_t k = 0; k < 4; ++k) {
+            const std::size_t next = (k + 1) % 4;
+            // Around one side of a bay, and the same on the inside
+            const Corners out{outer_[s][k], outer_[s][next], outer_[s + 1][next], outer_[s + 1][k]};
+            const Corners in{inner_[s][k], inner_[s][next], inner_[s + 1][next], inner_[s + 1][k]};
+            // The bar at an angle goes one way and then the other, like a zigzag.
+            const std::size_t first = (s + k) % 2 == 0 ? 0 : 1;
+            const std::array<std::array<std::size_t, 3>, 2> halves{{{first, first + 1, (first + 2) % 4}, {first, (first + 2) % 4, (first + 3) % 4}}};
+            std::vector<Triangle> outWindows;
+            std::vector<Triangle> inWindows;
+            for (const auto& half : halves) {
+                const Triangle outside{out[half[0]], out[half[1]], out[half[2]]};
+                const Triangle inside{in[half[0]], in[half[1]], in[half[2]]};
+                const double room = std::min(InnerRadius(outside), InnerRadius(inside));
+                if (bar_ > 0.7 * room) { // Too small for a window
+                    continue;
+                }
+                const Triangle a = Inset(outside, bar_ / room);
+                const Triangle b = Inset(inside, bar_ / room);
+                outWindows.push_back(a);
+                inWindows.push_back(b);
+                for (std::size_t e = 0; e < 3; ++e) { // The walls of the window
+                    const std::size_t f = (e + 1) % 3;
+                    Face({a[e], b[e], a[f]}, {});
+                    Face({a[f], b[e], b[f]}, {});
+                }
+            }
+            const auto skin = [&](const Corners& q, const std::vector<Triangle>& windows) {
+                if (IsFlat(q) && windows.size() != 1) {
+                    Face(q, windows);
+                    return;
+                }
+                std::size_t window = 0;
+                for (const auto& half : halves) {
+                    const Triangle t{q[half[0]], q[half[1]], q[half[2]]};
+                    const bool hasWindow = bar_ <= 0.7 * std::min(InnerRadius({out[half[0]], out[half[1]], out[half[2]]}),
+                                                                  InnerRadius({in[half[0]], in[half[1]], in[half[2]]}));
+                    Face({t.begin(), t.end()}, hasWindow ? std::vector<Triangle>{windows[window++]} : std::vector<Triangle>{});
+                }
+            };
+            skin(out, outWindows);
+            skin(in, inWindows);
+        }
+    }
+    for (const std::size_t s : {std::size_t{0}, outer_.size() - 1}) { // The ends of the walls
+        for (std::size_t k = 0; k < 4; ++k) {
+            const std::size_t next = (k + 1) % 4;
+            Face({outer_[s][k], outer_[s][next], inner_[s][next], inner_[s][k]}, {});
+        }
+    }
+    if (!isSound_) {
+        return TopoDS_Shape();
+    }
+    ShapeFix_Shell fix(shell_); // Turns the faces so that they all look out of the walls.
+    fix.Perform();
+    BRepBuilderAPI_MakeSolid make(fix.Shell());
+    if (!make.IsDone()) {
+        return TopoDS_Shape();
+    }
+    solid_ = make.Solid();
+    GProp_GProps properties;
+    BRepGProp::VolumeProperties(solid_, properties);
+    if (properties.Mass() < 0.0) {
+        solid_.Reverse();
+    }
+    return std::nullopt;
+}
+
+} // namespace
+
 TopoDS_Shape LatticeTube(const Stations& stations, double bar, double thick) {
     const auto& outer = stations.rings;
     if (outer.size() < 2) {
@@ -105,109 +250,7 @@ TopoDS_Shape LatticeTube(const Stations& stations, double bar, double thick) {
         }
         inner.push_back(std::move(ring));
     }
-    Sides sides(1.0e-7 * std::max(size, 1.0e-9));
-    BRep_Builder builder;
-    TopoDS_Shell shell;
-    builder.MakeShell(shell);
-    bool isSound = true;
-    const auto face = [&](const Corners& corners, const std::vector<Triangle>& windows) {
-        Vec3 middle{}, normal{};
-        for (std::size_t i = 0; i < corners.size(); ++i) {
-            middle = middle + corners[i] * (1.0 / static_cast<double>(corners.size()));
-            normal = normal + Cross(corners[i], corners[(i + 1) % corners.size()]);
-        }
-        if (Length(normal) < 1.0e-12 * size * size) {
-            isSound = false;
-            return;
-        }
-        normal = Unit(normal);
-        const TopoDS_Wire ring = sides.Ring(corners);
-        if (ring.IsNull()) {
-            isSound = false;
-            return;
-        }
-        BRepBuilderAPI_MakeFace make(gp_Pln(gp_Pnt(middle.x, middle.y, middle.z), gp_Dir(normal.x, normal.y, normal.z)), ring, true);
-        for (const auto& window : windows) { // The other way round than the face itself
-            const TopoDS_Wire hole = sides.Ring({window[2], window[1], window[0]});
-            if (hole.IsNull()) {
-                isSound = false;
-                return;
-            }
-            make.Add(hole);
-        }
-        if (!make.IsDone()) {
-            isSound = false;
-            return;
-        }
-        builder.Add(shell, make.Face());
-    };
-    const auto isFlat = [&](const Corners& q) {
-        const Vec3 normal = Unit(Cross(q[1] - q[0], q[2] - q[0]));
-        return std::abs(Dot(q[3] - q[0], normal)) < 1.0e-7 * size;
-    };
-    for (std::size_t s = 0; s + 1 < outer.size(); ++s) {
-        for (std::size_t k = 0; k < 4; ++k) {
-            const std::size_t next = (k + 1) % 4;
-            // Around one side of a bay, and the same on the inside
-            const Corners out{outer[s][k], outer[s][next], outer[s + 1][next], outer[s + 1][k]};
-            const Corners in{inner[s][k], inner[s][next], inner[s + 1][next], inner[s + 1][k]};
-            // The bar at an angle goes one way and then the other, like a zigzag.
-            const std::size_t first = (s + k) % 2 == 0 ? 0 : 1;
-            const std::array<std::array<std::size_t, 3>, 2> halves{{{first, first + 1, (first + 2) % 4}, {first, (first + 2) % 4, (first + 3) % 4}}};
-            std::vector<Triangle> outWindows, inWindows;
-            for (const auto& half : halves) {
-                const Triangle outside{out[half[0]], out[half[1]], out[half[2]]}, inside{in[half[0]], in[half[1]], in[half[2]]};
-                const double room = std::min(InnerRadius(outside), InnerRadius(inside));
-                if (bar > 0.7 * room) { // Too small for a window
-                    continue;
-                }
-                const Triangle a = Inset(outside, bar / room), b = Inset(inside, bar / room);
-                outWindows.push_back(a);
-                inWindows.push_back(b);
-                for (std::size_t e = 0; e < 3; ++e) { // The walls of the window
-                    const std::size_t f = (e + 1) % 3;
-                    face({a[e], b[e], a[f]}, {});
-                    face({a[f], b[e], b[f]}, {});
-                }
-            }
-            const auto skin = [&](const Corners& q, const std::vector<Triangle>& windows) {
-                if (isFlat(q) && windows.size() != 1) {
-                    face(q, windows);
-                    return;
-                }
-                std::size_t window = 0;
-                for (const auto& half : halves) {
-                    const Triangle t{q[half[0]], q[half[1]], q[half[2]]};
-                    const bool hasWindow = bar <= 0.7 * std::min(InnerRadius({out[half[0]], out[half[1]], out[half[2]]}), InnerRadius({in[half[0]], in[half[1]], in[half[2]]}));
-                    face({t.begin(), t.end()}, hasWindow ? std::vector<Triangle>{windows[window++]} : std::vector<Triangle>{});
-                }
-            };
-            skin(out, outWindows);
-            skin(in, inWindows);
-        }
-    }
-    for (const std::size_t s : {std::size_t{0}, outer.size() - 1}) { // The ends of the walls
-        for (std::size_t k = 0; k < 4; ++k) {
-            const std::size_t next = (k + 1) % 4;
-            face({outer[s][k], outer[s][next], inner[s][next], inner[s][k]}, {});
-        }
-    }
-    if (!isSound) {
-        return {};
-    }
-    ShapeFix_Shell fix(shell); // Turns the faces so that they all look out of the walls.
-    fix.Perform();
-    BRepBuilderAPI_MakeSolid make(fix.Shell());
-    if (!make.IsDone()) {
-        return {};
-    }
-    TopoDS_Shape solid = make.Solid();
-    GProp_GProps properties;
-    BRepGProp::VolumeProperties(solid, properties);
-    if (properties.Mass() < 0.0) {
-        solid.Reverse();
-    }
-    return BRepCheck_Analyzer(solid).IsValid() ? solid : TopoDS_Shape();
+    return TubeMaking(bar, outer, inner, size).Run();
 }
 
 } // namespace spark3d::connect

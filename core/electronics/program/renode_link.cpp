@@ -79,7 +79,7 @@ RenodeLink::RenodeLink(const std::filesystem::path& program, const std::filesyst
     const std::vector<std::string> arguments{"--plain", "--disable-gui", "--hide-log", "--port", "-1", "--config",
                                              settings.string(), "--execute", command};
 #endif
-    program_.Start(program, arguments, folder, "Renode did not accept the chip or its program. SPARK3D needs Renode 1.17");
+    program_.Start(program, arguments, folder, "Renode did not accept the chip or its program. Spark Designer needs Renode 1.17");
 
     // Renode asks for the version first and does nothing before it has the answer.
     Bytes ignored;
@@ -188,7 +188,7 @@ bool RenodeLink::Receive(Bytes& data) {
     const auto id = Take<std::uint16_t>(header, 0);
     const auto size = Take<std::uint32_t>(header, 2);
     if (size < 3 || size > (1U << 24)) {
-        Fail("Renode sent something unexpected. SPARK3D needs Renode 1.17");
+        Fail("Renode sent something unexpected. Spark Designer needs Renode 1.17");
     }
     data.resize(size);
     ReadAll(data.data(), size);

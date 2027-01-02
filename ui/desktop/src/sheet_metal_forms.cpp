@@ -15,6 +15,7 @@
 #include <algorithm>
 #include <cmath>
 #include <memory>
+#include <optional>
 #include <utility>
 #include <vector>
 
@@ -193,110 +194,157 @@ void FeatureForm::SheetFace() {
     });
 }
 
-void FeatureForm::EdgeFold(bool hem) {
+/// The questions of a flange or hem at an edge
+class EdgeFoldForm final : public QObject {
+public:
+    EdgeFoldForm(FeatureForm& form, bool hem) : QObject(&form.panel_), form_(form), hem_(hem) {}
+
+    void Run();
+
+private:
+    void AskShape();
+    void AskEnds();
+    void OnInput();
+
+    FeatureForm& form_;
+    bool hem_;
+    bool atEnd_ = false;
+    PickField* edges_ = nullptr;
+    std::string sheet_;
+    sheetmetal::SheetMetalRule rule_;
+    document::SheetMetalStyle style_;
+    QComboBox* kind_ = nullptr;
+    ValueBox* length_ = nullptr;
+    ValueBox* angle_ = nullptr;
+    ValueBox* radius_ = nullptr;
+    QWidget* gap_ = nullptr;
+    QComboBox* heightExtent_ = nullptr;
+    QComboBox* heightFrom_ = nullptr;
+    QCheckBox* upright_ = nullptr;
+    PickField* endFace_ = nullptr;
+    QComboBox* extent_ = nullptr;
+    ValueBox* width_ = nullptr;
+    ValueBox* start_ = nullptr;
+    ValueBox* end_ = nullptr;
+    QComboBox* relief_ = nullptr;
+    ValueBox* reliefWidth_ = nullptr;
+    ValueBox* reliefDepth_ = nullptr;
+    ValueBox* miter_ = nullptr;
+    QComboBox* corner_ = nullptr;
+    ValueBox* cornerSize_ = nullptr;
+};
+
+void EdgeFoldForm::Run() {
     // The first versions of SPARK3D kept no edge. Such a fold stays at the end of its sheet.
-    const bool atEnd = !IsNew() && start_.targetEdgeIds.empty();
-    auto* edges = Pick("edges", Tr("Edges:"), Tr("Select straight edges of the sheet"), {Kind::Edge}, true, atEnd);
-    Fill(edges, Kind::Edge, start_.targetBodyId, start_.targetEdgeIds);
-    OnRead([edges](FeatureNode& f) {
+    atEnd_ = !form_.IsNew() && form_.start_.targetEdgeIds.empty();
+    edges_ = form_.Pick("edges", form_.Tr("Edges:"), form_.Tr("Select straight edges of the sheet"), {FeatureForm::Kind::Edge}, true, atEnd_);
+    form_.Fill(edges_, FeatureForm::Kind::Edge, form_.start_.targetBodyId, form_.start_.targetEdgeIds);
+    form_.OnRead([edges = edges_](FeatureNode& f) {
         if (!edges->items.empty()) {
             f.targetBodyId = edges->BodyId();
-            f.targetEdgeIds = edges->Ids(Kind::Edge);
+            f.targetEdgeIds = edges->Ids(FeatureForm::Kind::Edge);
         }
     });
 
     // A new fold takes the values of the sheet, unless the user changes them.
-    const auto sheet = !edges->items.empty() ? edges->BodyId() : start_.targetBodyId;
-    const auto rule = RuleOfSheet(sheet);
-    const auto style = document::SheetMetalStyleOf(workspace_.session_).value_or(document::SheetMetalStyle{});
+    sheet_ = !edges_->items.empty() ? edges_->BodyId() : form_.start_.targetBodyId;
+    rule_ = form_.RuleOfSheet(sheet_);
+    style_ = document::SheetMetalStyleOf(form_.workspace_.session_).value_or(document::SheetMetalStyle{});
 
-    QComboBox* kind = nullptr;
-    ValueBox* length = nullptr;
-    ValueBox* angle = nullptr;
-    ValueBox* radius = nullptr;
-    QWidget* gap = nullptr;
-    QComboBox* heightExtent = nullptr;
-    QComboBox* heightFrom = nullptr;
-    QCheckBox* upright = nullptr;
-    PickField* endFace = nullptr;
-    if (hem) {
-        kind = Choice(param::kKind, "kind", Tr("Kind:"),
-                      {Tr("Single"), Tr("Teardrop"), Tr("Rolled"), Tr("Double"), Tr("Rope")}, 0);
-        length = Positive(param::kLength, "length", Tr("Length:"), 12.0);
-        gap = Length(param::kGap, "gap", Tr("Gap:"), 0.5, 0.0);
-        radius = Positive(param::kRadius, "radius", Tr("Radius:"), rule.thicknessMm);
-        angle = Angle(param::kAngleDeg, "angle", Tr("Angle:"), 270.0, 1.0, 340.0);
+    AskShape();
+    form_.Check(param::kFlipped, "flipped", form_.Tr("Fold to the other side"));
+    form_.AsIcons(form_.Choice(param::kPosition, "position", form_.Tr("Bend:"),
+                               {form_.Tr("Starts at the edge"), form_.Tr("Keeps the outer size"), form_.Tr("Keeps the inner size")}, 0),
+                  {"bend-from-edge", "bend-inside-edge", "bend-outside-edge"});
+
+    AskEnds();
+    form_.OnChange([this] { OnInput(); });
+}
+
+void EdgeFoldForm::AskShape() {
+    if (hem_) {
+        kind_ = form_.Choice(param::kKind, "kind", form_.Tr("Kind:"),
+                             {form_.Tr("Single"), form_.Tr("Teardrop"), form_.Tr("Rolled"), form_.Tr("Double"), form_.Tr("Rope")}, 0);
+        length_ = form_.Positive(param::kLength, "length", form_.Tr("Length:"), 12.0);
+        gap_ = form_.Length(param::kGap, "gap", form_.Tr("Gap:"), 0.5, 0.0);
+        radius_ = form_.Positive(param::kRadius, "radius", form_.Tr("Radius:"), rule_.thicknessMm);
+        angle_ = form_.Angle(param::kAngleDeg, "angle", form_.Tr("Angle:"), 270.0, 1.0, 340.0);
     } else {
-        endFace = ToolFace("endFace", Tr("To:"), Tr("Select the flat face to end at"));
-        heightExtent = Choice(param::kHeightExtent, "heightExtent", Tr("Height goes:"),
-                              {Tr("Distance"), Tr("To: up to a face")}, 0);
-        AsIcons(heightExtent, {"extent-distance", "extent-to-face"});
-        length = Positive(param::kLength, "length", Tr("Height:"), 30.0);
-        heightFrom = Choice(param::kHeightFrom, "heightFrom", Tr("Measured from:"),
-                            {Tr("Outer faces: where they meet"), Tr("Inner faces: where they meet"),
-                             Tr("End of the bend: only the flat piece")}, 0);
-        AsIcons(heightFrom, {"height-outer-faces", "height-inner-faces", "height-bend-end"});
-        angle = Angle(param::kAngleDeg, "angle", Tr("Bend angle:"), 90.0, 1.0, 175.0);
-        upright = Check(param::kUpright, "upright", Tr("Measure the height square to the sheet"));
-        radius = Length(param::kBendRadius, "bendRadius", Tr("Bend radius:"), rule.bendRadiusMm, 0.0);
+        endFace_ = form_.ToolFace("endFace", form_.Tr("To:"), form_.Tr("Select the flat face to end at"));
+        heightExtent_ = form_.Choice(param::kHeightExtent, "heightExtent", form_.Tr("Height goes:"),
+                                     {form_.Tr("Distance"), form_.Tr("To: up to a face")}, 0);
+        form_.AsIcons(heightExtent_, {"extent-distance", "extent-to-face"});
+        length_ = form_.Positive(param::kLength, "length", form_.Tr("Height:"), 30.0);
+        heightFrom_ = form_.Choice(param::kHeightFrom, "heightFrom", form_.Tr("Measured from:"),
+                                   {form_.Tr("Outer faces: where they meet"), form_.Tr("Inner faces: where they meet"),
+                                    form_.Tr("End of the bend: only the flat piece")},
+                                   0);
+        form_.AsIcons(heightFrom_, {"height-outer-faces", "height-inner-faces", "height-bend-end"});
+        angle_ = form_.Angle(param::kAngleDeg, "angle", form_.Tr("Bend angle:"), 90.0, 1.0, 175.0);
+        upright_ = form_.Check(param::kUpright, "upright", form_.Tr("Measure the height square to the sheet"));
+        radius_ = form_.Length(param::kBendRadius, "bendRadius", form_.Tr("Bend radius:"), rule_.bendRadiusMm, 0.0);
     }
-    Check(param::kFlipped, "flipped", Tr("Fold to the other side"));
-    AsIcons(Choice(param::kPosition, "position", Tr("Bend:"),
-                   {Tr("Starts at the edge"), Tr("Keeps the outer size"), Tr("Keeps the inner size")}, 0),
-            {"bend-from-edge", "bend-inside-edge", "bend-outside-edge"});
+}
 
-    auto* extent = Choice(param::kExtent, "extent", Tr("Width:"),
-                          {Tr("Whole edge"), Tr("In the middle"), Tr("With offsets")}, 0);
-    auto* width = Positive(param::kWidth, "width", Tr("Fold width:"), 20.0);
-    auto* start = Length(param::kStartOffset, "startOffset", Tr("Start offset:"), 0.0, 0.0);
-    auto* end = Length(param::kEndOffset, "endOffset", Tr("End offset:"), 0.0, 0.0);
-    auto* relief = Choice(param::kRelief, "relief", Tr("Relief:"), {Tr("None"), Tr("Straight"), Tr("Round")},
-                          hem && atEnd ? 0 : style.relief);
-    relief->setToolTip(Tr("The slot beside a bend that does not reach the end of its edge"));
-    auto* reliefWidth = Positive(param::kReliefWidth, "reliefWidth", Tr("Relief width:"), rule.reliefWidthMm);
-    auto* reliefDepth = Positive(param::kReliefDepth, "reliefDepth", Tr("Relief depth:"), rule.reliefDepthMm);
-    auto* miter = Length(param::kMiterGap, "miterGap", Tr("Corner gap:"), 0.5, 0.0);
-    miter->setToolTip(Tr("Between two folds that meet at a corner"));
-    QComboBox* corner = nullptr;
-    ValueBox* cornerSize = nullptr;
-    if (!hem) {
-        corner = Choice(param::kCornerRelief, "cornerRelief", Tr("Corner relief:"), {Tr("None"), Tr("Round"), Tr("Square")}, style.cornerRelief);
-        corner->setToolTip(Tr("The hole where two bends meet at a corner of the sheet"));
-        const auto size = document::SheetValueFor(document::SheetRuleFor(workspace_.session_), document::kSheetCornerSize,
-                                                  {{}, rule.thicknessMm}, SheetFormulas());
-        cornerSize = Positive(param::kCornerSize, "cornerSize", Tr("Corner size:"), size ? size->value : 4.0 * rule.thicknessMm);
-        FollowRule(sheet, {{radius, document::kSheetBendRadius}, {cornerSize, document::kSheetCornerSize}});
+void EdgeFoldForm::AskEnds() {
+    extent_ = form_.Choice(param::kExtent, "extent", form_.Tr("Width:"),
+                           {form_.Tr("Whole edge"), form_.Tr("In the middle"), form_.Tr("With offsets")}, 0);
+    width_ = form_.Positive(param::kWidth, "width", form_.Tr("Fold width:"), 20.0);
+    start_ = form_.Length(param::kStartOffset, "startOffset", form_.Tr("Start offset:"), 0.0, 0.0);
+    end_ = form_.Length(param::kEndOffset, "endOffset", form_.Tr("End offset:"), 0.0, 0.0);
+    relief_ = form_.Choice(param::kRelief, "relief", form_.Tr("Relief:"), {form_.Tr("None"), form_.Tr("Straight"), form_.Tr("Round")},
+                           hem_ && atEnd_ ? 0 : style_.relief);
+    relief_->setToolTip(form_.Tr("The slot beside a bend that does not reach the end of its edge"));
+    reliefWidth_ = form_.Positive(param::kReliefWidth, "reliefWidth", form_.Tr("Relief width:"), rule_.reliefWidthMm);
+    reliefDepth_ = form_.Positive(param::kReliefDepth, "reliefDepth", form_.Tr("Relief depth:"), rule_.reliefDepthMm);
+    miter_ = form_.Length(param::kMiterGap, "miterGap", form_.Tr("Corner gap:"), 0.5, 0.0);
+    miter_->setToolTip(form_.Tr("Between two folds that meet at a corner"));
+    if (!hem_) {
+        corner_ = form_.Choice(param::kCornerRelief, "cornerRelief", form_.Tr("Corner relief:"),
+                               {form_.Tr("None"), form_.Tr("Round"), form_.Tr("Square")}, style_.cornerRelief);
+        corner_->setToolTip(form_.Tr("The hole where two bends meet at a corner of the sheet"));
+        const auto size = document::SheetValueFor(document::SheetRuleFor(form_.workspace_.session_), document::kSheetCornerSize,
+                                                  {{}, rule_.thicknessMm}, form_.SheetFormulas());
+        cornerSize_ = form_.Positive(param::kCornerSize, "cornerSize", form_.Tr("Corner size:"), size ? size->value : 4.0 * rule_.thicknessMm);
+        form_.FollowRule(sheet_, {{radius_, document::kSheetBendRadius}, {cornerSize_, document::kSheetCornerSize}});
     }
-    FollowRule(sheet, {{reliefWidth, document::kSheetReliefWidth}, {reliefDepth, document::kSheetReliefDepth}, {miter, document::kSheetGap}});
-    FoldArrows(length, angle, upright, width, start, end);
-    OnChange([=, this]() {
-        if (heightExtent) {
-            const bool toFace = heightExtent->currentIndex() == 1;
-            panel_.SetShown(endFace->button, toFace);
-            panel_.SetShown(length, !toFace);
-            panel_.SetShown(heightFrom, !toFace);
-            panel_.SetShown(upright, !toFace && std::abs(angle->value() - 90.0) > 1.0e-6);
-        }
-        if (kind) {
-            const auto now = static_cast<sheetmetal::HemKind>(kind->currentIndex());
-            const bool isRolled = now == sheetmetal::HemKind::Rolled;
-            panel_.SetShown(length, !isRolled);
-            panel_.SetShown(gap, !isRolled);
-            panel_.SetShown(radius, isRolled || now == sheetmetal::HemKind::Teardrop || now == sheetmetal::HemKind::Rope);
-            panel_.SetShown(angle, isRolled);
-        }
-        panel_.SetShown(width, extent->currentIndex() == static_cast<int>(sheetmetal::FlangeWidth::Centered));
-        panel_.SetShown(start, extent->currentIndex() == static_cast<int>(sheetmetal::FlangeWidth::Offsets));
-        panel_.SetShown(end, extent->currentIndex() == static_cast<int>(sheetmetal::FlangeWidth::Offsets));
-        const bool cuts = relief->currentIndex() != static_cast<int>(sheetmetal::BendReliefType::None);
-        panel_.SetShown(reliefWidth, cuts);
-        panel_.SetShown(reliefDepth, cuts);
-        panel_.SetShown(miter, edges->items.size() > 1);
-        if (corner) {
-            panel_.SetShown(corner, edges->items.size() > 1);
-            panel_.SetShown(cornerSize, edges->items.size() > 1 && corner->currentIndex() > 0);
-        }
-    });
+    form_.FollowRule(sheet_, {{reliefWidth_, document::kSheetReliefWidth},
+                              {reliefDepth_, document::kSheetReliefDepth},
+                              {miter_, document::kSheetGap}});
+    form_.FoldArrows(length_, angle_, upright_, width_, start_, end_);
+}
+
+void EdgeFoldForm::OnInput() {
+    if (heightExtent_) {
+        const bool toFace = heightExtent_->currentIndex() == 1;
+        form_.panel_.SetShown(endFace_->button, toFace);
+        form_.panel_.SetShown(length_, !toFace);
+        form_.panel_.SetShown(heightFrom_, !toFace);
+        form_.panel_.SetShown(upright_, !toFace && std::abs(angle_->value() - 90.0) > 1.0e-6);
+    }
+    if (kind_) {
+        const auto now = static_cast<sheetmetal::HemKind>(kind_->currentIndex());
+        const bool isRolled = now == sheetmetal::HemKind::Rolled;
+        form_.panel_.SetShown(length_, !isRolled);
+        form_.panel_.SetShown(gap_, !isRolled);
+        form_.panel_.SetShown(radius_, isRolled || now == sheetmetal::HemKind::Teardrop || now == sheetmetal::HemKind::Rope);
+        form_.panel_.SetShown(angle_, isRolled);
+    }
+    form_.panel_.SetShown(width_, extent_->currentIndex() == static_cast<int>(sheetmetal::FlangeWidth::Centered));
+    form_.panel_.SetShown(start_, extent_->currentIndex() == static_cast<int>(sheetmetal::FlangeWidth::Offsets));
+    form_.panel_.SetShown(end_, extent_->currentIndex() == static_cast<int>(sheetmetal::FlangeWidth::Offsets));
+    const bool cuts = relief_->currentIndex() != static_cast<int>(sheetmetal::BendReliefType::None);
+    form_.panel_.SetShown(reliefWidth_, cuts);
+    form_.panel_.SetShown(reliefDepth_, cuts);
+    form_.panel_.SetShown(miter_, edges_->items.size() > 1);
+    if (corner_) {
+        form_.panel_.SetShown(corner_, edges_->items.size() > 1);
+        form_.panel_.SetShown(cornerSize_, edges_->items.size() > 1 && corner_->currentIndex() > 0);
+    }
+}
+
+void FeatureForm::EdgeFold(bool hem) {
+    (new EdgeFoldForm(*this, hem))->Run();
 }
 
 void FeatureForm::FoldArrows(ValueBox* length, ValueBox* angle, const QCheckBox* upright, ValueBox* width,
@@ -473,7 +521,7 @@ void FeatureForm::SheetCorner() {
 
 void FeatureForm::SheetConvert() {
     TargetFace(Tr("Select the flat face that stays in place"));
-    auto* edges = Pick("edges", Tr("Bends:"), Tr("Select the edges to bend, or none to let SPARK3D choose"), {Kind::Edge},
+    auto* edges = Pick("edges", Tr("Bends:"), Tr("Select the edges to bend, or none to let Spark Designer choose"), {Kind::Edge},
                        true, true);
     Fill(edges, Kind::Edge, start_.targetBodyId, start_.targetEdgeIds);
     OnRead([edges](FeatureNode& f) { f.targetEdgeIds = edges->Ids(Kind::Edge); });

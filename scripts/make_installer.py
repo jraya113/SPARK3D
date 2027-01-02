@@ -1,8 +1,8 @@
 #!/usr/bin/env python3
 """Makes an installer from the folder that `cmake --install` filled.
 
-    python scripts/make_installer.py windows package/SPARK3D SPARK3D-setup.exe --tag v1.2.3 --runtime 14.50
-    python scripts/make_installer.py linux package/SPARK3D SPARK3D.deb --tag v1.2.3
+    python scripts/make_installer.py windows package/SparkDesigner Spark-Designer-setup.exe --tag v1.2.3 --runtime 14.50
+    python scripts/make_installer.py linux package/SparkDesigner Spark-Designer.deb --tag v1.2.3
 
 On Linux, the ending of the last file says which package it makes: .deb, .rpm, .pkg.tar.zst or .AppImage.
 
@@ -42,21 +42,22 @@ class App:
     section: str
     summary: str
     description: str
+    replaces: str = ""  # The package that it was before
     folder: Path = PACKAGING
     homepage: str = HOMEPAGE
 
 
 APPS = {
-    "spark3d": App(
-        "spark3d", "SPARK3D", "SPARK3D", "app-icon", "setup-side.bmp", "setup.nsi", "spark3d-mime.xml",
+    "spark-designer": App(
+        "spark-designer", "Spark Designer", "SparkDesigner", "app-icon", "setup-side.bmp", "setup.nsi", "spark-designer-mime.xml",
         "graphics", "3D design, simulation and drawings",
-        " SPARK3D models parts, sheet metal and assemblies, draws them on paper,\n"
-        " tests them in simulations and makes pictures of them.\n"),
+        " Spark Designer models parts, sheet metal and assemblies, draws them on paper,\n"
+        " tests them in simulations and makes pictures of them.\n", "spark3d"),
     "spark-vault": App(
         "spark-vault", "Spark Vault", "SparkVault", "vault-icon", "vault-setup-side.bmp", "vault-setup.nsi", "",
-        "utils", "Vault for the files of SPARK3D and Instructor",
+        "utils", "Vault for designs and work instructions",
         " Spark Vault keeps files with every version, shows who works on what, and\n"
-        " opens them in SPARK3D or Instructor.\n"),
+        " opens them in their programs.\n"),
 }
 
 
@@ -138,7 +139,7 @@ def make_windows(app, folder, output, version, runtime, makensis):
 
 def check_release(folder, tag):
     """The program says which version it is, and an update looks for a newer one than that."""
-    programs = [p for p in (folder / "SPARK3D.exe", folder / "bin" / "SPARK3D") if p.is_file()]
+    programs = [p for p in (folder / "SparkDesigner.exe", folder / "bin" / "SparkDesigner") if p.is_file()]
     if not any(tag.encode() in program.read_bytes() for program in programs):
         raise SystemExit(f"The program in {folder} was not built as {tag}. Configure it with -DSPARK3D_RELEASE={tag} and build it again")
 
@@ -148,14 +149,14 @@ def main():
     parser.add_argument("system", choices=["windows", "linux"])
     parser.add_argument("folder", type=Path)
     parser.add_argument("output", type=Path)
-    parser.add_argument("--app", choices=APPS, default="spark3d")
+    parser.add_argument("--app", choices=APPS, default="spark-designer")
     parser.add_argument("--tag", default="")
     parser.add_argument("--runtime", default=os.environ.get("VCToolsVersion"))
     parser.add_argument("--makensis", nargs="+", default=["makensis"])
     options = parser.parse_args()
     version = version_of(options.tag or f"v{project_version()}-dev")
     folder, output = options.folder.resolve(), options.output.resolve()
-    if options.tag and options.app == "spark3d":
+    if options.tag and options.app == "spark-designer":
         check_release(folder, options.tag)
     if options.system == "windows":
         # Windows does not start a program by a relative path with forward slashes.

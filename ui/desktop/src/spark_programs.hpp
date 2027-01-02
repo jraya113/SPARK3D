@@ -11,7 +11,7 @@ namespace spark3d::ui::programs {
 enum class Program {
     Spark3d,
     SparkBuild, // Buildings, from the project of the same name
-    Instructor // Work instructions, from the project of the same name
+    Instructor // The program for work instructions, see spark3d/package/instruction_program.hpp
 };
 
 [[nodiscard]] QString NameOf(Program program);

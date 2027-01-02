@@ -4,6 +4,7 @@
 #include "spark3d/ui/help/about_window.hpp"
 #include "spark3d/ui/help/manual_window.hpp"
 #include "spark3d/ui/help/program.hpp"
+#include "theme.hpp"
 #include "vault_host.hpp"
 
 #include <QAction>
@@ -25,12 +26,12 @@ TouchVault::TouchVault(std::function<void(const QString& file)> open) {
     dark->setChecked(WantsDark());
     connect(dark, &QAction::toggled, this, [this](bool on) {
         RememberDark(on);
-        ApplyColors(*window_, on);
+        ApplyColors(*window_, on ? desktop::ThemeName::Dark : desktop::ThemeName::Light);
         window_->Say({}, false); // It keeps the color that it was written with.
     });
     menu.addAction(tr("Manual"), this, []() { help::OpenManual(); })->setObjectName(QStringLiteral("vaultManualButton"));
     menu.addAction(tr("About Spark Vault"), this, []() { help::OpenAbout(); })->setObjectName(QStringLiteral("vaultAboutButton"));
-    ApplyColors(*window_, dark->isChecked());
+    ApplyColors(*window_, dark->isChecked() ? desktop::ThemeName::Dark : desktop::ThemeName::Light);
     window_->Open(); // Takes the page.
     page_ = page.release();
 }

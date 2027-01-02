@@ -77,7 +77,11 @@ set_target_properties(spark3d_vault_program PROPERTIES
     WIN32_EXECUTABLE ON
 )
 target_link_libraries(spark3d_vault_program PRIVATE spark3d::vault_app spark3d::ui_help spark3d::ui_icons)
-target_compile_definitions(spark3d_vault_program PRIVATE SPARK3D_VERSION="${PROJECT_VERSION}")
+string(REGEX REPLACE "^v" "" _shown_version "${SPARK3D_RELEASE}") # With the name of a review version
+if(_shown_version STREQUAL "")
+    set(_shown_version "${PROJECT_VERSION}")
+endif()
+target_compile_definitions(spark3d_vault_program PRIVATE SPARK3D_VERSION="${_shown_version}")
 target_compile_features(spark3d_vault_program PRIVATE cxx_std_20)
 
 if(WIN32)

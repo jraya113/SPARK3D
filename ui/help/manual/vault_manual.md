@@ -2,7 +2,7 @@
 
 Spark Vault keeps your design files in one place. A **vault** holds every version of every file, with who changed it, when and why, and makes sure that two people never change the same file at the same time.
 
-It opens parts, assemblies and drawings in SPARK3D, and work instructions in Instructor. You can also keep any other file in it, such as a PDF.
+It opens parts, assemblies and drawings in Spark Designer, and work instructions in {instructor}. You can also keep any other file in it, such as a PDF.
 
 ![The window of Spark Vault with the folders of a vault at the left, its files in the middle, and the details and the preview of the selected file below them.](images/vault-window.png)
 
@@ -10,13 +10,13 @@ New here? [Install the program](#install), then [set up a vault](#pdm-set-up), a
 
 **Find help while you work:** rest the mouse on a button to see what it does, then click **Open in the manual** for more. **F1** opens this manual, at the command whose description is showing. The search field above the contents finds any word in it. The manual is part of the program and needs no internet connection.
 
-SPARK3D has the same vault in its **Spark Vault** tab. Some pictures and videos in this manual show the windows there. They look the same in Spark Vault.
+Spark Designer has the same vault in its **Spark Vault** tab. Some pictures and videos in this manual show the windows there. They look the same in Spark Vault.
 
 ## First steps
 
 ### Install and start Spark Vault {#install}
 
-Spark Vault has downloads of its own. Their names start with `Spark-Vault`.
+Spark Vault has downloads of its own. Their names start with `Spark-Vault`. See [what your computer needs](#computer) first.
 
 **On Windows 10 or 11:** open the file that ends in `-setup.exe` and follow the steps. It needs no administrator rights. If Windows shows "Windows protected your PC", choose **More info** and then **Run anyway**. This appears because the program is not signed. Then start Spark Vault from the Start menu.
 
@@ -28,11 +28,44 @@ Spark Vault has downloads of its own. Their names start with `Spark-Vault`.
 - **Arch Linux and Manjaro:** `sudo pacman -U ./` and the name of the `.pkg.tar.zst` file
 - **Others:** allow the `.AppImage` file to run as a program in its properties, then open it. It runs without installing.
 
-**On an Android tablet or phone:** open the `.apk` file and allow the installation. It needs 64-bit Android 9 or newer. Install SPARK3D too, because it shows the files.
+**On an Android tablet or phone:** open the `.apk` file and allow the installation. It needs 64-bit Android 9 or newer. Install Spark Designer too, because it shows the files.
 
 There is no app for Mac, iPhone or iPad. Their users can [open the vault in a web browser](#pdm-browser).
 
 A newer version replaces the installed one, and your vault, copies and settings stay.
+
+### What your computer needs {#computer}
+
+Spark Vault needs much less than Spark Designer. The systems in this table are fixed by how it is made. The processor, memory and storage are estimates, based on the measurements below.
+
+| | Minimum | Recommended |
+| --- | --- | --- |
+| System, 64-bit | Windows 10 or Ubuntu 24.04 | Windows 11 |
+| Processor | 2 cores | 4 cores |
+| Memory | 4 GB | 8 GB |
+| Graphics | Any, no graphics card needed | The same |
+| Storage | 1 GB free, and room for your copies of the files | SSD |
+
+**If Spark Designer is on the same computer,** its needs count: at least 4 cores and 8 GB of memory, and more for large assemblies. Its manual has the details. Spark Vault opens your models there.
+
+**The computer that keeps a vault** needs room for every version of every file, and should have an SSD. The server itself needs little memory.
+
+**An Android tablet or phone** needs 64-bit Android 9 or newer with OpenGL ES 3.0. Nothing was measured on one.
+
+**Measured numbers.** These were measured on Ubuntu 24.04 with 4 cores of a server processor (Xeon, 2.1 GHz), 16 GB of memory and no graphics card. The vault was on a server on the same computer.
+
+| What was done | Time | Most memory |
+| --- | --- | --- |
+| Start, without a vault | | 108 MB |
+| Open a folder with 1,000 files, in a vault with 10,000 | 0.3 s | 130 MB |
+| Scroll through these files, with their small pictures | | 386 MB |
+| [What Changed](#pdmWhatChangedButton) for an assembly with 100 different parts | 2.6 s | 441 MB |
+| The same with 1,000 different parts | 26 s | 1.1 GB |
+| The server, with these 10,000 files | | 39 MB |
+
+With only 2 of the 4 cores, the assembly with 1,000 parts took 30 seconds, and the other times were about the same. On Linux, the installed program takes about 340 MB of storage.
+
+The parts were small and simple, so real models take longer and need more memory and storage. Except for the start, a test program with the same window did the measuring. Windows, a vault in Google Drive, and computers with less memory were not measured.
 
 ### Find your way around {#window}
 
@@ -50,7 +83,7 @@ You never work in the vault itself. Spark Vault puts copies of the files into a 
 
 1. Start Spark Vault. It connects to the last vault by itself.
 2. Select a file and click [Check Out](#pdmCheckOutButton). It is now reserved for you, and others see your name beside it.
-3. Double-click the file. It opens in SPARK3D or Instructor.
+3. Double-click the file. It opens in Spark Designer or {instructor}.
 4. Change it there, save it and close it.
 5. Click [Check In](#pdmCheckInButton) in Spark Vault and write what is new. The vault now has one more version, and others can change the file again.
 
@@ -64,13 +97,13 @@ You never work in the vault itself. Spark Vault puts copies of the files into a 
 
 | File | Opens in |
 | --- | --- |
-| Drawings, and models for 3D printing such as STL | SPARK3D |
-| Work instructions (`.winst`) | Instructor |
-| Buildings of other programs (`.ifc`) | Spark Build. If only SPARK3D is installed, there |
-| Parts, assemblies, presentations, and STEP, IGES and BREP files | SPARK3D. If only Instructor is installed, there |
+| Drawings, and models for 3D printing such as STL | Spark Designer |
+| Work instructions (`.winst`) | {instructor} |
+| Buildings of other programs (`.ifc`) | Spark Build. If only Spark Designer is installed, there |
+| Parts, assemblies, presentations, and STEP, IGES and BREP files | Spark Designer. If only {instructor} is installed, there |
 | All others | Spark Vault shows the folder with the copy. It never starts such a file, because it could be a harmful program |
 
-**Open in SPARK3D**, **Open in Spark Build** and **Open in Instructor** choose the program for one file.
+**Open in Spark Designer**, **Open in Spark Build** and **Open in {instructor}** choose the program for one file.
 
 **If a program is not found,** Spark Vault asks where it is and remembers the answer. The **View** tab changes it later.
 
@@ -80,11 +113,11 @@ You never work in the vault itself. Spark Vault puts copies of the files into a 
 
 ![The tab Instructions below the files, with two work instructions for the selected assembly. One was made from an older version, which is bold.](images/vault-instructions.png)
 
-### Spark Vault and SPARK3D on the same computer {#spark-vault-app}
+### Spark Vault and Spark Designer on the same computer {#spark-vault-app}
 
-The **Spark Vault** tab in SPARK3D works with the same vaults. Both programs use the same connection and the same folder with copies. A file that you check out in one of them is checked out in the other too.
+The **Spark Vault** tab in Spark Designer works with the same vaults. Both programs use the same connection and the same folder with copies. A file that you check out in one of them is checked out in the other too.
 
-Only SPARK3D can put the open document into the vault, place a part from it into the open assembly, and share the 3D view with a link.
+Only Spark Designer can put the open document into the vault, place a part from it into the open assembly, and share the 3D view with a link.
 
 ## Set up a vault
 
@@ -101,13 +134,13 @@ A Windows tablet has the whole program, as on a computer. An Android tablet conn
 3. For a server, type the number of the computer with the vault, such as `192.168.1.20`, then your user name and password. [Add the people who may use it](#pdm-add-people) says where to find the number.
 4. The first time, compare the fingerprint with the one under **Server Info** on the computer with the vault, and tap **Trust This Server**.
 
-**To work on a part:** tap it, then **Check Out**, then **Open**. Change it in SPARK3D and save it. Go back to Spark Vault, then tap the part and **Check In**.
+**To work on a part:** tap it, then **Check Out**, then **Open**. Change it in Spark Designer and save it. Go back to Spark Vault, then tap the part and **Check In**.
 
-**An assembly** goes to SPARK3D as a copy with all its parts, to look at. To change it, open the vault inside SPARK3D.
+**An assembly** goes to Spark Designer as a copy with all its parts, to look at. To change it, open the vault inside Spark Designer.
 
 **More** has the other commands, such as **Release**, **Get Version** and **Server Info**, and at its end the colors, this manual and [About Spark Vault](#vaultAboutButton).
 
-The copies are inside the app. Removing the app deletes them, so check your work in first. There is no Android app of Instructor yet.
+The copies are inside the app. Removing the app deletes them, so check your work in first. There is no Android app of {instructor} yet.
 
 ### Look at the vault on a phone {#pdm-phone}
 
@@ -116,7 +149,7 @@ A phone shows models and drawings from the vault. It cannot check files out or c
 1. Open Spark Vault. For Google Drive, go on with [Use a vault in Google Drive on Android](#pdm-drive-android).
 2. For a server, put the phone into the same Wi-Fi or connect it through your VPN. Type the number of the computer with the vault, such as `192.168.1.20`, then your user name and password, and tap **Connect**.
 3. The first time, compare the fingerprint and tap **Trust This Server**.
-4. Tap a folder to open it, or type a name into the search field. Tap a model or a drawing to see it in SPARK3D. The parts of an assembly come with it.
+4. Tap a folder to open it, or type a name into the search field. Tap a model or a drawing to see it in Spark Designer. The parts of an assembly come with it.
 
 The phone does not store your password, so it asks again after each start. The question mark at the top right opens this manual and About Spark Vault.
 
@@ -166,13 +199,19 @@ The phone does not store your password, so it asks again after each start. The q
 
 Shows Spark Vault in light colors.
 
-Spark Vault remembers the choice. SPARK3D on the same computer has the same colors after its next start.
+Spark Vault remembers the choice. Spark Designer on the same computer has the same colors after its next start.
 
 #### Dark {#darkThemeButton icon=dark-theme}
 
 Shows Spark Vault in dark colors, which are easier on the eyes in a dark room.
 
-Spark Vault remembers the choice. SPARK3D on the same computer has the same colors after its next start.
+Spark Vault remembers the choice. Spark Designer on the same computer has the same colors after its next start.
+
+#### Blueprint {#blueprintThemeButton icon=blueprint-theme}
+
+Shows Spark Vault in the blue of old blueprints.
+
+Spark Vault remembers the choice. Spark Designer on the same computer has the same colors after its next start.
 
 #### More {#pdmTouchMore icon=pdm-server-info}
 
@@ -200,8 +239,8 @@ Each entry has a link to the website of the project, and the table of all packag
 
 | What you see | What to do |
 | --- | --- |
-| A program was not found | Install SPARK3D or Instructor, or show Spark Vault where it is on the **View** tab |
+| A program was not found | Install Spark Designer or {instructor}, or show Spark Vault where it is on the **View** tab |
 | The file opens, but cannot be saved | It is not checked out. Save it under another name, or close it, click [Check Out](#pdmCheckOutButton) and open it again |
 | Someone else has the file checked out | Their name is in the list. Ask them to check it in. An administrator can use [Undo Check-Out](#pdmUndoCheckOutButton) for them, which drops their changes |
-| An older version refuses to open a vault in Google Drive | Someone used a new function in it. Install the same version of SPARK3D and Spark Vault on all devices |
+| An older version refuses to open a vault in Google Drive | Someone used a new function in it. Install the same version of Spark Designer and Spark Vault on all devices |
 | A file is missing | Look under **Deleted Files** at the left, and click [Restore](#pdmRestoreButton) |

@@ -99,10 +99,8 @@ bool IsNoPlace(const kernel::Plane3& frame) {
     return frame.normal.x == 0.0 && frame.normal.y == 0.0 && frame.normal.z == 0.0;
 }
 
-/// Joins the bodies of an open part into one shape and keeps the IDs of their faces and edges.
-std::string TakeBodies(const DocumentSession& session, ComponentPart& part) {
-    const auto features = session.ListFeatures();
-    const auto materials = BodyMaterials(session);
+/// The sketches, joint origins, patterns and sources of the steps of an open part
+void TakeFeatures(const std::vector<FeatureNode>& features, ComponentPart& part) {
     for (const auto& f : features) {
         if (f.type == FeatureType::Sketch && f.sketch && IsActive(f)) {
             // Formulas and projected edges belong to the file. Here only their result counts.
@@ -139,6 +137,40 @@ std::string TakeBodies(const DocumentSession& session, ComponentPart& part) {
             part.sources.push_back(f.component);
         }
     }
+}
+
+/// Joins the shapes of an open part. Returns what went wrong.
+std::string JoinShapes(const std::vector<kernel::Shape>& shapes, ComponentPart& part) {
+    if (shapes.empty()) {
+        part.isEmpty = true;
+        return {};
+    }
+    auto whole = shapes.size() == 1 ? kernel::Result<kernel::Shape>::Success(shapes.front())
+                                    : kernel::MakeCompound(shapes);
+    if (!whole) {
+        return whole.error;
+    }
+    part.shape = std::move(whole.value);
+    if (const auto bounds = kernel::KernelAdapter::ComputeBoundingBox(part.shape)) {
+        part.bounds = bounds.value;
+    }
+    // Bodies that share a face count it once in the joined shape, which shifts all later ones.
+    if (kernel::KernelAdapter::EnumerateFaces(part.shape).size() != part.faceIds.size()) {
+        part.faceIds.clear();
+        part.threads.clear();
+        part.decals.clear();
+    }
+    if (kernel::KernelAdapter::EnumerateEdges(part.shape).size() != part.edgeIds.size()) {
+        part.edgeIds.clear();
+    }
+    return {};
+}
+
+/// Joins the bodies of an open part into one shape and keeps the IDs of their faces and edges.
+std::string TakeBodies(const DocumentSession& session, ComponentPart& part) {
+    const auto features = session.ListFeatures();
+    const auto materials = BodyMaterials(session);
+    TakeFeatures(features, part);
     for (const auto& datum : ListDatums(session)) {
         if (!datum.id.starts_with("origin/")) {
             part.workFeatures.push_back({datum.id, datum.name, datum.kind, datum.place});
@@ -198,29 +230,7 @@ std::string TakeBodies(const DocumentSession& session, ComponentPart& part) {
         append(part.faceIds, part.bodies.back().faceIds);
         append(part.edgeIds, part.bodies.back().edgeIds);
     }
-    if (shapes.empty()) {
-        part.isEmpty = true;
-        return {};
-    }
-    auto whole = shapes.size() == 1 ? kernel::Result<kernel::Shape>::Success(shapes.front())
-                                    : kernel::MakeCompound(shapes);
-    if (!whole) {
-        return whole.error;
-    }
-    part.shape = std::move(whole.value);
-    if (const auto bounds = kernel::KernelAdapter::ComputeBoundingBox(part.shape)) {
-        part.bounds = bounds.value;
-    }
-    // Bodies that share a face count it once in the joined shape, which shifts all later ones.
-    if (kernel::KernelAdapter::EnumerateFaces(part.shape).size() != part.faceIds.size()) {
-        part.faceIds.clear();
-        part.threads.clear();
-        part.decals.clear();
-    }
-    if (kernel::KernelAdapter::EnumerateEdges(part.shape).size() != part.edgeIds.size()) {
-        part.edgeIds.clear();
-    }
-    return {};
+    return JoinShapes(shapes, part);
 }
 
 /// With its own parts as they are now

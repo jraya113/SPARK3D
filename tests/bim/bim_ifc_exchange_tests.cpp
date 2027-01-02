@@ -160,6 +160,16 @@ TEST(BimIfcExchangeTest, ReadsTrianglesFacesAndRepeatedShapes) {
     EXPECT_NEAR(SolidVolume(repeated), 8.0 / 6.0, 1e-9);
 }
 
+TEST(BimIfcExchangeTest, ReadsAStairWithImpossibleSizes) {
+    std::string text = FileWith(
+        "#30= IFCTRIANGULATEDFACESET(#34,$,.T.,((1,3,2),(1,2,4),(2,3,4),(3,1,4)),$);\n"
+        "#34= IFCCARTESIANPOINTLIST3D(((0.,0.,-1.5E308),(1000.,0.,0.),(0.,1000.,0.),(0.,0.,1.5E308)));\n");
+    const std::string wall = "IFCWALLSTANDARDCASE", milli = ".MILLI.";
+    text.replace(text.find(wall), wall.size(), "IFCSTAIR");
+    text.replace(text.find(milli), milli.size(), "$");
+    EXPECT_EQ(OnlyElement(text).type, IfcElementType::Stair); // Such a size has no shape to compare with.
+}
+
 TEST(BimIfcExchangeTest, SaysWhatItCouldNotRead) {
     const auto read = IfcDocument::ParseIfc4(FileWith("#30= IFCREVOLVEDAREASOLID(#31,$,#32,6.28);\n"));
     ASSERT_TRUE(read.ok);
@@ -327,6 +337,13 @@ TEST(BimIfcExchangeTests, CutsTheOpeningsOfOtherProgramsIntoTheirWall) {
     const double window = 1.0 * 1.2 * 0.2;
     const double round = std::numbers::pi * 0.09 * 0.2;
     EXPECT_NEAR(SolidVolume(cut), 4.0 * 0.2 * 2.5 - window - round, 0.02 * round);
+    // The walls in files of this program have their openings already, also in those that it wrote under its earlier name.
+    for (const std::string program : {"Spark Designer", "SPARK3D"}) {
+        std::string own = FileWith(kBoxShape, openings);
+        const std::string nobody = "(''),(''),'','',''";
+        own.replace(own.find(nobody), nobody.size(), "(''),(''),'" + program + "','" + program + "',''");
+        EXPECT_NEAR(SolidVolume(OnlyElement(own)), SolidVolume(whole), 1e-9) << program;
+    }
     // Saved and opened again it is still the same wall.
     const auto read = IfcDocument::ParseIfc4(FileWith(kBoxShape, openings));
     const auto saved = read.value.SerializeIfc4();

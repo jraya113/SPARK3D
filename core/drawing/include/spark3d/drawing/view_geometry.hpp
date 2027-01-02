@@ -110,6 +110,7 @@ struct Hole {
     double sinkDiameter = 0.0; // Of a countersink, or 0
     std::string thread{};      // Its name, or empty
     double threadDepth = 0.0;  // 0 when it goes all the way
+    double sinkAngle = 0.0;    // Of the whole cone, in degrees
     int count = 1;             // How many of the same the part has on this side
 };
 
@@ -329,6 +330,7 @@ public:
     [[nodiscard]] bool IsStopped() const;
 
 private:
+    friend class ViewRequest; // Finds or asks for the lines of one view
     struct Impl;
     std::shared_ptr<Impl> impl_; // Shared with the work in the background
 };

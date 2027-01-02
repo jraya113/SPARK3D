@@ -36,6 +36,13 @@ void DesktopWorkspace::TakeDesignView() {
     const auto all = document::ReadRepresentations(session_);
     const auto* view = all.ActiveView();
     std::pair now{view ? view->id : 0, view ? view->hiddenBodies : std::set<std::string>{}};
+    if (viewport_ && now.first != takenView_.first) {
+        const auto before = std::find_if(all.views.begin(), all.views.end(), [this](const auto& each) { return each.id == takenView_.first; });
+        const bool hadSection = before != all.views.end() && before->section;
+        if (hadSection || (view && view->section)) {
+            viewport_->SetSectionView(view ? FromSaved(view->section) : std::nullopt);
+        }
+    }
     if (now != takenView_) { // Otherwise what was hidden since then stays hidden, without a view that keeps it.
         takenView_ = std::move(now);
         hiddenBodies_ = takenView_.second;
@@ -102,6 +109,7 @@ void DesktopWorkspace::OnNewDesignView() {
     view->hiddenBodies = hiddenBodies_;
     if (viewport_) {
         view->camera = ToSaved(viewport_->CaptureCameraState());
+        view->section = ToSaved(viewport_->CurrentSectionView());
     }
     takenView_ = {id, hiddenBodies_};
     if (Report(document::StoreRepresentations(session_, all), tr("Made a view. Type its name. What you hide or color now belongs to it."))) {
@@ -237,11 +245,16 @@ bool DesktopWorkspace::AddRepresentationActions(QMenu& menu, const QTreeWidgetIt
                 Report(document::StoreRepresentations(session_, now), success);
             }
         };
-        menu.addAction(tr("Save Camera"), this, [this, change]() {
+        menu.addAction(tr("Save Camera and Section"), this, [this, change]() {
                 if (viewport_) {
-                    change([this](auto& each) { each.camera = ToSaved(viewport_->CaptureCameraState()); }, tr("The view is seen from here now."));
+                    change([this](auto& each) {
+                        each.camera = ToSaved(viewport_->CaptureCameraState());
+                        each.section = ToSaved(viewport_->CurrentSectionView());
+                    },
+                           tr("The view is seen from here now."));
                 }
-            })->setEnabled(all.activeView == id);
+            })
+            ->setEnabled(all.activeView == id);
         auto* lock = menu.addAction(tr("Lock"), this, [change, isLocked]() {
             change([isLocked](auto& each) { each.isLocked = !isLocked; },
                    isLocked ? tr("What you hide or color changes the view again.") : tr("The view stays as it is."));

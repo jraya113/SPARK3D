@@ -8,7 +8,7 @@
   "license": "CC-BY-SA-4.0",
   "licenseUrl": "https://creativecommons.org/licenses/by-sa/4.0/legalcode",
   "changes": "None. The file is the assembly without vendor parts from cad/step.",
-  "notes": "The frame is the work of its author. The motor, propeller, battery and masses are typical values that SPARK3D adds for the flight, not measurements. SPARK3D flies it standing up only. The masses of the printed parts assume solid ASA plastic.",
+  "notes": "The frame is the work of its author. The motor, propeller, battery and masses are typical values that Spark Designer adds for the flight, not measurements. Spark Designer flies it standing up only. The masses of the printed parts assume solid ASA plastic.",
   "forward": "-z",
   "up": "+y",
   "parts": [{"name": "Assembly", "file": "peregrine.step"}],

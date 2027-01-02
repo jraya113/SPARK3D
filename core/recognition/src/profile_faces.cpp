@@ -6,6 +6,9 @@
 
 #include <algorithm>
 #include <cmath>
+#include <map>
+#include <optional>
+#include <utility>
 #include <vector>
 
 namespace spark3d::recognition {
@@ -18,6 +21,23 @@ namespace {
 
 double Distance(const Vec2& a, const Vec2& b) {
     return std::hypot(a.u - b.u, a.v - b.v);
+}
+
+/// Where two circles cross, next to `near`. None when they only touch, because that place is not exact.
+std::optional<Vec2> CrossingOf(const Vec2& a, double radiusA, const Vec2& b, double radiusB, const Vec2& near) {
+    const double apart = Distance(a, b);
+    if (apart < kSameEnd) {
+        return std::nullopt;
+    }
+    const Vec2 along{(b.u - a.u) / apart, (b.v - a.v) / apart};
+    const double foot = 0.5 * (apart + (radiusA * radiusA - radiusB * radiusB) / apart);
+    const double square = radiusA * radiusA - foot * foot;
+    if (square < 1.0e-4 * radiusA * radiusA) {
+        return std::nullopt;
+    }
+    const double side = (near.v - a.v) * along.u - (near.u - a.u) * along.v;
+    const double height = std::copysign(std::sqrt(square), side);
+    return Vec2{a.u + foot * along.u - height * along.v, a.v + foot * along.v + height * along.u};
 }
 
 } // namespace
@@ -39,12 +59,40 @@ void ProfileSketch::AddFaces(const TopoDS_Shape& faces) {
         const gp_Pnt center = BRepAdaptor_Curve(edge).Circle().Location();
         return std::count_if(centers.begin(), centers.end(), [&](const gp_Pnt& c) { return c.Distance(center) < kSameEnd; }) > 1;
     });
+    std::vector<std::pair<int, double>> radii;
     for (const auto* group : {&arcs, &others}) {
         for (const auto& edge : *group) {
-            AddEdge(edge);
+            const int id = AddEdge(edge);
+            if (const BRepAdaptor_Curve curve(edge); group == &arcs) {
+                radii.emplace_back(id, Clean(curve.Circle().Radius()));
+            }
         }
     }
+    CrossArcs(radii);
     CenterArcs();
+}
+
+void ProfileSketch::CrossArcs(const std::vector<std::pair<int, double>>& radii) {
+    std::map<int, std::vector<std::pair<Vec2, double>>> circles; // That end at each point
+    for (const auto& [id, radius] : radii) {
+        const SketchCurve& arc = *document::FindCurve(data_, id);
+        if (arc.kind == SketchCurveKind::Arc) {
+            for (const int end : {arc.points[1], arc.points[2]}) {
+                circles[end].emplace_back(document::FindPoint(data_, arc.points[0])->at, radius);
+            }
+        }
+    }
+    for (auto& point : data_.points) {
+        const auto found = circles.find(point.id);
+        if (found == circles.end() || found->second.size() != 2) {
+            continue;
+        }
+        const auto& [a, b] = std::pair(found->second[0], found->second[1]);
+        const auto crossing = CrossingOf(a.first, a.second, b.first, b.second, point.at);
+        if (crossing && Distance(*crossing, point.at) < kSameEnd) {
+            point.at = *crossing;
+        }
+    }
 }
 
 void ProfileSketch::CenterArcs() {

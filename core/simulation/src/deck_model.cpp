@@ -160,7 +160,7 @@ void DeckWriter::ForEachSide(const std::vector<int>& faces, const std::function<
 }
 
 void DeckWriter::WriteModel() {
-    out_ << "*HEADING\nSPARK3D\n*NODE, NSET=NALL\n";
+    out_ << "*HEADING\nSpark Designer\n*NODE, NSET=NALL\n";
     for (std::size_t i = 0; i < mesh_.nodes.size(); ++i) {
         const auto& p = mesh_.nodes[i];
         out_ << i + 1 << ", " << p.x << ", " << p.y << ", " << p.z << '\n';

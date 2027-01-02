@@ -63,266 +63,341 @@ Preset PresetOf(LoadKind kind) {
 
 } // namespace
 
-bool Simulation::LoadPanel(const Study& study, simulation::Load& load, bool isNew) {
-    ParameterDialog panel(tr(simulation::TitleOf(load.kind)), &workspace_);
-    PickField* faces = simulation::NeedsFaces(load.kind) ? AddFaces(panel, study, load.faceIds, isNew) : nullptr;
-    auto* name = panel.AddText(QStringLiteral("itemName"), tr("Name:"), Text(load.name));
-    const auto preset = PresetOf(load.kind);
-    const bool hits = load.kind == LoadKind::Speed;
-    const auto bodies = simulation::BodiesOf(study);
-    QComboBox* target = nullptr;
-    QComboBox* mover = nullptr;
-    QComboBox* given = nullptr;
-    if (hits) {
-        target = panel.AddChoice(QStringLiteral("impactTarget"), tr("Hits:"), {tr("A hard floor"), tr("Another part of the study"), tr("Its own supports, which stop it")});
-        target->setCurrentIndex(load.hitsFloor || (isNew && bodies.size() < 2 && study.supports.empty()) ? 0 : bodies.size() > 1 ? 1 : 2);
-        QStringList names;
-        for (const auto& id : bodies) {
-            names << workspace_.NameOfPart(id);
-        }
-        mover = panel.AddChoice(QStringLiteral("impactMover"), tr("Moving part:"), names);
-        const auto place = std::ranges::find(bodies, load.bodyId);
-        mover->setCurrentIndex(place == bodies.end() ? 0 : static_cast<int>(place - bodies.begin()));
-        given = panel.AddChoice(QStringLiteral("impactGiven"), tr("How fast:"), {tr("By the height of the fall"), tr("By the speed")});
-        given->setCurrentIndex(isNew ? 0 : 1);
-    }
+/// The panel of one load of a study
+class LoadForm {
+public:
+    LoadForm(Simulation& simulation, const Simulation::Study& study, simulation::Load& load, bool isNew)
+        : simulation_(simulation), study_(study), load_(load), isNew_(isNew) {}
+
+    bool Run();
+
+private:
+    void AskBodies();
+    void AskSize();
+    void AskHeatSpot();
+    /// A new face takes the spot to its middle.
+    void Follow();
+    void AskFan();
+    void AskDirection();
+    simulation::Load Read();
+
+    Simulation& simulation_;
+    const Simulation::Study& study_;
+    simulation::Load& load_;
+    bool isNew_;
+    ParameterDialog panel_{QObject::tr(simulation::TitleOf(load_.kind)), &simulation_.workspace_};
+    PickField* faces_ = nullptr;
+    QLineEdit* name_ = nullptr;
+    Preset preset_;
+    bool hits_ = false;
+    std::vector<std::string> bodies_;
+    QComboBox* target_ = nullptr;
+    QComboBox* mover_ = nullptr;
+    QComboBox* given_ = nullptr;
+    ValueBox* magnitude_ = nullptr;
+    QDoubleSpinBox* friction_ = nullptr;
+    QComboBox* source_ = nullptr;
+    QDoubleSpinBox* ambient_ = nullptr;
+    QDoubleSpinBox* diameter_ = nullptr;
+    std::array<QDoubleSpinBox*, 3> at_{};
+    PickField* opening_ = nullptr; // Of a fan. A click on a hole or a wall puts it there
+    std::vector<std::string> facesBefore_;
+    bool turning_ = false;
+    bool needsDirection_ = false;
+    bool canFollowFace_ = false;
+    QComboBox* direction_ = nullptr;
+    std::array<QDoubleSpinBox*, 3> parts_{};
+};
+
+bool LoadForm::Run() {
+    faces_ = simulation::NeedsFaces(load_.kind) ? simulation_.AddFaces(panel_, study_, load_.faceIds, isNew_) : nullptr;
+    name_ = panel_.AddText(QStringLiteral("itemName"), QObject::tr("Name:"), Text(load_.name));
+    preset_ = PresetOf(load_.kind);
+    hits_ = load_.kind == LoadKind::Speed;
+    bodies_ = simulation::BodiesOf(study_);
+    AskBodies();
     // Tiny loads would vanish in the rounding of the field.
-    auto* magnitude = panel.AddNumber(QStringLiteral("magnitude"), hits ? tr("Speed:") : load.kind == LoadKind::Fan ? tr("Moves:") : tr("Size:"), QStringLiteral(" ") + QString::fromUtf8(simulation::UnitOf(load.kind)),
-                                      load.magnitude, -preset.largest, preset.largest, preset.decimals);
+    AskSize();
+    if (load_.kind == LoadKind::Wind) {
+        panel_.AddNote(QStringLiteral("loadNote"))->setText(QObject::tr("The direction is the one that the fluid flows to."));
+    } else if (load_.kind == LoadKind::FlowSpeed || load_.kind == LoadKind::FlowVolume) {
+        panel_.AddNote(QStringLiteral("loadNote"))->setText(QObject::tr("Pick the flat face around the hole. A negative size lets the fluid out."));
+    } else if (load_.kind == LoadKind::FlowPressure) {
+        panel_.AddNote(QStringLiteral("loadNote"))->setText(QObject::tr("Pick the flat face around the hole. 0 is an open end."));
+    } else if (load_.kind == LoadKind::Preload) {
+        panel_.AddNote(QStringLiteral("loadNote"))
+            ->setText(QObject::tr(
+                "Pick the round shank of the bolt. It is tightened with this force first, then the other loads come."));
+    }
+    if (load_.kind == LoadKind::HeatSource && bodies_.size() > 1) {
+        QStringList names{QObject::tr("All parts")};
+        for (const auto& id : bodies_) {
+            names << simulation_.workspace_.NameOfPart(id);
+        }
+        source_ = panel_.AddChoice(QStringLiteral("heatPart"), QObject::tr("Heat from:"), names);
+        source_->setCurrentIndex(static_cast<int>(load_.bodyId.empty() ? 0 : std::ranges::find(bodies_, load_.bodyId) - bodies_.begin() + 1));
+    }
+    if (load_.kind == LoadKind::Convection) {
+        ambient_ = panel_.AddNumber(QStringLiteral("ambient"), QObject::tr("Air or liquid at:"), QObject::tr(" °C"),
+                                    load_.ambient, -constants::kZeroCelsius, 5000.0, 2);
+    }
+    facesBefore_ = load_.faceIds;
+    AskHeatSpot();
+
+    AskFan();
+
+    turning_ = load_.kind == LoadKind::Moment || load_.kind == LoadKind::Spin;
+    needsDirection_ = turning_ || load_.kind == LoadKind::Force || load_.kind == LoadKind::Bearing || load_.kind == LoadKind::Gravity ||
+                      load_.kind == LoadKind::Wind || load_.kind == LoadKind::Fan || hits_;
+    canFollowFace_ = turning_ || load_.kind == LoadKind::Force;
+    AskDirection();
+    panel_.SetCheck([&]() -> QString {
+        const auto now = Read();
+        if (faces_) {
+            if (const QString problem = simulation_.FacesProblem(study_, *faces_); !problem.isEmpty()) {
+                return problem;
+            }
+        }
+        // Zero is a real temperature and the pressure of an open end, but no real load.
+        if (now.kind != LoadKind::Temperature && now.kind != LoadKind::FlowPressure && now.magnitude == 0.0) {
+            return QObject::tr("Enter a size other than 0.");
+        }
+        if (hits_ && target_->currentIndex() == 1 && bodies_.size() < 2) {
+            return QObject::tr("The study has only one part. Add the one that it hits with Edit Study.");
+        }
+        if ((now.kind == LoadKind::Convection || now.kind == LoadKind::Wind || now.kind == LoadKind::Fan ||
+             now.kind == LoadKind::Preload || hits_) &&
+            now.magnitude < 0.0) {
+            return QObject::tr("The size must be greater than 0.");
+        }
+        if (now.kind == LoadKind::Temperature && now.magnitude < -constants::kZeroCelsius) {
+            return QObject::tr("Nothing can be colder than -273.15 °C.");
+        }
+        if (now.along == LoadDirection::Vector && needsDirection_ && now.direction.x == 0.0 && now.direction.y == 0.0 && now.direction.z == 0.0) {
+            return QObject::tr("Enter a direction.");
+        }
+        return {};
+    });
+    simulation_.Follow(panel_, [&]() {
+        Simulation::Study now = study_;
+        Put(now.loads, Read());
+        return now;
+    });
+    const bool accepted = panel_.Run();
+    if (accepted) {
+        load_ = Read();
+    }
+    simulation_.EndPanel();
+    return accepted;
+}
+
+void LoadForm::AskBodies() {
+    if (hits_) {
+        target_ = panel_.AddChoice(QStringLiteral("impactTarget"), QObject::tr("Hits:"),
+                                   {QObject::tr("A hard floor"), QObject::tr("Another part of the study"),
+                                    QObject::tr("Its own supports, which stop it")});
+        target_->setCurrentIndex(load_.hitsFloor || (isNew_ && bodies_.size() < 2 && study_.supports.empty()) ? 0 : bodies_.size() > 1 ? 1
+                                                                                                                                       : 2);
+        QStringList names;
+        for (const auto& id : bodies_) {
+            names << simulation_.workspace_.NameOfPart(id);
+        }
+        mover_ = panel_.AddChoice(QStringLiteral("impactMover"), QObject::tr("Moving part:"), names);
+        const auto place = std::ranges::find(bodies_, load_.bodyId);
+        mover_->setCurrentIndex(place == bodies_.end() ? 0 : static_cast<int>(place - bodies_.begin()));
+        given_ = panel_.AddChoice(QStringLiteral("impactGiven"), QObject::tr("How fast:"),
+                                  {QObject::tr("By the height of the fall"), QObject::tr("By the speed")});
+        given_->setCurrentIndex(isNew_ ? 0 : 1);
+    }
+}
+
+void LoadForm::AskSize() {
+    magnitude_ = panel_.AddNumber(QStringLiteral("magnitude"), hits_ ? QObject::tr("Speed:") : load_.kind == LoadKind::Fan ? QObject::tr("Moves:")
+                                                                                                                           : QObject::tr("Size:"),
+                                  QStringLiteral(" ") + QString::fromUtf8(simulation::UnitOf(load_.kind)),
+                                  load_.magnitude, -preset_.largest, preset_.largest, preset_.decimals);
     QDoubleSpinBox* height = nullptr;
-    QDoubleSpinBox* friction = nullptr;
-    if (hits) {
+    if (hits_) {
         constexpr double kTwice = 2.0 * constants::kStandardGravity * 1.0e-3; // Speed squared for each mm of the fall
-        height = panel.AddLength(QStringLiteral("dropHeight"), tr("Height:"), load.magnitude * load.magnitude / kTwice, 0.0, 1.0e8, 3);
-        friction = panel.AddNumber(QStringLiteral("floorFriction"), tr("Friction:"), {}, load.friction, 0.0, 2.0, 3);
-        auto* note = panel.AddNote(QStringLiteral("loadNote"));
-        const auto show = [&panel, target, mover, given, magnitude, height, friction, note, count = bodies.size()]() {
+        height = panel_.AddLength(QStringLiteral("dropHeight"), QObject::tr("Height:"), load_.magnitude * load_.magnitude / kTwice, 0.0, 1.0e8, 3);
+        friction_ = panel_.AddNumber(QStringLiteral("floorFriction"), QObject::tr("Friction:"), {}, load_.friction, 0.0, 2.0, 3);
+        auto* note = panel_.AddNote(QStringLiteral("loadNote"));
+        const auto show = [this, target = target_, mover = mover_, given = given_, magnitude = magnitude_, height,
+                           friction = friction_, note, count = bodies_.size()]() {
             const bool falls = given->currentIndex() == 0;
-            panel.SetShown(mover, target->currentIndex() == 1 && count > 1);
-            panel.SetShown(friction, target->currentIndex() == 0);
-            panel.SetShown(height, falls);
-            panel.SetShown(magnitude, !falls);
+            panel_.SetShown(mover, target->currentIndex() == 1 && count > 1);
+            panel_.SetShown(friction, target->currentIndex() == 0);
+            panel_.SetShown(height, falls);
+            panel_.SetShown(magnitude, !falls);
             if (falls) {
                 const QSignalBlocker quiet(magnitude);
                 magnitude->setValue(std::sqrt(kTwice * height->value()));
             }
-            note->setText(falls ? tr("It hits with %1 m/s.").arg(QLocale().toString(magnitude->value(), 'f', 2)) : tr("The parts start where they first touch."));
+            note->setText(falls ? QObject::tr("It hits with %1 m/s.").arg(QLocale().toString(magnitude->value(), 'f', 2))
+                                : QObject::tr("The parts start where they first touch."));
         };
-        connect(&panel, &ParameterDialog::ValueChanged, &panel, show);
+        QObject::connect(&panel_, &ParameterDialog::ValueChanged, &panel_, show);
         show();
     }
-    if (load.kind == LoadKind::Wind) {
-        panel.AddNote(QStringLiteral("loadNote"))->setText(tr("The direction is the one that the fluid flows to."));
-    } else if (load.kind == LoadKind::FlowSpeed || load.kind == LoadKind::FlowVolume) {
-        panel.AddNote(QStringLiteral("loadNote"))->setText(tr("Pick the flat face around the hole. A negative size lets the fluid out."));
-    } else if (load.kind == LoadKind::FlowPressure) {
-        panel.AddNote(QStringLiteral("loadNote"))->setText(tr("Pick the flat face around the hole. 0 is an open end."));
-    } else if (load.kind == LoadKind::Preload) {
-        panel.AddNote(QStringLiteral("loadNote"))->setText(tr("Pick the round shank of the bolt. It is tightened with this force first, then the other loads come."));
-    }
-    QComboBox* source = nullptr;
-    if (load.kind == LoadKind::HeatSource && bodies.size() > 1) {
-        QStringList names{tr("All parts")};
-        for (const auto& id : bodies) {
-            names << workspace_.NameOfPart(id);
-        }
-        source = panel.AddChoice(QStringLiteral("heatPart"), tr("Heat from:"), names);
-        source->setCurrentIndex(static_cast<int>(load.bodyId.empty() ? 0 : std::ranges::find(bodies, load.bodyId) - bodies.begin() + 1));
-    }
-    QDoubleSpinBox* ambient = nullptr;
-    if (load.kind == LoadKind::Convection) {
-        ambient = panel.AddNumber(QStringLiteral("ambient"), tr("Air or liquid at:"), tr(" °C"), load.ambient, -constants::kZeroCelsius, 5000.0, 2);
-    }
-    QDoubleSpinBox* diameter = nullptr;
-    std::array<QDoubleSpinBox*, 3> at{};
-    PickField* opening = nullptr; // Of a fan. A click on a hole or a wall puts it there
-    std::vector<std::string> facesBefore = load.faceIds;
-    if (load.kind == LoadKind::HeatSpot) {
-        diameter = panel.AddLength(QStringLiteral("spotDiameter"), tr("Diameter:"), load.diameter, 0.01, 1.0e5);
-        const std::array values{load.at.x, load.at.y, load.at.z};
+}
+
+void LoadForm::AskHeatSpot() {
+    if (load_.kind == LoadKind::HeatSpot) {
+        diameter_ = panel_.AddLength(QStringLiteral("spotDiameter"), QObject::tr("Diameter:"), load_.diameter, 0.01, 1.0e5);
+        const std::array values{load_.at.x, load_.at.y, load_.at.z};
         for (std::size_t i = 0; i < 3; ++i) {
             const QString axis = QStringLiteral("XYZ").mid(static_cast<qsizetype>(i), 1);
-            at[i] = panel.AddLength(QStringLiteral("spot%1").arg(axis), tr("Middle %1:").arg(axis), values[i], -1.0e6, 1.0e6, 4);
+            at_[i] = panel_.AddLength(QStringLiteral("spot%1").arg(axis), QObject::tr("Middle %1:").arg(axis), values[i], -1.0e6, 1.0e6, 4);
         }
-        // A new face takes the spot to its middle.
-        const auto follow = [this, &study, &facesBefore, faces, at]() {
-            const auto now = FaceKeys(study, *faces);
-            if (now == facesBefore) {
-                return;
-            }
-            facesBefore = now;
-            const auto index = now.empty() ? std::nullopt : FaceIndex(study, now.back());
-            const auto shape = workspace_.session_.GetBodyShape(faces->BodyId());
-            if (!index || !shape) {
-                return;
-            }
-            const auto places = kernel::KernelAdapter::SampleFace(shape.value, *index, 9);
-            if (places.empty()) {
-                return;
-            }
-            kernel::Vec3 middle;
-            for (const auto& p : places) {
-                middle.x += p.at.x / static_cast<double>(places.size());
-                middle.y += p.at.y / static_cast<double>(places.size());
-                middle.z += p.at.z / static_cast<double>(places.size());
-            }
-            // The average is beside a round face and in the hole of a ring.
-            const auto nearest = std::ranges::min_element(places, {}, [&middle](const auto& p) {
-                return std::hypot(p.at.x - middle.x, p.at.y - middle.y, p.at.z - middle.z);
-            });
-            at[0]->setValue(nearest->at.x);
-            at[1]->setValue(nearest->at.y);
-            at[2]->setValue(nearest->at.z);
-        };
-        connect(&panel, &ParameterDialog::ValueChanged, &panel, follow);
-        follow();
+        QObject::connect(&panel_, &ParameterDialog::ValueChanged, &panel_, [this]() { Follow(); });
+        Follow();
     }
+}
 
-    if (load.kind == LoadKind::Fan) {
+void LoadForm::Follow() {
+    const auto now = Simulation::FaceKeys(study_, *faces_);
+    if (now == facesBefore_) {
+        return;
+    }
+    facesBefore_ = now;
+    const auto index = now.empty() ? std::nullopt : simulation_.FaceIndex(study_, now.back());
+    const auto shape = simulation_.workspace_.session_.GetBodyShape(faces_->BodyId());
+    if (!index || !shape) {
+        return;
+    }
+    const auto places = kernel::KernelAdapter::SampleFace(shape.value, *index, 9);
+    if (places.empty()) {
+        return;
+    }
+    kernel::Vec3 middle;
+    for (const auto& p : places) {
+        middle.x += p.at.x / static_cast<double>(places.size());
+        middle.y += p.at.y / static_cast<double>(places.size());
+        middle.z += p.at.z / static_cast<double>(places.size());
+    }
+    // The average is beside a round face and in the hole of a ring.
+    const auto nearest = std::ranges::min_element(places, {}, [&middle](const auto& p) {
+        return std::hypot(p.at.x - middle.x, p.at.y - middle.y, p.at.z - middle.z);
+    });
+    at_[0]->setValue(nearest->at.x);
+    at_[1]->setValue(nearest->at.y);
+    at_[2]->setValue(nearest->at.z);
+}
+
+void LoadForm::AskFan() {
+    if (load_.kind == LoadKind::Fan) {
         PickField field;
         field.optional = true;
         field.manyBodies = true;
-        field.request = tr("Click a round hole or a wall");
+        field.request = QObject::tr("Click a round hole or a wall");
         field.kinds = {SelectionKind::Edge, SelectionKind::Face};
-        const auto& selected = workspace_.selectedItems_;
-        if (isNew && selected.size() == 1 && (selected[0].kind == SelectionKind::Edge || selected[0].kind == SelectionKind::Face)) {
+        const auto& selected = simulation_.workspace_.selectedItems_;
+        if (isNew_ && selected.size() == 1 && (selected[0].kind == SelectionKind::Edge || selected[0].kind == SelectionKind::Face)) {
             field.items = selected; // From before the command
         }
-        opening = panel.AddPickField(QStringLiteral("fanPlace"), tr("Place:"), std::move(field));
-        diameter = panel.AddLength(QStringLiteral("fanDiameter"), tr("Diameter:"), load.diameter, 0.01, 1.0e5);
-        const std::array values{load.at.x, load.at.y, load.at.z};
+        opening_ = panel_.AddPickField(QStringLiteral("fanPlace"), QObject::tr("Place:"), std::move(field));
+        diameter_ = panel_.AddLength(QStringLiteral("fanDiameter"), QObject::tr("Diameter:"), load_.diameter, 0.01, 1.0e5);
+        const std::array values{load_.at.x, load_.at.y, load_.at.z};
         for (std::size_t i = 0; i < 3; ++i) {
             const QString axis = QStringLiteral("XYZ").mid(static_cast<qsizetype>(i), 1);
-            at[i] = panel.AddLength(QStringLiteral("fan%1").arg(axis), tr("Middle %1:").arg(axis), values[i], -1.0e6, 1.0e6, 4);
+            at_[i] = panel_.AddLength(QStringLiteral("fan%1").arg(axis), QObject::tr("Middle %1:").arg(axis), values[i], -1.0e6, 1.0e6, 4);
         }
-        panel.AddNote(QStringLiteral("loadNote"))->setText(tr("Click the edge or the inside of a round hole, or a flat wall, to put the fan there, or type its place. The direction is the one that it blows to."));
+        panel_.AddNote(QStringLiteral("loadNote"))
+            ->setText(QObject::tr(
+                "Click the edge or the inside of a round hole, or a flat wall, to put the fan there, or type its place. The direction is the one that it blows to."));
     }
+}
 
-    const bool turning = load.kind == LoadKind::Moment || load.kind == LoadKind::Spin;
-    const bool needsDirection = turning || load.kind == LoadKind::Force || load.kind == LoadKind::Bearing || load.kind == LoadKind::Gravity ||
-                                load.kind == LoadKind::Wind || load.kind == LoadKind::Fan || hits;
-    const bool canFollowFace = turning || load.kind == LoadKind::Force;
-    QComboBox* direction = nullptr;
-    std::array<QDoubleSpinBox*, 3> parts{};
-    if (needsDirection) {
+void LoadForm::AskDirection() {
+    if (needsDirection_) {
         QStringList items;
-        if (canFollowFace) {
-            items << (turning ? tr("Axis of the face") : tr("Against the face"));
+        if (canFollowFace_) {
+            items << (turning_ ? QObject::tr("Axis of the face") : QObject::tr("Against the face"));
         }
-        items << tr("X") << tr("-X") << tr("Y") << tr("-Y") << tr("Z") << tr("-Z") << tr("Other direction");
-        direction = panel.AddChoice(QStringLiteral("direction"), turning ? tr("Around:") : tr("Direction:"), items);
-        const int first = canFollowFace ? 1 : 0;
+        items << QObject::tr("X") << QObject::tr("-X") << QObject::tr("Y") << QObject::tr("-Y") << QObject::tr("Z")
+              << QObject::tr("-Z") << QObject::tr("Other direction");
+        direction_ = panel_.AddChoice(QStringLiteral("direction"), turning_ ? QObject::tr("Around:") : QObject::tr("Direction:"), items);
+        const int first = canFollowFace_ ? 1 : 0;
         const int other = static_cast<int>(items.size()) - 1;
-        const std::array values{load.direction.x, load.direction.y, load.direction.z};
+        const std::array values{load_.direction.x, load_.direction.y, load_.direction.z};
         for (std::size_t i = 0; i < 3; ++i) {
             const QString axis = QStringLiteral("XYZ").mid(static_cast<qsizetype>(i), 1);
-            parts[i] = panel.AddNumber(QStringLiteral("direction%1").arg(axis), tr("%1 part:").arg(axis), {}, values[i], -1.0e6, 1.0e6, 4);
+            parts_[i] = panel_.AddNumber(QStringLiteral("direction%1").arg(axis), QObject::tr("%1 part:").arg(axis), {}, values[i], -1.0e6, 1.0e6, 4);
         }
         int current = other;
-        if (load.along == LoadDirection::Face && canFollowFace) {
+        if (load_.along == LoadDirection::Face && canFollowFace_) {
             current = 0;
         } else {
             for (std::size_t i = 0; i < kAxes.size(); ++i) {
                 const auto& axis = kAxes.at(i);
-                if (axis.x == load.direction.x && axis.y == load.direction.y && axis.z == load.direction.z) {
+                if (axis.x == load_.direction.x && axis.y == load_.direction.y && axis.z == load_.direction.z) {
                     current = first + static_cast<int>(i);
                 }
             }
         }
-        direction->setCurrentIndex(current);
-        const auto show = [&panel, parts, direction, other]() {
+        direction_->setCurrentIndex(current);
+        const auto show = [this, parts = parts_, direction = direction_, other]() {
             for (auto* part : parts) {
-                panel.SetShown(part, direction->currentIndex() == other);
+                panel_.SetShown(part, direction->currentIndex() == other);
             }
         };
-        connect(direction, &QComboBox::currentIndexChanged, &panel, show);
+        QObject::connect(direction_, &QComboBox::currentIndexChanged, &panel_, show);
         show();
     }
-    if (opening) {
-        auto place = [this, opening, diameter, at, direction, before = std::string()]() mutable {
+    if (opening_) {
+        auto place = [this, opening = opening_, diameter = diameter_, at = at_, direction = direction_, before = std::string()]() mutable {
             const std::string now = opening->items.empty() ? std::string() : opening->items.back().subId;
             if (now == before) {
                 return;
             }
             before = now;
             if (!now.empty()) {
-                PlaceFan(opening->items.back(), *diameter, at, *direction);
+                simulation_.PlaceFan(opening->items.back(), *diameter, at, *direction);
             }
         };
         place(); // On what was selected before
-        connect(&panel, &ParameterDialog::ValueChanged, &panel, std::move(place));
+        QObject::connect(&panel_, &ParameterDialog::ValueChanged, &panel_, std::move(place));
     }
-    const auto read = [&]() {
-        simulation::Load now = load;
-        if (faces) {
-            now.faceIds = FaceKeys(study, *faces);
-        }
-        if (const auto text = name->text().trimmed(); !text.isEmpty()) {
-            now.name = text.toStdString();
-        }
-        now.magnitude = magnitude->value();
-        if (hits) {
-            now.hitsFloor = target->currentIndex() == 0;
-            now.friction = friction->value();
-            now.bodyId = target->currentIndex() == 1 ? bodies.at(static_cast<std::size_t>(std::max(0, mover->currentIndex()))) : std::string();
-        }
-        if (source) {
-            now.bodyId = source->currentIndex() <= 0 ? std::string() : bodies.at(static_cast<std::size_t>(source->currentIndex() - 1));
-        }
-        if (ambient) {
-            now.ambient = ambient->value();
-        }
-        if (diameter) {
-            now.diameter = diameter->value();
-            now.at = {at[0]->value(), at[1]->value(), at[2]->value()};
-        }
-        if (direction) {
-            const int axis = direction->currentIndex() - (canFollowFace ? 1 : 0);
-            now.along = axis < 0 ? LoadDirection::Face : LoadDirection::Vector;
-            if (axis >= 0 && axis < static_cast<int>(kAxes.size())) {
-                now.direction = kAxes.at(static_cast<std::size_t>(axis));
-            } else if (axis >= 0) {
-                now.direction = {parts[0]->value(), parts[1]->value(), parts[2]->value()};
-            }
-        }
-        return now;
-    };
-    panel.SetCheck([&]() -> QString {
-        const auto now = read();
-        if (faces) {
-            if (const QString problem = FacesProblem(study, *faces); !problem.isEmpty()) {
-                return problem;
-            }
-        }
-        // Zero is a real temperature and the pressure of an open end, but no real load.
-        if (now.kind != LoadKind::Temperature && now.kind != LoadKind::FlowPressure && now.magnitude == 0.0) {
-            return tr("Enter a size other than 0.");
-        }
-        if (hits && target->currentIndex() == 1 && bodies.size() < 2) {
-            return tr("The study has only one part. Add the one that it hits with Edit Study.");
-        }
-        if ((now.kind == LoadKind::Convection || now.kind == LoadKind::Wind || now.kind == LoadKind::Fan || now.kind == LoadKind::Preload || hits) && now.magnitude < 0.0) {
-            return tr("The size must be greater than 0.");
-        }
-        if (now.kind == LoadKind::Temperature && now.magnitude < -constants::kZeroCelsius) {
-            return tr("Nothing can be colder than -273.15 °C.");
-        }
-        if (now.along == LoadDirection::Vector && needsDirection && now.direction.x == 0.0 && now.direction.y == 0.0 && now.direction.z == 0.0) {
-            return tr("Enter a direction.");
-        }
-        return {};
-    });
-    Follow(panel, [&]() {
-        Study now = study;
-        Put(now.loads, read());
-        return now;
-    });
-    const bool accepted = panel.Run();
-    if (accepted) {
-        load = read();
+}
+
+simulation::Load LoadForm::Read() {
+    simulation::Load now = load_;
+    if (faces_) {
+        now.faceIds = Simulation::FaceKeys(study_, *faces_);
     }
-    EndPanel();
-    return accepted;
+    if (const auto text = name_->text().trimmed(); !text.isEmpty()) {
+        now.name = text.toStdString();
+    }
+    now.magnitude = magnitude_->value();
+    if (hits_) {
+        now.hitsFloor = target_->currentIndex() == 0;
+        now.friction = friction_->value();
+        now.bodyId = target_->currentIndex() == 1 ? bodies_.at(static_cast<std::size_t>(std::max(0, mover_->currentIndex()))) : std::string();
+    }
+    if (source_) {
+        now.bodyId = source_->currentIndex() <= 0 ? std::string() : bodies_.at(static_cast<std::size_t>(source_->currentIndex() - 1));
+    }
+    if (ambient_) {
+        now.ambient = ambient_->value();
+    }
+    if (diameter_) {
+        now.diameter = diameter_->value();
+        now.at = {at_[0]->value(), at_[1]->value(), at_[2]->value()};
+    }
+    if (direction_) {
+        const int axis = direction_->currentIndex() - (canFollowFace_ ? 1 : 0);
+        now.along = axis < 0 ? LoadDirection::Face : LoadDirection::Vector;
+        if (axis >= 0 && axis < static_cast<int>(kAxes.size())) {
+            now.direction = kAxes.at(static_cast<std::size_t>(axis));
+        } else if (axis >= 0) {
+            now.direction = {parts_[0]->value(), parts_[1]->value(), parts_[2]->value()};
+        }
+    }
+    return now;
+}
+
+bool Simulation::LoadPanel(const Study& study, simulation::Load& load, bool isNew) {
+    return LoadForm(*this, study, load, isNew).Run();
 }
 
 void Simulation::OnLoad(LoadKind kind) {

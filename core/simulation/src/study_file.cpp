@@ -239,8 +239,7 @@ FatigueSettings ReadFatigue(const json& j) {
     return f;
 }
 
-json Write(const Study& s) {
-    json supports = json::array();
+void WriteSupports(const Study& s, json& supports) {
     for (const auto& support : s.supports) {
         json j{{"id", support.id},
                {"name", support.name},
@@ -258,7 +257,9 @@ json Write(const Study& s) {
         }
         supports.push_back(std::move(j));
     }
-    json loads = json::array();
+}
+
+void WriteLoads(const Study& s, json& loads) {
     for (const auto& load : s.loads) {
         loads.push_back({{"id", load.id},
                          {"name", load.name},
@@ -280,6 +281,13 @@ json Write(const Study& s) {
             loads.back()["friction"] = load.friction;
         }
     }
+}
+
+json Write(const Study& s) {
+    json supports = json::array();
+    WriteSupports(s, supports);
+    json loads = json::array();
+    WriteLoads(s, loads);
     json sizes = json::array();
     for (const auto& local : s.localSizes) {
         sizes.push_back({{"id", local.id}, {"faces", local.faceIds}, {"size", local.size}});
@@ -343,13 +351,7 @@ json Write(const Study& s) {
     return out;
 }
 
-Study ReadStudy(const json& j) {
-    Study s;
-    s.id = package::WholeNumber(j.at("id"));
-    s.name = j.at("name").get<std::string>();
-    s.kind = ValueOf(kStudyKinds, j.at("kind"));
-    s.bodyId = j.at("body").get<std::string>();
-    s.material = ReadMaterial(j.at("material"));
+void ReadSupports(const json& j, Study& s) {
     for (const auto& entry : j.at("supports")) {
         Support support;
         support.id = package::WholeNumber(entry.at("id"));
@@ -371,6 +373,9 @@ Study ReadStudy(const json& j) {
         }
         s.supports.push_back(std::move(support));
     }
+}
+
+void ReadLoads(const json& j, Study& s) {
     for (const auto& entry : j.at("loads")) {
         Load load;
         load.id = package::WholeNumber(entry.at("id"));
@@ -394,6 +399,17 @@ Study ReadStudy(const json& j) {
         }
         s.loads.push_back(std::move(load));
     }
+}
+
+Study ReadStudy(const json& j) {
+    Study s;
+    s.id = package::WholeNumber(j.at("id"));
+    s.name = j.at("name").get<std::string>();
+    s.kind = ValueOf(kStudyKinds, j.at("kind"));
+    s.bodyId = j.at("body").get<std::string>();
+    s.material = ReadMaterial(j.at("material"));
+    ReadSupports(j, s);
+    ReadLoads(j, s);
     s.elementSize = std::max(0.0, Number(j.at("elementSize")));
     for (const auto& entry : j.at("localSizes")) {
         s.localSizes.push_back(
@@ -464,7 +480,7 @@ kernel::Result<StudyBook> Parse(std::string_view text) {
     try {
         const json j = json::parse(text);
         if (package::WholeNumber(j.at("version")) > kVersion) {
-            return Out::Failure("The simulation was saved by a newer version of SPARK3D");
+            return Out::Failure("The simulation was saved by a newer version of Spark Designer");
         }
         StudyBook book;
         for (const auto& study : j.at("studies")) {

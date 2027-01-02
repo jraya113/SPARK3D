@@ -234,4 +234,17 @@ struct GroundAndShadows {
     friend bool operator==(const GroundAndShadows&, const GroundAndShadows&) = default;
 };
 
+/// Colors that have to stand out from the background, red, green and blue from 0 to 1.
+struct SceneInks {
+    using Ink = std::array<double, 3>;
+    Ink sketch{0.15, 0.39, 0.92};  // Finished sketches
+    Ink drawing{0.08, 0.40, 0.85}; // What is being drawn
+    Ink chosen{0.0, 0.47, 0.84};   // Selected planes, axes and points
+    Ink axisX{0.83, 0.13, 0.13};
+    Ink axisY{0.10, 0.55, 0.15};
+    Ink axisZ{0.12, 0.30, 0.85};
+    Ink cornerZ{0.0, 0.0, 1.0}; // Of the small axes in the corner of the view
+    Ink annotation{0.05, 0.16, 0.42};
+};
+
 } // namespace spark3d::viewport

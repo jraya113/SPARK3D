@@ -30,7 +30,7 @@ server. To change something, it reads all entries, tries the command in its data
 reserved ID. Google Drive refuses a second file with the same ID (409). The device that was refused undoes its change,
 reads the new entry and tries again.
 
-What a command does must therefore stay the same in all later versions of SPARK3D. When it has to change, raise `format`
+What a command does must therefore stay the same in all later versions of Spark Designer. When it has to change, raise `format`
 for new entries and keep the old way for old entries.
 
 ## Formats
@@ -50,11 +50,11 @@ the rules of its own `format` (`kRules` in `vault.hpp`).
 | 8 | Records of part numbers and changed lists for the workshop: `store-items`, `remove-items` and `change-list`. Again only entries with these commands have this format |
 | 9 | Archived folders and states with names of the vault: `set-archived` and `set-stage`. `change-settings` can hold these states and more patterns for part numbers, and the user whose computer makes the files of all releases (`maker`), and `take-numbers` the `pattern` to use. Again only entries with one of these have this format |
 
-A device with an older version of SPARK3D stops at the first entry of a format that it does not know, and asks for an update.
+A device with an older version of Spark Designer stops at the first entry of a format that it does not know, and asks for an update.
 
 ## Contents
 
 Every version of a file is one file with the label `spark3d` = `content`. Its name is its SHA-256. A content that no entry
-names was sent before a check-in that did not come to its end. It does no harm. **Clean Up** in SPARK3D puts it into the bin
+names was sent before a check-in that did not come to its end. It does no harm. **Clean Up** in Spark Designer puts it into the bin
 once it is 7 days old: first comes the entry `give-up`, then the files go. A device that still wanted to name one of them
 sees the entry, and has to send the file again.

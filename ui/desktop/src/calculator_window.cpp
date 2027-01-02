@@ -118,6 +118,52 @@ public:
             item->setToolTip(Tr(calculator.about.c_str()));
         }
 
+        BuildQuestions(parts);
+        BuildResults(parts);
+
+        parts->setStretchFactor(0, 0);
+        parts->setStretchFactor(1, 1);
+        parts->setStretchFactor(2, 1);
+        parts->setSizes({170, 370, 440});
+
+        BuildButtons(layout);
+        ConnectInputs();
+        if (host_.byTouch) {
+            touch::UseByFinger(*list_);
+            touch::ScrollByFinger(*scroll_);
+            touch::UseByFinger(*results_);
+            touch::ReadByFinger(*formulas_);
+        }
+        list_->setCurrentRow(0);
+    }
+
+    /// Shows the calculator with this id.
+    void Choose(const QString& id) {
+        for (int row = 0; row < list_->count(); ++row) {
+            if (list_->item(row)->data(kRoleValue).toString() == id) {
+                list_->setCurrentRow(row);
+            }
+        }
+    }
+
+    /// A round face that was just clicked gives its diameter.
+    void TakeFace() {
+        const double diameter = host_.faceDiameter();
+        if (diameter <= 0.0) {
+            return;
+        }
+        for (const auto& input : now_->inputs) {
+            if (input.source == Source::FaceDiameter && calculators::Counts(input, values_[now_->id])) {
+                if (auto* box = findChild<ValueBox*>(QString::fromStdString(input.key))) {
+                    box->setValue(diameter);
+                }
+            }
+        }
+    }
+
+private:
+    /// The questions of a calculator
+    void BuildQuestions(QWidget* parts) {
         auto* left = new QWidget(parts);
         auto* leftColumn = new QVBoxLayout(left);
         leftColumn->setContentsMargins(0, 0, 0, 0);
@@ -142,7 +188,10 @@ public:
         scroll_->setWidgetResizable(true);
         scroll_->setFrameShape(QFrame::NoFrame);
         leftColumn->addWidget(scroll_, 1);
+    }
 
+    /// The results, their formulas, and saving them
+    void BuildResults(QWidget* parts) {
         auto* right = new QWidget(parts);
         auto* rightColumn = new QVBoxLayout(right);
         rightColumn->setContentsMargins(0, 0, 0, 0);
@@ -187,12 +236,9 @@ public:
         formulas_->viewport()->setAutoFillBackground(false);
         formulas_->setMinimumHeight(4 * formulas_->fontMetrics().lineSpacing());
         rightColumn->addWidget(formulas_, 2);
+    }
 
-        parts->setStretchFactor(0, 0);
-        parts->setStretchFactor(1, 1);
-        parts->setStretchFactor(2, 1);
-        parts->setSizes({170, 370, 440});
-
+    void BuildButtons(QVBoxLayout* layout) {
         auto* buttons = new QHBoxLayout;
         buttons->addStretch();
         auto* copy = new QPushButton(Tr("Copy Report"), this);
@@ -212,6 +258,9 @@ public:
                 host_.tell(Tr("The report is on the clipboard."));
             }
         });
+    }
+
+    void ConnectInputs() {
         connect(save_, &QPushButton::clicked, this, [this]() { Save(); });
         connect(name_, &QLineEdit::textChanged, this, [this]() { UpdateSave(); });
         connect(results_, &QTableWidget::itemSelectionChanged, this, [this]() { UpdateSave(); });
@@ -220,40 +269,8 @@ public:
             Fill();
         });
         connect(list_, &QListWidget::currentRowChanged, this, [this](int row) { Show(row); });
-        if (host_.byTouch) {
-            touch::UseByFinger(*list_);
-            touch::ScrollByFinger(*scroll_);
-            touch::UseByFinger(*results_);
-            touch::ReadByFinger(*formulas_);
-        }
-        list_->setCurrentRow(0);
     }
 
-    /// Shows the calculator with this id.
-    void Choose(const QString& id) {
-        for (int row = 0; row < list_->count(); ++row) {
-            if (list_->item(row)->data(kRoleValue).toString() == id) {
-                list_->setCurrentRow(row);
-            }
-        }
-    }
-
-    /// A round face that was just clicked gives its diameter.
-    void TakeFace() {
-        const double diameter = host_.faceDiameter();
-        if (diameter <= 0.0) {
-            return;
-        }
-        for (const auto& input : now_->inputs) {
-            if (input.source == Source::FaceDiameter && calculators::Counts(input, values_[now_->id])) {
-                if (auto* box = findChild<ValueBox*>(QString::fromStdString(input.key))) {
-                    box->setValue(diameter);
-                }
-            }
-        }
-    }
-
-private:
     static QString Tr(const char* text) { return DesktopWorkspace::tr(text); }
 
     void Show(int row) {

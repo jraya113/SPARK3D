@@ -444,7 +444,7 @@ TEST_F(DriveVaultTest, ANewerFormatIsNotTouched) {
             }
         }
     });
-    EXPECT_REFUSED(Client("Laptop"), "Update SPARK3D");
+    EXPECT_REFUSED(Client("Laptop"), "Update Spark Designer");
 }
 
 TEST_F(DriveVaultTest, OldEntriesKeepTheirRules) {

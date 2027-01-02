@@ -112,7 +112,7 @@ kernel::Result<MotionBook> BookFromJson(std::string_view text) {
     try {
         const auto read = json::parse(text);
         if (read.value("version", 1) > 1) {
-            return Out::Failure("The motion studies were made with a newer version of SPARK3D");
+            return Out::Failure("The motion studies were made with a newer version of Spark Designer");
         }
         for (const auto& from : read.at("studies")) {
             MotionStudy s;

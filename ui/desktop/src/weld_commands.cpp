@@ -49,7 +49,7 @@ QString WeldText(const document::WeldFacts& facts, document::LengthUnit unit) {
         lines << Tr("Fills the groove that the parts have already");
     }
     if (facts.standsOver) {
-        lines << Tr("The weld is larger than a face beside it");
+        lines << Tr("The weld is smaller than you typed, because a face beside it is narrower");
     }
     return lines.join(QLatin1Char('\n'));
 }

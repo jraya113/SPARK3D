@@ -1,17 +1,36 @@
 # Changelog
 
-All notable changes to **SPARK3D** are documented in this file.
+All notable changes to **Spark Designer**, which was called SPARK3D until v0.8.0-review.15, are documented in this file.
 
 ## [Unreleased]
 
+### Changed
+- **New name**: SPARK3D is now called Spark Designer, in its windows, messages, manual, installers, packages and downloads. The program file is `SparkDesigner.exe`, or `SparkDesigner` on Linux. The setup and the Linux packages replace an installed SPARK3D. Files, settings, recovery copies, vaults and the connection to AI programs stay as they are, and Spark Vault finds the program under both names.
+- **New logo and icon**: The name in gold letters, with a spark in the A. The icon is the frame of a cube with a spark at its front corner. Spark Vault keeps its safe.
+- **Version numbers by year**: A version is now called after its year, its month, and the build in that month. 2027.1.1 is the first build of January 2027. Spark Vault has the same number.
+- **Spark Assembler**: The program for work instructions was called Instructor before. Spark Vault calls it by its new name, and finds it under both.
+
 ### Added
 - **New Building and IFC files**: File, New and the Home page start a building in a document of its own, and **File > Open** opens IFC files from other BIM programs.
-- **Spark Build**: The Building tab and Spark Vault open buildings in Spark Build, a program of its own for buildings, and in Instructor for work instructions. Spark Build uses the modules of SPARK3D, and both keep buildings in the same files.
+- **Spark Build**: The Building tab and Spark Vault open buildings in Spark Build, a program of its own for buildings, and in Spark Assembler for work instructions. Spark Build uses the modules of Spark Designer, and both keep buildings in the same files.
 - **Workspace for buildings**: Workspace has the choice **Building**, which begins on the Building tab.
+- **Blueprint theme**: A third theme beside Light and Dark, in the blue of old blueprints. Sketches have white lines on blue. Choose it on the View tab or in Application Options. Spark Vault has it too.
+- **Model Based Definition**: The model can now take the place of a drawing.
+  - **Annotation views** keep the camera, a section and some of the annotations under a name.
+  - **Web Page** saves the model with its annotations and views as one file that every web browser opens, without a connection.
+  - **Inspection List** numbers everything that has to be measured, and saves it as an Excel or CSV table or as a QIF 3.0 file. The numbers stay the same in later revisions.
+  - **Open Faces** colors the faces whose size or place no annotation gives.
+  - **Compare Versions** also lists the annotations that are new, gone or different.
+  - **STEP files** have the annotation views, the part number, revision, standard and general notes, two-row tolerances, all around and all over, datum targets, and the words of notes as data. Every copy of a part in an assembly has its annotations, also its opposite hand, and the 3D view can show them.
+  - **Hole Callout** writes the diameter, depth, counterbore, countersink and thread of a hole as one size, and counts the equal holes. The inspection list has a line for each of them.
+  - **Sizes from other programs**: STEP import finds the angle of a countersink, lengths of single edges, and distances to the rim of a face. A size that does not fit the model stays as a note.
 - **Assemblies for AI programs**: AI programs can start a new part or assembly, place saved parts into an assembly, and import STEP, IGES and BREP files. They can also ask which edges a face has and which faces meet at an edge.
 - **Find Features finds more**: Boxes with even walls come back as a Shell, bent pipes as a Sweep with their bore, and smooth shoulders between two round ends as a Loft. Round grooves that run all the way through a curved body, such as the grips of a knob, become one cut.
+- **Imported parts are easier to resize**: Find Features turns equal holes, posts and spokes of imported parts into patterns, gives walls that lean by the same angle one taper, and ties sizes that belong together. A new length of a box with posts often needs one or two numbers instead of ten.
+- **Find Features on housings, threads and impellers**: Hollow housings keep their Shell when they have lips, ribs or posts inside. Cut threads come back as a Coil, and a hub with blades or arms as one blade and a pattern, so that their number can change.
 - **The same fastener in many places at once**: In the Content Center and in Bolted Joint, click all holes that get the same screws, washers or nuts, on any part, and place them with one OK. Select Equal Holes finds the other holes of the same size on the same level. One Undo takes them all away.
 - **Project planes, axes and the origin into a sketch**: Project Geometry also takes the planes and axes of the origin, the center point, and work planes, work axes and work points. Click them in the sketch, where they show while the tool is on, or in the model browser. They carry dimensions and constraints, and the sketch follows when a work feature moves.
+- **Startup screen**: While Spark Designer starts, it shows its logo, its version, and a picture that is half a drawing and half a realistic part. There are five pictures, and each start shows the next one. Spark Vault has one of its own with its safe.
 - **Solid welds**: Weld on the Assemble and Design tabs makes real welds between two parts, or two bodies of a part: fillets with clean corners, square, V, bevel, U and J grooves that are cut into the parts, flare, plug, spot, seam, back, surfacing and edge welds, in pieces, staggered or all around. They follow the parts, have a weight, show in drawings and the weld table with their weld symbol, and go into STEP files if you want. The 3D view draws ripples on them. The bill of materials adds up the weld metal by filler.
 - **Ground vehicles**: Vehicle on the Environments tab calculates the torque, speed, slopes, grip and running time of a vehicle on wheels or tracks, from its mass, motors and battery.
 - **Track**: Makes the track of a tracked vehicle from links with pads and pins, around two toothed wheels. One link alone lies flat for a 3D printer.
@@ -22,6 +41,7 @@ All notable changes to **SPARK3D** are documented in this file.
 - **Two parachutes, each at its height**: A parachute of a rocket can open with the motor, at the top, or at a height on the way down. Rocket Flight then shows the speed under the small parachute, the landing speed, when each one opens and how far the wind carries the rocket. OpenRocket files keep these settings.
 - **Feet and miles per hour in Rocket Flight**: In a document in inches, heights, the rail, the wind, speeds, the landing map and the graphs are in feet and miles per hour.
 - **Rail buttons**: The Rocket tab has round buttons for launch rails beside the launch lug, in two common sizes or your own. They count for the weight and the drag, and come along from OpenRocket files.
+- **What Spark Vault needs**: Its manual says which computer it needs, with measured times and memory for a vault with 10,000 files.
 - **Previews of guides in Spark Vault**: PDF files, web pages, Markdown and texts show their pages without opening them. Work instructions from Instructor show their model, their steps, and the new parts of each step in orange.
 - **Editor for PLC programs**: Write the program of a PLC in Simulate Circuit, starting from six examples such as a motor with start and stop buttons or a thermostat. SPARK3D checks it while you type and lists the terminals that it can use.
 - **Holes for parts that pass through**: Cut Parts takes rods, tubes and other parts as tools, without a sketch and with clearance if you want. Tubes leave open holes, and the holes follow when the parts move.
@@ -342,11 +362,24 @@ All notable changes to **SPARK3D** are documented in this file.
 - **Document features**: Hole, thread (a note on the face, not modeled), rib, draft, sweep, patterns, mirror, work plane/axis/point, fastener, mate, joint, sheet metal face/flange/hem, and surface patch, loft, extend, trim, stitch and thicken are now features in the history, with undo and rebuild. A feature that would change nothing is refused with a reason.
 
 ### Fixed
+- **New parts in the Building and Sheet Metal workspaces** begin on the Building tab and on the Sheet Metal tab.
+- **Start 2D Sketch in the command search** starts a sketch. Before, the search said that it works only in a sketch.
+- **Bolted Joint at the points of a sketch** asks for the face under the heads, and takes the one that the sketch was drawn on. Before, it ended with "Select a body first".
+- **Taking a hole out of a Bolted Joint**: A click on the edge of a hole that the joint has already takes it out, as a click on its wall does. It was added a second time.
+- **Names**: The first part that an AI program places gets its number, and Convert to Solid names the body as the model browser does.
+- **Holes that jumped to another face**: A hole, sketch or rounding on a face that an extrusion, cut, revolution, sweep or joined body had made could move to another face when the part changed its size. It now stays on its face, also in most parts from older versions.
 - **Preview of a track**: On a slow device it stayed away after the first change. A panel whose preview takes too long now says so itself, not only in the status bar.
 - **Calculators by touch**: A finger marks nothing in formulas that fit their place.
+- **Comparing parts**: Two parts that match to a few millionths of a millimeter, such as a gear and its imported copy, were shown as completely different.
+- **Messages about missing edges and faces**: When a changed size takes away an edge or a face that a later feature uses, SPARK3D says so and how to choose it again, without an internal number.
+- **Cut threads and coils**: Cutting a thread with Coil left the body unchanged in many positions, without a message. Each turn now has faces of its own where that happens.
+- **Volume and center of parts with threads**: They were off by up to 0.1%.
+- **Shell with walls that are too thick**: When walls from both sides of a thin part would meet, the message says so. Before, it blamed small details or the time.
+- **Find Features on a busy computer**: It could find nothing on parts with many crossing pipes, because one search used up the time of the others.
 - **Zoom Window in a perspective view**: A window around a part that is nearer than the middle of the model ended in an empty view.
 - **Aircraft Data**: The names under Weights were cut off at the size in which the window opens.
 - **New Circuit**: It says now that you choose where to save the circuit, and that KiCad opens with it.
+- **Welds end at the edges of their parts**: The ends of fillets and grooves follow a slanting or round edge, instead of hanging over it. A fillet on a face that is narrower than its leg is made smaller, and the panel says so.
 - **Welds in exploded views**: Welds and their symbols are hidden while the parts are apart, in the 3D view, presentations, animations, shared views and drawings. An assembly manual shows a weld in its place, after the parts that it joins.
 - **Bolted Joint in holes that are there**: The command refused the holes that were selected, and made no bolts. Joints from Fill Holes can be changed again.
 - **Draft**: Some faces that cannot lean, such as a few of a cylinder or of a part with a hole, closed the program. They are refused now.

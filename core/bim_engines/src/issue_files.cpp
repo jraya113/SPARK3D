@@ -44,7 +44,7 @@ std::string PlaceTag(const char* name, const bim::Vec3& p) {
 
 std::string Markup(const BuildingIssue& issue, bool hasView) {
     // BCF wants to know who and when.
-    const auto by = [](const std::string& author) { return author.empty() ? std::string("SPARK3D") : author; };
+    const auto by = [](const std::string& author) { return author.empty() ? std::string("Spark Designer") : author; };
     const auto at = [](const std::string& date) { return date.empty() ? bim::IssueDate() : date; };
     std::string out = kHeader;
     out += "<Markup><Topic Guid=\"" + XmlText(issue.id) + "\"";
@@ -240,7 +240,7 @@ Result<std::vector<BuildingIssue>> OpenIssues(const std::filesystem::path& file,
         }
     }
     if (issues.empty()) {
-        return Answer::Failure("The file has no issues that SPARK3D can read.");
+        return Answer::Failure("The file has no issues that Spark Designer can read.");
     }
     std::map<std::string, std::string> parts; // By their IDs in IFC
     for (const auto& part : building.Elements()) {

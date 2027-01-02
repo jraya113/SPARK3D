@@ -216,6 +216,19 @@ CommandResult DocumentSession::SetRecord(std::string_view name, std::string text
     });
 }
 
+CommandResult DocumentSession::SetRecords(std::map<std::string, std::string> texts) {
+    return ExecuteTransaction("SetRecords", [&]() -> CommandResult {
+        for (auto& [name, text] : texts) {
+            if (text.empty()) {
+                impl_->records.erase(name);
+            } else {
+                impl_->records.insert_or_assign(name, std::make_shared<const std::string>(std::move(text)));
+            }
+        }
+        return CommandResult::Success("SetRecords");
+    });
+}
+
 void DocumentSession::AllowOnlyRecord(std::string_view name) {
     impl_->onlyRecord = std::string(name);
 }

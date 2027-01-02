@@ -117,6 +117,27 @@ QMenu* DesktopWorkspace::BuildFileMenu(QWidget* parent) {
     return menu;
 }
 
+void DesktopWorkspace::AddLookChoices(QToolBar* qat) {
+    // Coupled, so that Appearance only offers finishes that the selected Material can have
+    materialCombo_ = new QComboBox(qat);
+    materialCombo_->setObjectName(QStringLiteral("materialChoice"));
+    materialCombo_->setToolTip(tr("Material of the document. It sets the mass and the finishes to choose from."));
+    materialCombo_->setMinimumWidth(90);
+    materialCombo_->setMaximumWidth(130);
+    materialCombo_->view()->setMinimumWidth(240); // Shows long names whole
+    connect(materialCombo_, &QComboBox::currentIndexChanged, this, &DesktopWorkspace::OnMaterialChanged);
+    qat->addWidget(materialCombo_);
+
+    appearanceCombo_ = new QComboBox(qat);
+    appearanceCombo_->setObjectName(QStringLiteral("appearanceChoice"));
+    appearanceCombo_->setToolTip(tr("Appearance (filtered to finishes compatible with selected Material)"));
+    appearanceCombo_->setMinimumWidth(90);
+    appearanceCombo_->setMaximumWidth(150);
+    connect(appearanceCombo_, &QComboBox::currentIndexChanged,
+            this, &DesktopWorkspace::OnAppearanceChanged);
+    qat->addWidget(appearanceCombo_);
+}
+
 void DesktopWorkspace::BuildQuickAccessToolbar() {
     auto* qat = new QToolBar(tr("Quick Access Toolbar"), this);
     qat->setObjectName(QStringLiteral("InventorQAT"));
@@ -189,24 +210,7 @@ void DesktopWorkspace::BuildQuickAccessToolbar() {
     moreButton->setMenu(moreMenu);
     qat->addSeparator();
 
-    // Coupled, so that Appearance only offers finishes that the selected Material can have
-    materialCombo_ = new QComboBox(qat);
-    materialCombo_->setObjectName(QStringLiteral("materialChoice"));
-    materialCombo_->setToolTip(tr("Material of the document. It sets the mass and the finishes to choose from."));
-    materialCombo_->setMinimumWidth(90);
-    materialCombo_->setMaximumWidth(130);
-    materialCombo_->view()->setMinimumWidth(240); // Shows long names whole
-    connect(materialCombo_, &QComboBox::currentIndexChanged, this, &DesktopWorkspace::OnMaterialChanged);
-    qat->addWidget(materialCombo_);
-
-    appearanceCombo_ = new QComboBox(qat);
-    appearanceCombo_->setObjectName(QStringLiteral("appearanceChoice"));
-    appearanceCombo_->setToolTip(tr("Appearance (filtered to finishes compatible with selected Material)"));
-    appearanceCombo_->setMinimumWidth(90);
-    appearanceCombo_->setMaximumWidth(150);
-    connect(appearanceCombo_, &QComboBox::currentIndexChanged,
-            this, &DesktopWorkspace::OnAppearanceChanged);
-    qat->addWidget(appearanceCombo_);
+    AddLookChoices(qat);
 
     RestoreMaterial({});
 
@@ -297,7 +301,7 @@ void DesktopWorkspace::ExecuteRegistryCommand(const QString& commandId) {
     ParameterDialog::RunCommand(this, [this, id]() { RunRegistryCommand(id); });
 }
 
-void DesktopWorkspace::RunRegistryCommand(const std::string& id) {
+void DesktopWorkspace::PrepareCommand(const std::string& id) {
     miniToolbar_->hide();
     // The Motion tab decides itself, as some of its commands are about what the player shows.
     if (!id.starts_with("tools.") && !id.starts_with("edit.") && !id.starts_with("file.save") && !id.starts_with("motion.")) {
@@ -309,6 +313,9 @@ void DesktopWorkspace::RunRegistryCommand(const std::string& id) {
     if (!inSketch_ || id == "sketch.cancel") {
         ForgetStart();
     }
+}
+
+const std::map<std::string, void (DesktopWorkspace::*)()>& DesktopWorkspace::CommandTable() {
     static const std::map<std::string, void (DesktopWorkspace::*)()> kCommands{
         {"file.new", &DesktopWorkspace::OnNewPart},
         {"file.new_assembly", &DesktopWorkspace::OnNewAssembly},
@@ -378,17 +385,17 @@ void DesktopWorkspace::RunRegistryCommand(const std::string& id) {
         {"tools.measure", &DesktopWorkspace::OnMeasure},
         {"select.bodies", &DesktopWorkspace::OnSelectBodies},
     };
-    static const std::map<std::string, viewport::SectionView::Kind> kSections{
-        {"tools.section", viewport::SectionView::Kind::Half},
-        {"tools.quarter_section", viewport::SectionView::Kind::Quarter},
-        {"tools.three_quarter_section", viewport::SectionView::Kind::ThreeQuarter}};
+    return kCommands;
+}
+
+bool DesktopWorkspace::RunProgramCommand(const std::string& id) {
     if (id == "ui.toggle_mode") {
         emit ModeSwitchRequested();
-        return;
+        return true;
     }
     if (id == "model.press_pull") {
         FeatureForm::RunPressPull(*this);
-        return;
+        return true;
     }
     if (id == "doc.local_update") {
         if (findChild<QToolButton*>(QStringLiteral("localUpdateButton"))->isEnabled()) {
@@ -396,14 +403,14 @@ void DesktopWorkspace::RunRegistryCommand(const std::string& id) {
         } else {
             emit StatusMessage(tr("All parts are up to date."));
         }
-        return;
+        return true;
     }
     if (id == "edit.repeat") {
         if (const auto* last = catalog_->Find(lastCommand_)) {
             emit StatusMessage(tr("Repeat %1").arg(last->label)); // Until the command says what it needs
             RunCatalogCommand(last->id);
         }
-        return;
+        return true;
     }
     if (id == "file.save") {
         // They come first, because the shown document can use them.
@@ -411,7 +418,7 @@ void DesktopWorkspace::RunRegistryCommand(const std::string& id) {
             TellChangedParts();
         }
         OnSave();
-        return;
+        return true;
     }
     if (id == "file.save_as") {
 #ifdef SPARK3D_HAS_PDM
@@ -421,57 +428,79 @@ void DesktopWorkspace::RunRegistryCommand(const std::string& id) {
 #else
         OnSaveAs();
 #endif
-        return;
+        return true;
     }
-    ClearError();
+    return false;
+}
+
+bool DesktopWorkspace::RefuseCommand(const std::string& id) {
     const bool addsParts = id == "file.import_here" || (byTouch_ && id == "file.import");
     if (atHome_ && (id == "edit.undo" || id == "edit.redo" || id == "file.import_here")) {
         Refuse(tr("Open the tab of a document first. This would change one that is not on show."));
-        return;
+        return true;
     }
     if (presentation_ && id == "asm.update") {
         OnUpdatePresentation();
-        return;
+        return true;
     }
     static const std::set<std::string> kForPresentations{"asm.explode", "asm.open_part", "asm.return"};
     if (presentation_ && !kForPresentations.contains(id) &&
         (id.starts_with("model.") || id.starts_with("sketch.") || id.starts_with("asm.") || id.starts_with("rocket.") || id.starts_with("cam.") || id.starts_with("motion.") || id.starts_with("bim.") || addsParts)) {
         Refuse(tr("A presentation cannot change its model. Choose Open Model on the Presentation tab."));
-        return;
+        return true;
     }
     if (drawingFile_ && (id.starts_with("model.") || id.starts_with("sketch.") || id.starts_with("asm.") || id.starts_with("rocket.") || id.starts_with("cam.") || id.starts_with("motion.") || id.starts_with("bim.") || addsParts)) {
         Refuse(tr("A drawing cannot change its models. Right-click a model in the browser and choose Open."));
-        return;
+        return true;
     }
+    return false;
+}
+
+bool DesktopWorkspace::RunWhileSketching(const std::string& id) {
     if (inSketch_) {
-        if (id == "edit.undo" || id == "edit.redo") { SketchUndo(id == "edit.redo"); return; }
-        if (id == "sketch.finish") { FinishAndResume(); return; }
-        if (id == "sketch.cancel") { OnCancelSketch(); return; }
+        if (id == "edit.undo" || id == "edit.redo") {
+            SketchUndo(id == "edit.redo");
+            return true;
+        }
+        if (id == "sketch.finish") {
+            FinishAndResume();
+            return true;
+        }
+        if (id == "sketch.cancel") {
+            OnCancelSketch();
+            return true;
+        }
         lastCommand_ = QString::fromStdString(id);
-        if (RunSketchCommand(id)) { return; }
+        if (RunSketchCommand(id)) {
+            return true;
+        }
         if (!id.starts_with("file.")) {
             if (OnTablet() || id.starts_with("view.") || id.starts_with("select.") || id.starts_with("tools.")) {
                 Refuse(tr("Finish the sketch first."));
-                return;
+                return true;
             }
             // As in Autodesk Inventor, a command of the model finishes the sketch and uses it.
             if (!OnFinishSketch()) {
-                return;
+                return true;
             }
         }
     }
+    return false;
+}
+
+bool DesktopWorkspace::UndoElsewhere(const std::string& id) {
     if (renderShown_ && (id == "edit.undo" || id == "edit.redo")) {
         const bool redo = id == "edit.redo";
         if (!(redo ? renderPage_->Redo() : renderPage_->Undo())) {
             emit StatusMessage(redo ? tr("There is nothing to redo in the Render tab.") : tr("There is nothing to undo in the Render tab."));
         }
-        return;
+        return true;
     }
     if (drawingShown_ && (id == "edit.undo" || id == "edit.redo")) {
         const bool redo = id == "edit.redo";
         if (!(redo ? drawing_.Redo() : drawing_.Undo())) {
             emit StatusMessage(redo ? tr("There is nothing to redo in the drawing.") : tr("There is nothing to undo in the drawing."));
-            return;
+            return true;
         }
         // Whoever takes back a wrong dimension wants to add the right one.
         const bool goesOn = drawingCanvas_->CurrentTool() == DrawingCanvas::Tool::Dimension;
@@ -480,9 +509,55 @@ void DesktopWorkspace::RunRegistryCommand(const std::string& id) {
         if (drawingFile_) {
             RefreshDrawing(); // Another model can be back.
         }
-        return;
+        return true;
     }
     if ((id == "edit.undo" || id == "edit.redo") && UndoSimulation(id == "edit.redo")) {
+        return true;
+    }
+    return false;
+}
+
+bool DesktopWorkspace::RunTabCommand(const std::string& id) {
+    if (id.starts_with("cam.")) {
+        MachiningController::Of(*this)->Run(id);
+        return true;
+    }
+#ifdef SPARK3D_HAS_MOTION
+    if (id.starts_with("motion.")) {
+        MotionController::Of(*this)->Run(id);
+        return true;
+    }
+    if (id == "asm.free_mode") {
+        FreeModeController::Of(*this)->Start();
+        return true;
+    }
+#endif
+#ifdef SPARK3D_HAS_BUILDINGS
+    if (id.starts_with("bim.")) {
+        BuildingController::Of(*this)->Run(id);
+        return true;
+    }
+#endif
+    return false;
+}
+
+void DesktopWorkspace::RunRegistryCommand(const std::string& id) {
+    PrepareCommand(id);
+    static const std::map<std::string, viewport::SectionView::Kind> kSections{
+        {"tools.section", viewport::SectionView::Kind::Half},
+        {"tools.quarter_section", viewport::SectionView::Kind::Quarter},
+        {"tools.three_quarter_section", viewport::SectionView::Kind::ThreeQuarter}};
+    if (RunProgramCommand(id)) {
+        return;
+    }
+    ClearError();
+    if (RefuseCommand(id)) {
+        return;
+    }
+    if (RunWhileSketching(id)) {
+        return;
+    }
+    if (UndoElsewhere(id)) {
         return;
     }
     if (id.starts_with("model.") || id.starts_with("asm.") || id.starts_with("tools.") || id == "select.bodies" ||
@@ -495,26 +570,9 @@ void DesktopWorkspace::RunRegistryCommand(const std::string& id) {
     if (IsWorthRepeating(id)) {
         lastCommand_ = QString::fromStdString(id);
     }
-    if (id.starts_with("cam.")) {
-        MachiningController::Of(*this)->Run(id);
+    if (RunTabCommand(id)) {
         return;
     }
-#ifdef SPARK3D_HAS_MOTION
-    if (id.starts_with("motion.")) {
-        MotionController::Of(*this)->Run(id);
-        return;
-    }
-    if (id == "asm.free_mode") {
-        FreeModeController::Of(*this)->Start();
-        return;
-    }
-#endif
-#ifdef SPARK3D_HAS_BUILDINGS
-    if (id.starts_with("bim.")) {
-        BuildingController::Of(*this)->Run(id);
-        return;
-    }
-#endif
     if (RunFeatureCommand(id)) {
         return;
     }
@@ -526,8 +584,8 @@ void DesktopWorkspace::RunRegistryCommand(const std::string& id) {
         sectionTool_->EndSection();
         return;
     }
-    const auto command = kCommands.find(id);
-    if (command == kCommands.end()) {
+    const auto command = CommandTable().find(id);
+    if (command == CommandTable().end()) {
         Refuse(id.starts_with("sketch.") ? tr("Start a sketch first.") : tr("This command is not available yet."));
         return;
     }
@@ -542,7 +600,7 @@ void DesktopWorkspace::OnNewPart() {
 
 void DesktopWorkspace::StartPart() {
     if (StartNewDocument(tr("Part%1"))) {
-        SelectRibbonTabByName(tr("3D Model"));
+        GoToTab(FirstTab());
     }
 }
 

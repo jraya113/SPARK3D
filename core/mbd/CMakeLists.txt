@@ -4,8 +4,18 @@ find_package(nlohmann_json CONFIG REQUIRED)
 add_library(spark3d_mbd STATIC
     src/advice.cpp
     src/annotations.cpp
+    src/annotation_json.cpp
+    src/annotation_views.cpp
+    src/characteristics.cpp
     src/checks.cpp
+    src/comparison.cpp
+    src/component_annotations.cpp
+    src/control_check.cpp
+    src/hole_callout.cpp
     src/part_features.cpp
+    src/product_data.cpp
+    src/qif_file.cpp
+    src/size_places.cpp
     src/sketch_sizes.cpp
     src/stack_up.cpp
     src/stack_model_sizes.cpp

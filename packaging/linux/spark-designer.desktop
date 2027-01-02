@@ -1,10 +1,10 @@
 [Desktop Entry]
 Type=Application
-Name=SPARK3D
+Name=Spark Designer
 GenericName=3D Design
 Comment=Design parts and assemblies, simulate them and draw them on paper
-Exec=/usr/bin/spark3d %f
-Icon=spark3d
+Exec=/usr/bin/spark-designer %f
+Icon=spark-designer
 Terminal=false
 Categories=Graphics;3DGraphics;Engineering;
 Keywords=CAD;CAE;3D;STEP;STL;

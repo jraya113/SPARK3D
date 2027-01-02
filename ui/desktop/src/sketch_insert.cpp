@@ -28,6 +28,7 @@
 #include <cmath>
 #include <filesystem>
 #include <memory>
+#include <optional>
 #include <set>
 #include <string>
 #include <utility>
@@ -107,6 +108,249 @@ void DesktopWorkspace::OnInsertDrawing() {
 
 #if defined(SPARK3D_HAS_ANIMATION)
 
+/// Puts the lines of a file into the sketch
+class DrawingInsertion {
+public:
+    DrawingInsertion(DesktopWorkspace& workspace, const std::filesystem::path& file, bool isSvg, bool isPdf, int page)
+        : workspace_(workspace), file_(file), isSvg_(isSvg), isPdf_(isPdf), page_(page) {}
+
+    bool Run();
+
+private:
+    struct Unit {
+        const char* name;
+        double millimeters;
+    };
+
+    bool ReadFile();
+    void AskPlace();
+    std::vector<Drawn> Chosen();
+    bool Ask();
+    bool Insert();
+
+    DesktopWorkspace& workspace_;
+    const std::filesystem::path& file_;
+    bool isSvg_;
+    bool isPdf_;
+    int page_;
+    kernel::Result<io::Sketch2DData> read_;
+    std::vector<Drawn> things_;
+    std::optional<ParameterDialog> dlg_;
+    std::vector<double> sizes_;
+    const QComboBox* units_ = nullptr;
+    QListWidget* list_ = nullptr;
+    QComboBox* place_ = nullptr;
+    const QCheckBox* construction_ = nullptr;
+};
+
+bool DrawingInsertion::Run() {
+    if (!ReadFile()) {
+        return false;
+    }
+
+    AskPlace();
+
+    if (!Ask()) {
+        return false;
+    }
+
+    if (!Insert()) {
+        return false;
+    }
+    return true;
+}
+
+bool DrawingInsertion::ReadFile() {
+    if (isPdf_) {
+        QGuiApplication::setOverrideCursor(Qt::WaitCursor);
+        const auto pages = io::IoPipeline::CountPdfPages(file_);
+        QGuiApplication::restoreOverrideCursor();
+        if (!pages) {
+            workspace_.Refuse(QString::fromStdString(pages.error));
+            return false;
+        }
+        if (pages.value > 1) {
+            ParameterDialog which(DesktopWorkspace::tr("Insert Drawing"), &workspace_);
+            const auto* number = which.AddNumber(QStringLiteral("page"), DesktopWorkspace::tr("Page:"), QString(), 1.0, 1.0, pages.value, 0);
+            which.AddNote(QStringLiteral("pages"))->setText(DesktopWorkspace::tr("%1 pages in the file").arg(pages.value));
+            if (!which.Run()) {
+                return false;
+            }
+            page_ = static_cast<int>(std::lround(number->value()));
+        }
+    }
+    QGuiApplication::setOverrideCursor(Qt::WaitCursor);
+    read_ = isPdf_   ? io::IoPipeline::ImportPdf(file_, page_)
+            : isSvg_ ? io::IoPipeline::ImportSvg(file_)
+                     : io::IoPipeline::ImportDxf(file_);
+    QGuiApplication::restoreOverrideCursor();
+    if (!read_.ok) {
+        workspace_.Refuse(QString::fromStdString(read_.error));
+        return false;
+    }
+    things_ = ThingsIn(read_.value);
+    if (things_.empty()) {
+        workspace_.Refuse(
+            isPdf_ ? DesktopWorkspace::tr(
+                         "There are no lines or curves on this page. A scanned page is a picture: use Insert Picture for it.")
+                   : DesktopWorkspace::tr("There are no lines or curves in this drawing."));
+        return false;
+    }
+    return true;
+}
+
+void DrawingInsertion::AskPlace() {
+    static constexpr std::array<Unit, 5> kUnits{{{QT_TR_NOOP("Millimeters"), 1.0},
+                                                 {QT_TR_NOOP("Centimeters"), 10.0},
+                                                 {QT_TR_NOOP("Meters"), 1000.0},
+                                                 {QT_TR_NOOP("Inches"), 25.4},
+                                                 {QT_TR_NOOP("Feet"), 304.8}}};
+    const double said = read_.value.millimetersPerUnit;
+    dlg_.emplace(DesktopWorkspace::tr("Insert Drawing"), &workspace_);
+    QStringList names;
+    if (said > 0.0) {
+        names << DesktopWorkspace::tr("As in the file");
+        sizes_.push_back(said);
+    }
+    for (const auto& unit : kUnits) {
+        names << DesktopWorkspace::tr(unit.name);
+        sizes_.push_back(unit.millimeters);
+    }
+    units_ = dlg_->AddChoice(QStringLiteral("units"), DesktopWorkspace::tr("Units of the file:"), names);
+    std::set<std::string> layers;
+    for (const auto& thing : things_) {
+        layers.insert(thing.layer);
+    }
+    if (layers.size() > 1) {
+        auto* added = dlg_->AddList(QStringLiteral("layers"), DesktopWorkspace::tr("Layers:"), false);
+        const bool hasOthers = !std::all_of(layers.begin(), layers.end(), IsOfTheSheet);
+        QStringList leftOut;
+        for (const auto& layer : layers) {
+            auto* row = new QListWidgetItem(layer.empty() ? DesktopWorkspace::tr("(no layer)") : QString::fromStdString(layer), added);
+            row->setData(Qt::UserRole, QString::fromStdString(layer));
+            const bool isLeftOut = hasOthers && IsOfTheSheet(layer);
+            row->setCheckState(isLeftOut ? Qt::Unchecked : Qt::Checked);
+            if (isLeftOut) {
+                leftOut << row->text();
+            }
+        }
+        if (!leftOut.isEmpty()) {
+            dlg_->AddNote(QStringLiteral("leftOut"))
+                ->setText(
+                    DesktopWorkspace::tr("Not checked, because they look like the border, texts or dimensions of a sheet: %1")
+                        .arg(leftOut.join(QStringLiteral(", "))));
+        }
+        list_ = added;
+    }
+    place_ = dlg_->AddChoice(QStringLiteral("place"), DesktopWorkspace::tr("Place:"),
+                             {DesktopWorkspace::tr("Corner on the center"), DesktopWorkspace::tr("Middle on the center"),
+                              DesktopWorkspace::tr("As in the file")});
+    construction_ = dlg_->AddCheck(QStringLiteral("construction"), DesktopWorkspace::tr("As construction lines"),
+                                   workspace_.sketchCanvas_->ConstructionMode());
+}
+
+std::vector<Drawn> DrawingInsertion::Chosen() {
+    std::set<std::string> on;
+    for (int i = 0; list_ && i < list_->count(); ++i) {
+        if (list_->item(i)->checkState() == Qt::Checked) {
+            on.insert(list_->item(i)->data(Qt::UserRole).toString().toStdString());
+        }
+    }
+    const double scale = sizes_[static_cast<std::size_t>(std::max(0, units_->currentIndex()))];
+    std::vector<Drawn> out;
+    for (const auto& thing : things_) {
+        if (list_ && !on.contains(thing.layer)) {
+            continue;
+        }
+        out.push_back(thing);
+        auto& curve = out.back().curve;
+        curve.radius *= scale;
+        for (auto& at : curve.points) {
+            at = {at.u * scale, at.v * (isSvg_ ? -scale : scale)};
+        }
+        if (isSvg_ && curve.kind == kernel::SketchCurveKind::Arc) {
+            std::swap(curve.points[1], curve.points[2]); // It turns the other way when it is flipped.
+        }
+    }
+    if (place_->currentIndex() != 2 && !out.empty()) {
+        const auto [low, high] = CornersOf(out);
+        const Vec2 from = place_->currentIndex() == 0 ? low : Vec2{0.5 * (low.u + high.u), 0.5 * (low.v + high.v)};
+        for (auto& thing : out) {
+            for (auto& at : thing.curve.points) {
+                at = {at.u - from.u, at.v - from.v};
+            }
+        }
+    }
+    return out;
+}
+
+bool DrawingInsertion::Ask() {
+    auto* note = dlg_->AddNote(QStringLiteral("size"));
+    const auto describe = [&]() {
+        const auto now = Chosen();
+        const auto [low, high] = CornersOf(now);
+        note->setText(now.empty() ? QString()
+                                  : DesktopWorkspace::tr("%1 by %2")
+                                        .arg(viewport::LengthText(high.u - low.u, workspace_.DesktopWorkspace::Unit(), 2),
+                                             viewport::LengthText(high.v - low.v, workspace_.DesktopWorkspace::Unit(), 2)));
+    };
+    describe();
+    QObject::connect(units_, &QComboBox::currentIndexChanged, &(*dlg_), describe);
+    if (list_) {
+        QObject::connect(list_, &QListWidget::itemChanged, &(*dlg_), describe);
+    }
+    dlg_->SetCheck([&]() {
+        const auto now = Chosen();
+        if (now.empty()) {
+            return DesktopWorkspace::tr("Choose at least one layer.");
+        }
+        const auto [low, high] = CornersOf(now);
+        const double far = std::max({std::abs(low.u), std::abs(low.v), std::abs(high.u), std::abs(high.v)});
+        return far < kReach ? QString()
+                            : DesktopWorkspace::tr(
+                                  "The drawing would reach more than 100 m from the center point. Choose another unit or place.");
+    });
+    if (!dlg_->Run()) {
+        return false;
+    }
+    return true;
+}
+
+bool DrawingInsertion::Insert() {
+    std::vector<kernel::ProfileCurve> curves;
+    std::vector<Vec2> points;
+    for (auto& thing : Chosen()) {
+        if (thing.curve.points.size() == 1 && thing.curve.kind == kernel::SketchCurveKind::Line) {
+            points.push_back(thing.curve.points.front());
+        } else {
+            curves.push_back(std::move(thing.curve));
+        }
+    }
+    bool fixed = false;
+    QGuiApplication::setOverrideCursor(Qt::WaitCursor);
+    const auto error = workspace_.sketchCanvas_->Editor().Insert(curves, points, construction_->isChecked(), &fixed);
+    QGuiApplication::restoreOverrideCursor();
+    if (!workspace_.EditedSketch(error, DesktopWorkspace::tr("Inserted the drawing."))) {
+        return false;
+    }
+    workspace_.sketchCanvas_->FitAll();
+    QStringList left;
+    for (const auto& [type, count] : read_.value.skipped) {
+        left << DesktopWorkspace::tr("%1 × %2").arg(count).arg(QString::fromStdString(type));
+    }
+    QStringList remarks;
+    if (fixed) {
+        remarks << DesktopWorkspace::tr("The drawing has too many circles and arcs to move, so it is fixed in place.");
+    }
+    if (!left.isEmpty()) {
+        remarks << DesktopWorkspace::tr("Left out, because a sketch cannot hold them: %1.").arg(left.join(QStringLiteral(", ")));
+    }
+    if (!remarks.isEmpty()) {
+        workspace_.Refuse(remarks.join(QLatin1Char(' ')));
+    }
+    return true;
+}
+
 bool DesktopWorkspace::InsertDrawing(const QString& path) {
     if (!inSketch_) {
         Refuse(tr("Open a sketch first."));
@@ -116,180 +360,7 @@ bool DesktopWorkspace::InsertDrawing(const QString& path) {
     const bool isSvg = path.endsWith(QStringLiteral(".svg"), Qt::CaseInsensitive);
     const bool isPdf = path.endsWith(QStringLiteral(".pdf"), Qt::CaseInsensitive);
     int page = 1;
-    if (isPdf) {
-        QGuiApplication::setOverrideCursor(Qt::WaitCursor);
-        const auto pages = io::IoPipeline::CountPdfPages(file);
-        QGuiApplication::restoreOverrideCursor();
-        if (!pages) {
-            Refuse(QString::fromStdString(pages.error));
-            return false;
-        }
-        if (pages.value > 1) {
-            ParameterDialog which(tr("Insert Drawing"), this);
-            const auto* number = which.AddNumber(QStringLiteral("page"), tr("Page:"), QString(), 1.0, 1.0, pages.value, 0);
-            which.AddNote(QStringLiteral("pages"))->setText(tr("%1 pages in the file").arg(pages.value));
-            if (!which.Run()) {
-                return false;
-            }
-            page = static_cast<int>(std::lround(number->value()));
-        }
-    }
-    QGuiApplication::setOverrideCursor(Qt::WaitCursor);
-    const auto read = isPdf   ? io::IoPipeline::ImportPdf(file, page)
-                      : isSvg ? io::IoPipeline::ImportSvg(file)
-                              : io::IoPipeline::ImportDxf(file);
-    QGuiApplication::restoreOverrideCursor();
-    if (!read.ok) {
-        Refuse(QString::fromStdString(read.error));
-        return false;
-    }
-    const auto things = ThingsIn(read.value);
-    if (things.empty()) {
-        Refuse(isPdf ? tr("There are no lines or curves on this page. A scanned page is a picture: use Insert Picture for it.")
-                     : tr("There are no lines or curves in this drawing."));
-        return false;
-    }
-
-    struct Unit {
-        const char* name;
-        double millimeters;
-    };
-    static constexpr std::array<Unit, 5> kUnits{{{QT_TR_NOOP("Millimeters"), 1.0},
-                                                 {QT_TR_NOOP("Centimeters"), 10.0},
-                                                 {QT_TR_NOOP("Meters"), 1000.0},
-                                                 {QT_TR_NOOP("Inches"), 25.4},
-                                                 {QT_TR_NOOP("Feet"), 304.8}}};
-    const double said = read.value.millimetersPerUnit;
-    ParameterDialog dlg(tr("Insert Drawing"), this);
-    QStringList names;
-    std::vector<double> sizes;
-    if (said > 0.0) {
-        names << tr("As in the file");
-        sizes.push_back(said);
-    }
-    for (const auto& unit : kUnits) {
-        names << tr(unit.name);
-        sizes.push_back(unit.millimeters);
-    }
-    const auto* units = dlg.AddChoice(QStringLiteral("units"), tr("Units of the file:"), names);
-    std::set<std::string> layers;
-    for (const auto& thing : things) {
-        layers.insert(thing.layer);
-    }
-    const QListWidget* list = nullptr;
-    if (layers.size() > 1) {
-        auto* added = dlg.AddList(QStringLiteral("layers"), tr("Layers:"), false);
-        const bool hasOthers = !std::all_of(layers.begin(), layers.end(), IsOfTheSheet);
-        QStringList leftOut;
-        for (const auto& layer : layers) {
-            auto* row = new QListWidgetItem(layer.empty() ? tr("(no layer)") : QString::fromStdString(layer), added);
-            row->setData(Qt::UserRole, QString::fromStdString(layer));
-            const bool isLeftOut = hasOthers && IsOfTheSheet(layer);
-            row->setCheckState(isLeftOut ? Qt::Unchecked : Qt::Checked);
-            if (isLeftOut) {
-                leftOut << row->text();
-            }
-        }
-        if (!leftOut.isEmpty()) {
-            dlg.AddNote(QStringLiteral("leftOut"))->setText(tr("Not checked, because they look like the border, texts or dimensions of a sheet: %1").arg(leftOut.join(QStringLiteral(", "))));
-        }
-        list = added;
-    }
-    auto* place = dlg.AddChoice(QStringLiteral("place"), tr("Place:"),
-                                {tr("Corner on the center"), tr("Middle on the center"), tr("As in the file")});
-    const auto* construction = dlg.AddCheck(QStringLiteral("construction"), tr("As construction lines"), sketchCanvas_->ConstructionMode());
-
-    const auto chosen = [&]() {
-        std::set<std::string> on;
-        for (int i = 0; list && i < list->count(); ++i) {
-            if (list->item(i)->checkState() == Qt::Checked) {
-                on.insert(list->item(i)->data(Qt::UserRole).toString().toStdString());
-            }
-        }
-        const double scale = sizes[static_cast<std::size_t>(std::max(0, units->currentIndex()))];
-        std::vector<Drawn> out;
-        for (const auto& thing : things) {
-            if (list && !on.contains(thing.layer)) {
-                continue;
-            }
-            out.push_back(thing);
-            auto& curve = out.back().curve;
-            curve.radius *= scale;
-            for (auto& at : curve.points) {
-                at = {at.u * scale, at.v * (isSvg ? -scale : scale)};
-            }
-            if (isSvg && curve.kind == kernel::SketchCurveKind::Arc) {
-                std::swap(curve.points[1], curve.points[2]); // It turns the other way when it is flipped.
-            }
-        }
-        if (place->currentIndex() != 2 && !out.empty()) {
-            const auto [low, high] = CornersOf(out);
-            const Vec2 from = place->currentIndex() == 0 ? low : Vec2{0.5 * (low.u + high.u), 0.5 * (low.v + high.v)};
-            for (auto& thing : out) {
-                for (auto& at : thing.curve.points) {
-                    at = {at.u - from.u, at.v - from.v};
-                }
-            }
-        }
-        return out;
-    };
-    auto* note = dlg.AddNote(QStringLiteral("size"));
-    const auto describe = [&]() {
-        const auto now = chosen();
-        const auto [low, high] = CornersOf(now);
-        note->setText(now.empty() ? QString()
-                                  : tr("%1 by %2").arg(viewport::LengthText(high.u - low.u, DesktopWorkspace::Unit(), 2), viewport::LengthText(high.v - low.v, DesktopWorkspace::Unit(), 2)));
-    };
-    describe();
-    connect(units, &QComboBox::currentIndexChanged, &dlg, describe);
-    if (list) {
-        connect(list, &QListWidget::itemChanged, &dlg, describe);
-    }
-    dlg.SetCheck([&]() {
-        const auto now = chosen();
-        if (now.empty()) {
-            return tr("Choose at least one layer.");
-        }
-        const auto [low, high] = CornersOf(now);
-        const double far = std::max({std::abs(low.u), std::abs(low.v), std::abs(high.u), std::abs(high.v)});
-        return far < kReach ? QString() : tr("The drawing would reach more than 100 m from the center point. Choose another unit or place.");
-    });
-    if (!dlg.Run()) {
-        return false;
-    }
-
-    std::vector<kernel::ProfileCurve> curves;
-    std::vector<Vec2> points;
-    for (auto& thing : chosen()) {
-        if (thing.curve.points.size() == 1 && thing.curve.kind == kernel::SketchCurveKind::Line) {
-            points.push_back(thing.curve.points.front());
-        } else {
-            curves.push_back(std::move(thing.curve));
-        }
-    }
-    bool fixed = false;
-    QGuiApplication::setOverrideCursor(Qt::WaitCursor);
-    const auto error = sketchCanvas_->Editor().Insert(curves, points, construction->isChecked(), &fixed);
-    QGuiApplication::restoreOverrideCursor();
-    if (!EditedSketch(error, tr("Inserted the drawing."))) {
-        return false;
-    }
-    sketchCanvas_->FitAll();
-    QStringList left;
-    for (const auto& [type, count] : read.value.skipped) {
-        left << tr("%1 × %2").arg(count).arg(QString::fromStdString(type));
-    }
-    QStringList remarks;
-    if (fixed) {
-        remarks << tr("The drawing has too many circles and arcs to move, so it is fixed in place.");
-    }
-    if (!left.isEmpty()) {
-        remarks << tr("Left out, because a sketch cannot hold them: %1.").arg(left.join(QStringLiteral(", ")));
-    }
-    if (!remarks.isEmpty()) {
-        Refuse(remarks.join(QLatin1Char(' ')));
-    }
-    return true;
+    return DrawingInsertion(*this, file, isSvg, isPdf, page).Run();
 }
 
 #else

@@ -36,7 +36,7 @@ kernel::Vec3 JsonToVec3(const json& j) {
 PresentationDocument JsonToDoc(const json& j) {
     PresentationDocument doc;
     doc.id = j.value("id", "pres_1");
-    doc.title = j.value("title", "SPARK3D Assembly Work Instructions");
+    doc.title = j.value("title", "Spark Designer Assembly Work Instructions");
     doc.revision = j.value("revision", "A");
 
     if (j.contains("partCatalog")) {
@@ -132,6 +132,90 @@ PresentationDocument JsonToDoc(const json& j) {
 
 } // namespace
 
+namespace {
+
+void StepToJson(const BuildStep& s, json& steps) {
+    json sj;
+    sj["id"] = s.id;
+    sj["orderIndex"] = s.orderIndex;
+    sj["title"] = s.title;
+    sj["instructionText"] = s.instructionText;
+    sj["durationSec"] = s.durationSec;
+    sj["camera"] = {
+        {"position", s.camera.position},
+        {"focalPoint", s.camera.focalPoint},
+        {"viewUp", s.camera.viewUp},
+    };
+
+    json pstates = json::array();
+    for (const auto& ps : s.partStates) {
+        json path = json::array();
+        for (const auto& k : ps.transformPath) {
+            path.push_back({
+                {"timeSec", k.timeSec},
+                {"translation", Vec3ToJson(k.translation)},
+                {"rotationDeg", Vec3ToJson(k.rotationDeg)},
+            });
+        }
+        pstates.push_back({
+            {"partId", ps.partId},
+            {"visible", ps.visible},
+            {"explosionDirection", Vec3ToJson(ps.explosionDirection)},
+            {"explosionDistance", ps.explosionDistance},
+            {"transformPath", path},
+        });
+    }
+    sj["partStates"] = pstates;
+
+    json callouts = json::array();
+    for (const auto& c : s.callouts) {
+        callouts.push_back({
+            {"id", c.id},
+            {"partId", c.partId},
+            {"anchor", Vec3ToJson(c.anchor)},
+            {"arrowTip", Vec3ToJson(c.arrowTip)},
+            {"label", c.label},
+        });
+    }
+    sj["callouts"] = callouts;
+
+    json torques = json::array();
+    for (const auto& t : s.torqueSpecs) {
+        torques.push_back({
+            {"fastenerId", t.fastenerId},
+            {"valueNm", t.valueNm},
+            {"tolerancePct", t.tolerancePct},
+            {"note", t.note},
+        });
+    }
+    sj["torqueSpecs"] = torques;
+
+    json tools = json::array();
+    for (const auto& t : s.tools) {
+        tools.push_back({
+            {"id", t.id},
+            {"name", t.name},
+            {"sizeOrRating", t.sizeOrRating},
+            {"isFixture", t.isFixture},
+        });
+    }
+    sj["tools"] = tools;
+
+    json cons = json::array();
+    for (const auto& c : s.consumables) {
+        cons.push_back({
+            {"id", c.id},
+            {"name", c.name},
+            {"quantity", c.quantity},
+        });
+    }
+    sj["consumables"] = cons;
+
+    steps.push_back(sj);
+}
+
+} // namespace
+
 json DocToJson(const PresentationDocument& doc) {
     json j;
     j["id"] = doc.id;
@@ -152,83 +236,7 @@ json DocToJson(const PresentationDocument& doc) {
 
     json steps = json::array();
     for (const auto& s : doc.steps) {
-        json sj;
-        sj["id"] = s.id;
-        sj["orderIndex"] = s.orderIndex;
-        sj["title"] = s.title;
-        sj["instructionText"] = s.instructionText;
-        sj["durationSec"] = s.durationSec;
-        sj["camera"] = {
-            {"position", s.camera.position},
-            {"focalPoint", s.camera.focalPoint},
-            {"viewUp", s.camera.viewUp},
-        };
-
-        json pstates = json::array();
-        for (const auto& ps : s.partStates) {
-            json path = json::array();
-            for (const auto& k : ps.transformPath) {
-                path.push_back({
-                    {"timeSec", k.timeSec},
-                    {"translation", Vec3ToJson(k.translation)},
-                    {"rotationDeg", Vec3ToJson(k.rotationDeg)},
-                });
-            }
-            pstates.push_back({
-                {"partId", ps.partId},
-                {"visible", ps.visible},
-                {"explosionDirection", Vec3ToJson(ps.explosionDirection)},
-                {"explosionDistance", ps.explosionDistance},
-                {"transformPath", path},
-            });
-        }
-        sj["partStates"] = pstates;
-
-        json callouts = json::array();
-        for (const auto& c : s.callouts) {
-            callouts.push_back({
-                {"id", c.id},
-                {"partId", c.partId},
-                {"anchor", Vec3ToJson(c.anchor)},
-                {"arrowTip", Vec3ToJson(c.arrowTip)},
-                {"label", c.label},
-            });
-        }
-        sj["callouts"] = callouts;
-
-        json torques = json::array();
-        for (const auto& t : s.torqueSpecs) {
-            torques.push_back({
-                {"fastenerId", t.fastenerId},
-                {"valueNm", t.valueNm},
-                {"tolerancePct", t.tolerancePct},
-                {"note", t.note},
-            });
-        }
-        sj["torqueSpecs"] = torques;
-
-        json tools = json::array();
-        for (const auto& t : s.tools) {
-            tools.push_back({
-                {"id", t.id},
-                {"name", t.name},
-                {"sizeOrRating", t.sizeOrRating},
-                {"isFixture", t.isFixture},
-            });
-        }
-        sj["tools"] = tools;
-
-        json cons = json::array();
-        for (const auto& c : s.consumables) {
-            cons.push_back({
-                {"id", c.id},
-                {"name", c.name},
-                {"quantity", c.quantity},
-            });
-        }
-        sj["consumables"] = cons;
-
-        steps.push_back(sj);
+        StepToJson(s, steps);
     }
     j["steps"] = steps;
     return j;

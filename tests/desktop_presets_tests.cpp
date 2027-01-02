@@ -103,6 +103,27 @@ TEST_F(DesktopPresetsTest, ATradeHidesItsTabsAndKeepsTheCommands) {
     EXPECT_EQ(Tabs(), all);
 }
 
+TEST_F(DesktopPresetsTest, ANewPartBeginsOnTheTabOfItsTrade) {
+    workspace.show();
+    const auto now = [this]() { return Ribbon().tabText(Ribbon().currentIndex()); };
+    Presets().Choose(shell::Trade::SheetMetal, shell::Level::Expert);
+    Run("file.new");
+    EXPECT_EQ(now(), QStringLiteral("Sheet Metal"));
+#ifdef SPARK3D_HAS_BUILDINGS
+    Presets().Choose(shell::Trade::Building, shell::Level::Expert);
+    Run("file.new");
+    EXPECT_EQ(now(), QStringLiteral("Building"));
+    EXPECT_TRUE(Tabs().contains(QStringLiteral("Building")));
+    // The tab can be closed like in every other workspace.
+    Ribbon().currentWidget()->findChild<QToolButton*>(QStringLiteral("finishEnvironmentButton"))->click();
+    EXPECT_EQ(now(), QStringLiteral("3D Model"));
+    EXPECT_FALSE(Tabs().contains(QStringLiteral("Building")));
+#endif
+    Presets().Choose(shell::Trade::General, shell::Level::Expert);
+    Run("file.new");
+    EXPECT_EQ(now(), QStringLiteral("3D Model"));
+}
+
 TEST_F(DesktopPresetsTest, SimpleShowsTheUsualCommandsOnly) {
     workspace.show();
     Presets().Choose(shell::Trade::General, shell::Level::Simple);

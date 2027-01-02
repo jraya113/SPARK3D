@@ -1,5 +1,7 @@
 #include "manual_source.hpp"
 
+#include "spark3d/package/instruction_program.hpp"
+
 #include <QFile>
 #include <QRegularExpression>
 #include <QSet>
@@ -16,13 +18,14 @@ QString ReadPage(const QString& path) {
 
 QString ReadOwnPage(const char* name) { return ReadPage(QStringLiteral(":/spark3d/ui/help/") + QLatin1String(name)); }
 
-/// "{app}" is the name of the program, and "{either:A|B}" is B in Spark Vault and A in the others, which have the same
+/// "{instructor}" is the name of the program for work instructions, "{app}" that of the running one, and "{either:A|B}" is B in Spark Vault and A in the others, which have the same
 /// window.
 QString ForProgram(QString text, Program program) {
+    text.replace(QLatin1String("{instructor}"), QLatin1String(package::kInstructionProgram));
     static const QRegularExpression kEither(QStringLiteral("\\{either:([^|{}]*)\\|([^{}]*)\\}"));
     text.replace(kEither, program == Program::SparkVault ? QStringLiteral("\\2") : QStringLiteral("\\1"));
-    text.replace(QLatin1String("{designer}"), QLatin1String("SPARK3D")); // Also where the wording names another program
-    return text.replace(QLatin1String("{app}"), program == Program::Spark3d ? QStringLiteral("SPARK3D") : ProgramName());
+    text.replace(QLatin1String("{designer}"), QLatin1String("Spark Designer")); // Also where the wording names another program
+    return text.replace(QLatin1String("{app}"), program == Program::Spark3d ? QStringLiteral("Spark Designer") : ProgramName());
 }
 
 /// The heading with this id and what follows it, up to the next heading. A whole chapter goes up to the next heading of

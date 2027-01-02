@@ -315,61 +315,102 @@ Result<std::vector<TubeFacts>> DescribePipe(const std::vector<FrameLine>& lines,
     return DescribePipe(lines, spec);
 }
 
-Result<PipeRoute> MakePipe(const std::vector<FrameLine>& input, const PipeSpec& spec) {
+namespace {
+
+/// Makes the pieces of a pipe along lines
+class PipeMaking {
+public:
+    PipeMaking(const std::vector<FrameLine>& input, const PipeSpec& spec) : input_(input), spec_(spec) {}
+
+    Result<PipeRoute> Run();
+
+private:
     using Out = Result<PipeRoute>;
-    std::string error = CheckSize(spec.outer, spec.wall, spec.bendRadius);
-    if (error.empty() && spec.branch) {
-        error = CheckSize(spec.branch->outer, spec.branch->wall, spec.branch->bendRadius);
+
+    std::string ReadRuns();
+    std::string BendRuns();
+    std::string AddPieces();
+
+    const std::vector<FrameLine>& input_;
+    const PipeSpec& spec_;
+    std::string error_;
+    Network net_;
+    std::vector<route::Run> runs_;
+    PipeRoute route_;
+    std::vector<Line> lines_;
+    std::vector<PipePart> ends_;
+};
+
+Result<PipeRoute> PipeMaking::Run() {
+    error_ = CheckSize(spec_.outer, spec_.wall, spec_.bendRadius);
+    if (error_.empty() && spec_.branch) {
+        error_ = CheckSize(spec_.branch->outer, spec_.branch->wall, spec_.branch->bendRadius);
     }
-    if (!error.empty()) {
-        return Out::Failure(error);
+    if (!error_.empty()) {
+        return Out::Failure(error_);
     }
-    if (input.empty()) {
+    if (input_.empty()) {
         return Out::Failure("Select the lines of the route");
     }
-    const Network net = Connect(input);
-    const auto runs = Runs(net, true);
-    PipeRoute route;
-    std::vector<Line> lines;
-    for (const auto& run : runs) {
-        Line line;
-        line.branch = spec.branch && IsBranch(net, run);
-        line.outer = line.branch ? spec.branch->outer : spec.outer;
-        line.wall = line.branch ? spec.branch->wall : spec.wall;
-        const auto pieces = PiecesOf(run, BendOf(spec, line.branch));
-        if (!pieces) {
-            return Out::Failure(pieces.error);
-        }
-        route.tubes.push_back(FactsOf(pieces.value));
-        for (const auto& piece : pieces.value) {
-            line.parts.push_back({piece, 0.0, 0.0, {}, {}, {}, {}});
-        }
-        lines.push_back(std::move(line));
-    }
-    for (std::size_t n = 0; n < net.nodes.size(); ++n) {
-        if (net.at[n].size() > 2) {
-            error = FitBranches(net, n, runs, lines, spec);
-            if (!error.empty()) {
-                return Out::Failure(error);
-            }
-        }
+    net_ = Connect(input_);
+    runs_ = Runs(net_, true);
+    if (const std::string problem = ReadRuns(); !problem.empty()) {
+        return Out::Failure(problem);
     }
 
     // What closes the open ends. Each takes its length from the pipe behind it.
-    std::vector<PipePart> ends;
-    for (std::size_t r = 0; r < runs.size(); ++r) {
+    if (const std::string problem = BendRuns(); !problem.empty()) {
+        return Out::Failure(problem);
+    }
+
+    if (const std::string problem = AddPieces(); !problem.empty()) {
+        return Out::Failure(problem);
+    }
+    std::ranges::move(ends_, std::back_inserter(route_.parts));
+    return Out::Success(std::move(route_));
+}
+
+std::string PipeMaking::ReadRuns() {
+    for (const auto& run : runs_) {
+        Line line;
+        line.branch = spec_.branch && IsBranch(net_, run);
+        line.outer = line.branch ? spec_.branch->outer : spec_.outer;
+        line.wall = line.branch ? spec_.branch->wall : spec_.wall;
+        const auto pieces = PiecesOf(run, BendOf(spec_, line.branch));
+        if (!pieces) {
+            return pieces.error;
+        }
+        route_.tubes.push_back(FactsOf(pieces.value));
+        for (const auto& piece : pieces.value) {
+            line.parts.push_back({piece, 0.0, 0.0, {}, {}, {}, {}});
+        }
+        lines_.push_back(std::move(line));
+    }
+    for (std::size_t n = 0; n < net_.nodes.size(); ++n) {
+        if (net_.at[n].size() > 2) {
+            error_ = FitBranches(net_, n, runs_, lines_, spec_);
+            if (!error_.empty()) {
+                return error_;
+            }
+        }
+    }
+    return {};
+}
+
+std::string PipeMaking::BendRuns() {
+    for (std::size_t r = 0; r < runs_.size(); ++r) {
         for (const bool atStart : {true, false}) {
-            const std::size_t node = atStart ? runs[r].first : runs[r].last;
-            const Line& line = lines[r];
-            const FlangeSize& flange = line.branch ? spec.branch->flange : spec.flange;
-            const double cap = line.branch ? spec.branch->cap : spec.cap;
-            const bool reduces = spec.reducer && spec.reducer->outer < line.outer - 1.0e-6;
-            if (runs[r].closed || net.at[node].size() != 1 || line.parts.empty() ||
+            const std::size_t node = atStart ? runs_[r].first : runs_[r].last;
+            const Line& line = lines_[r];
+            const FlangeSize& flange = line.branch ? spec_.branch->flange : spec_.flange;
+            const double cap = line.branch ? spec_.branch->cap : spec_.cap;
+            const bool reduces = spec_.reducer && spec_.reducer->outer < line.outer - 1.0e-6;
+            if (runs_[r].closed || net_.at[node].size() != 1 || line.parts.empty() ||
                 (flange.bolts == 0 && cap <= 0.0 && !reduces)) {
                 continue;
             }
-            const Vec3& at = net.nodes[node];
-            const Vec3 out = Minus({}, net.Leaving(net.at[node].front()));
+            const Vec3& at = net_.nodes[node];
+            const Vec3 out = Minus({}, net_.Leaving(net_.at[node].front()));
             PipePart part;
             part.branch = line.branch;
             Result<Shape> shape;
@@ -383,43 +424,46 @@ Result<PipeRoute> MakePipe(const std::vector<FrameLine>& input, const PipeSpec& 
                 shape = MakeCap(line.outer, line.wall, length, at, out);
             } else {
                 part.kind = PipePart::Kind::Reducer;
-                ReducerSize size = *spec.reducer;
-                size.length = line.branch ? spec.branch->reducerLength : size.length;
+                ReducerSize size = *spec_.reducer;
+                size.length = line.branch ? spec_.branch->reducerLength : size.length;
                 length = size.length;
                 shape = MakeReducer(line.outer, line.wall, size, at, out);
             }
             if (!shape) {
-                return Out::Failure(shape.error);
+                return shape.error;
             }
             part.shape = std::move(shape.value);
-            ends.push_back(std::move(part));
-            Part& behind = atStart ? lines[r].parts.front() : lines[r].parts.back();
+            ends_.push_back(std::move(part));
+            Part& behind = atStart ? lines_[r].parts.front() : lines_[r].parts.back();
             if (length > 0.0 && behind.piece.bend) {
-                return Out::Failure("A cap or a reducer needs a straight end of the pipe");
+                return "A cap or a reducer needs a straight end of the pipe";
             }
             (atStart ? behind.before : behind.after) = length;
         }
     }
+    return {};
+}
 
-    for (std::size_t r = 0; r < lines.size(); ++r) {
+std::string PipeMaking::AddPieces() {
+    for (std::size_t r = 0; r < lines_.size(); ++r) {
         std::vector<PipePart> parts;
-        for (const auto& part : lines[r].parts) {
+        for (const auto& part : lines_[r].parts) {
             if (!part.piece.bend) {
-                error = BuildStraight(part, lines[r], spec, parts);
-                if (!error.empty()) {
-                    return Out::Failure(error);
+                error_ = BuildStraight(part, lines_[r], spec_, parts);
+                if (!error_.empty()) {
+                    return error_;
                 }
                 continue;
             }
-            auto shape = Sweep(part.piece, lines[r].outer, lines[r].outer - 2.0 * lines[r].wall);
+            auto shape = Sweep(part.piece, lines_[r].outer, lines_[r].outer - 2.0 * lines_[r].wall);
             if (!shape) {
-                return Out::Failure(shape.error);
+                return shape.error;
             }
             parts.push_back({PipePart::Kind::Elbow, std::move(shape.value), part.piece.length,
-                             part.piece.angle * kDegrees, lines[r].branch});
+                             part.piece.angle * kDegrees, lines_[r].branch});
         }
-        if (spec.pieces) {
-            std::ranges::move(parts, std::back_inserter(route.parts));
+        if (spec_.pieces) {
+            std::ranges::move(parts, std::back_inserter(route_.parts));
             continue;
         }
         std::vector<Shape> shapes;
@@ -428,15 +472,20 @@ Result<PipeRoute> MakePipe(const std::vector<FrameLine>& input, const PipeSpec& 
         }
         const auto tube = shapes.size() == 1 ? Result<Shape>::Success(shapes.front()) : kernel::UniteSolids(shapes);
         if (!tube) {
-            return Out::Failure(tube.error);
+            return tube.error;
         }
         if (KernelAdapter::Validate(tube.value).solidCount != 1) {
-            return Out::Failure("The route could not be joined into one tube");
+            return "The route could not be joined into one tube";
         }
-        route.parts.push_back({PipePart::Kind::Tube, tube.value, route.tubes[r].length, 0.0, false});
+        route_.parts.push_back({PipePart::Kind::Tube, tube.value, route_.tubes[r].length, 0.0, false});
     }
-    std::ranges::move(ends, std::back_inserter(route.parts));
-    return Out::Success(std::move(route));
+    return {};
+}
+
+} // namespace
+
+Result<PipeRoute> MakePipe(const std::vector<FrameLine>& input, const PipeSpec& spec) {
+    return PipeMaking(input, spec).Run();
 }
 
 } // namespace spark3d::generators

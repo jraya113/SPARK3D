@@ -13,6 +13,7 @@
 #include <limits>
 #include <map>
 #include <numbers>
+#include <optional>
 #include <utility>
 #include <vector>
 
@@ -228,292 +229,374 @@ void AddSurface(meshing::VolumeMesh& mesh, const kernel::Triangles& surface, dou
 
 } // namespace
 
-kernel::Result<StudyResult> RunCooling(const RunRequest& request) {
+namespace {
+
+/// Runs a study of cooling by moving air
+class CoolingRun {
+public:
+    explicit CoolingRun(const RunRequest& request) : request_(request) {}
+
+    kernel::Result<StudyResult> Run();
+
+private:
     using Out = kernel::Result<StudyResult>;
-    const auto started = std::chrono::steady_clock::now();
-    const auto stage = [&request](RunStage s) {
-        if (request.onStage) {
-            request.onStage(s);
-        }
+
+    struct Spot {
+        int loadId = 0;
+        std::vector<std::size_t> cells;
     };
-    const Study& study = request.study;
-    if (auto missing = MissingInput(study); !missing.empty()) {
+
+    void Stage(RunStage s);
+    std::string Name(std::size_t part);
+    std::size_t PartOf(const std::string& id);
+    void ReadConditions();
+    std::string DivideSpace();
+    std::string FillCells();
+    std::string PlaceLoads();
+    kernel::Result<StudyResult> ReadResults();
+
+    const RunRequest& request_;
+    std::chrono::steady_clock::time_point started_;
+    const Study* study_ = nullptr;
+    std::vector<std::string> bodies_;
+    std::vector<kernel::Shape> shapes_;
+    Vec3 wind_;
+    CoolingGridOptions options_;
+    std::size_t upAxis_ = 0;
+    bool upward_ = false;
+    double fanReynolds_ = 0.0;
+    double kelvin_ = 0.0;
+    double density_ = 0.0;
+    double viscosity_ = 0.0;
+    StudyResult result_;
+    CoolingGrid made_;
+    AirProblem problem_;
+    std::optional<Boxes> boxes_;
+    double size_ = 0.0; // mm, of all parts
+    std::vector<std::vector<std::size_t>> cells_;
+    CoolingResult cooling_;
+    std::vector<Spot> spots_;
+    AirSolution solved_;
+};
+
+kernel::Result<StudyResult> CoolingRun::Run() {
+    started_ = std::chrono::steady_clock::now();
+    study_ = &request_.study;
+    if (auto missing = MissingInput((*study_)); !missing.empty()) {
         return Out::Failure(std::move(missing));
     }
-    const auto bodies = BodiesOf(study);
-    if (request.others.size() + 1 != bodies.size()) {
+    bodies_ = BodiesOf((*study_));
+    if (request_.others.size() + 1 != bodies_.size()) {
         return Out::Failure("A body of the study has no shape");
     }
-    stage(RunStage::Meshing);
-    std::vector<kernel::Shape> shapes{request.shape};
-    shapes.insert(shapes.end(), request.others.begin(), request.others.end());
-    const auto name = [&](std::size_t part) { return part < request.names.size() ? request.names[part] : bodies[part]; };
-    const auto partOf = [&bodies](const std::string& id) { return static_cast<std::size_t>(std::ranges::find(bodies, id) - bodies.begin()); };
+    Stage(RunStage::Meshing);
+    shapes_ = std::vector<kernel::Shape>{request_.shape};
+    shapes_.insert(shapes_.end(), request_.others.begin(), request_.others.end());
 
-    // Room for the air that comes, leaves and rises
-    Vec3 wind;
-    CoolingGridOptions options;
-    options.size = study.elementSize;
-    const std::size_t upAxis = MainAxis(study.air.up);
-    const bool upward = Values(study.air.up)[upAxis] > 0.0;
-    for (std::size_t a = 0; a < 3; ++a) {
-        options.margin[a] = {0.35, 0.35};
+    ReadConditions();
+    if (const std::string problem = DivideSpace(); !problem.empty()) {
+        return Out::Failure(problem);
     }
-    options.margin[upAxis] = upward ? std::array{0.35, 0.8} : std::array{0.8, 0.35};
-    double fanReynolds = 0.0;
-    const double kelvin = study.air.celsius + kZero;
-    const double density = constants::kSeaLevelPressure / (constants::kRoundedDryAirGasConstant * kelvin);
-    const double viscosity = 1.716e-5 * std::pow(kelvin / kZero, 1.5) * (kZero + 110.4) / (kelvin + 110.4); // Sutherland's law
-    for (const auto& load : study.loads) {
+    if (request_.cancel && request_.cancel->load()) {
+        return Out::Failure({});
+    }
+
+    cells_ = std::vector<std::vector<std::size_t>>(bodies_.size());
+    for (std::size_t cell = 0; cell < problem_.grid.solid.size(); ++cell) {
+        if (const int part = problem_.grid.solid[cell]; part >= 0) {
+            cells_[static_cast<std::size_t>(part)].push_back(cell);
+        }
+    }
+    if (const std::string problem = FillCells(); !problem.empty()) {
+        return Out::Failure(problem);
+    }
+
+    // Heat and fans
+    problem_.heat.assign(problem_.grid.Cells(), 0.0);
+    for (std::size_t p = 0; p < bodies_.size(); ++p) {
+        cooling_.parts.push_back({bodies_[p], Name(p), 0.0, 0.0, 0.0});
+    }
+    if (const std::string problem = PlaceLoads(); !problem.empty()) {
+        return Out::Failure(problem);
+    }
+
+    Stage(RunStage::Solving);
+    solved_ = SolveAir(problem_);
+    if (solved_.temperature.empty()) {
+        return Out::Failure({}); // Cancelled
+    }
+    if (std::ranges::any_of(solved_.temperature, [](double t) { return !std::isfinite(t); })) {
+        return Out::Failure("The calculation did not settle on an answer. Another cell size in Mesh Settings often helps");
+    }
+
+    return ReadResults();
+}
+
+void CoolingRun::Stage(RunStage s) {
+    if (request_.onStage) {
+        request_.onStage(s);
+    }
+}
+
+std::string CoolingRun::Name(std::size_t part) {
+    return part < request_.names.size() ? request_.names[part] : bodies_[part];
+}
+
+std::size_t CoolingRun::PartOf(const std::string& id) {
+    return static_cast<std::size_t>(std::ranges::find(bodies_, id) - bodies_.begin());
+}
+
+void CoolingRun::ReadConditions() {
+    // Room for the air that comes, leaves and rises
+    options_.size = study_->elementSize;
+    upAxis_ = MainAxis(study_->air.up);
+    upward_ = Values(study_->air.up)[upAxis_] > 0.0;
+    for (std::size_t a = 0; a < 3; ++a) {
+        options_.margin[a] = {0.35, 0.35};
+    }
+    options_.margin[upAxis_] = upward_ ? std::array{0.35, 0.8} : std::array{0.8, 0.35};
+    kelvin_ = study_->air.celsius + kZero;
+    density_ = constants::kSeaLevelPressure / (constants::kRoundedDryAirGasConstant * kelvin_);
+    viscosity_ = 1.716e-5 * std::pow(kelvin_ / kZero, 1.5) * (kZero + 110.4) / (kelvin_ + 110.4); // Sutherland's law
+    for (const auto& load : study_->loads) {
         if (load.kind == LoadKind::Wind) {
-            wind = Times(Unit(load.direction), load.magnitude);
+            wind_ = Times(Unit(load.direction), load.magnitude);
             for (std::size_t a = 0; a < 3; ++a) {
-                const double along = Values(Unit(wind))[a];
-                options.margin[a][along > 0.0 ? 1 : 0] = std::max(options.margin[a][along > 0.0 ? 1 : 0], std::abs(along));
-                options.margin[a][along > 0.0 ? 0 : 1] = std::max(options.margin[a][along > 0.0 ? 0 : 1], 0.5 * std::abs(along));
+                const double along = Values(Unit(wind_))[a];
+                options_.margin[a][along > 0.0 ? 1 : 0] = std::max(options_.margin[a][along > 0.0 ? 1 : 0], std::abs(along));
+                options_.margin[a][along > 0.0 ? 0 : 1] = std::max(options_.margin[a][along > 0.0 ? 0 : 1], 0.5 * std::abs(along));
             }
         } else if (load.kind == LoadKind::Fan) {
             const std::size_t axis = MainAxis(load.direction);
             const auto at = Values(load.at);
             for (std::size_t a = 0; a < 3; ++a) {
                 if (a == axis) {
-                    options.planes[a].push_back(at[a]);
+                    options_.planes[a].push_back(at[a]);
                 } else {
-                    options.planes[a].push_back(at[a] - 0.5 * load.diameter);
-                    options.planes[a].push_back(at[a] + 0.5 * load.diameter);
+                    options_.planes[a].push_back(at[a] - 0.5 * load.diameter);
+                    options_.planes[a].push_back(at[a] + 0.5 * load.diameter);
                 }
             }
             const double across = load.diameter * 1.0e-3;
             const double speed = std::abs(load.magnitude) * kPerHour / (0.25 * std::numbers::pi * across * across);
-            fanReynolds = std::max(fanReynolds, density * speed * across / viscosity);
+            fanReynolds_ = std::max(fanReynolds_, density_ * speed * across / viscosity_);
         }
     }
-    for (std::size_t p = 0; p < bodies.size(); ++p) {
-        const auto box = MaterialOf(study, p).acrossWmK > 0.0 ? kernel::KernelAdapter::ComputeBoundingBox(shapes[p]) : kernel::Result<kernel::BoundingBox>::Failure({});
+}
+
+std::string CoolingRun::DivideSpace() {
+    for (std::size_t p = 0; p < bodies_.size(); ++p) {
+        const auto box = MaterialOf((*study_), p).acrossWmK > 0.0 ? kernel::KernelAdapter::ComputeBoundingBox(shapes_[p])
+                                                                  : kernel::Result<kernel::BoundingBox>::Failure({});
         if (box) { // Heat that leaves a chip spreads in the upper layers of the board, which one box would not show.
             const std::array sizes{box.value.SizeX(), box.value.SizeY(), box.value.SizeZ()};
             const auto thin = static_cast<std::size_t>(std::ranges::min_element(sizes) - sizes.begin());
             for (const double part : {0.25, 0.5, 0.75}) {
-                options.planes.at(thin).push_back(Values(box.value.min)[thin] + part * sizes.at(thin));
+                options_.planes.at(thin).push_back(Values(box.value.min)[thin] + part * sizes.at(thin));
             }
         }
     }
-    auto divided = DivideForCooling(shapes, options);
+    auto divided = DivideForCooling(shapes_, options_);
     if (!divided) {
-        return Out::Failure(divided.error);
+        return divided.error;
     }
-    if (request.cancel && request.cancel->load()) {
-        return Out::Failure({});
-    }
-    StudyResult result;
-    result.study = study;
-    auto& made = divided.value;
-    AirProblem problem;
-    problem.grid = std::move(made.grid);
-    problem.ambient = study.air.celsius;
-    problem.density = density;
-    problem.viscosity = viscosity;
-    problem.conductivity = 0.0241 * std::pow(kelvin / kZero, 0.81);
-    problem.wind = wind;
-    problem.gravity = Times(Vec3{upAxis == 0 ? 1.0 : 0.0, upAxis == 1 ? 1.0 : 0.0, upAxis == 2 ? 1.0 : 0.0}, upward ? -constants::kStandardGravity : constants::kStandardGravity);
-    problem.cancel = request.cancel;
-    problem.onIteration = request.onIteration;
-    const Boxes boxes(problem.grid);
-    double size = 0.0; // mm, of all parts
+    result_.study = (*study_);
+    made_ = std::move(divided.value);
+    problem_.grid = std::move(made_.grid);
+    problem_.ambient = study_->air.celsius;
+    problem_.density = density_;
+    problem_.viscosity = viscosity_;
+    problem_.conductivity = 0.0241 * std::pow(kelvin_ / kZero, 0.81);
+    problem_.wind = wind_;
+    problem_.gravity = Times(Vec3{upAxis_ == 0 ? 1.0 : 0.0, upAxis_ == 1 ? 1.0 : 0.0, upAxis_ == 2 ? 1.0 : 0.0},
+                             upward_ ? -constants::kStandardGravity : constants::kStandardGravity);
+    problem_.cancel = request_.cancel;
+    problem_.onIteration = request_.onIteration;
+    boxes_.emplace(problem_.grid);
     double along = 0.0;
     for (std::size_t a = 0; a < 3; ++a) {
-        const double wide = made.high[a] - made.low[a];
-        size = std::hypot(size, wide);
-        along += std::abs(Values(Unit(wind))[a]) * wide;
+        const double wide = made_.high[a] - made_.low[a];
+        size_ = std::hypot(size_, wide);
+        along += std::abs(Values(Unit(wind_))[a]) * wide;
         for (const bool high : {false, true}) {
-            const double outward = (high ? 1.0 : -1.0) * Values(wind)[a];
-            problem.sides[a][high ? 1 : 0] = outward < -0.05 * Length(wind) ? AirSide::Inflow : AirSide::Open;
+            const double outward = (high ? 1.0 : -1.0) * Values(wind_)[a];
+            problem_.sides[a][high ? 1 : 0] = outward < -0.05 * Length(wind_) ? AirSide::Inflow : AirSide::Open;
         }
     }
-    problem.turbulent = density * Length(wind) * along * 1.0e-3 / viscosity > kTurbulentWind || fanReynolds > kTurbulentFan;
+    problem_.turbulent = density_ * Length(wind_) * along * 1.0e-3 / viscosity_ > kTurbulentWind || fanReynolds_ > kTurbulentFan;
+    return {};
+}
 
-    std::vector<std::vector<std::size_t>> cells(bodies.size());
-    for (std::size_t cell = 0; cell < problem.grid.solid.size(); ++cell) {
-        if (const int part = problem.grid.solid[cell]; part >= 0) {
-            cells[static_cast<std::size_t>(part)].push_back(cell);
-        }
-    }
-    for (std::size_t p = 0; p < bodies.size(); ++p) {
-        const Material& m = MaterialOf(study, p);
-        AirSolid solid{{m.conductivityWmK, m.conductivityWmK, m.conductivityWmK}, study.air.emissivity};
-        const auto box = kernel::KernelAdapter::ComputeBoundingBox(shapes[p]);
+std::string CoolingRun::FillCells() {
+    for (std::size_t p = 0; p < bodies_.size(); ++p) {
+        const Material& m = MaterialOf((*study_), p);
+        AirSolid solid{{m.conductivityWmK, m.conductivityWmK, m.conductivityWmK}, study_->air.emissivity};
+        const auto box = kernel::KernelAdapter::ComputeBoundingBox(shapes_[p]);
         if (!box) {
-            return Out::Failure(box.error);
+            return box.error;
         }
         if (m.acrossWmK > 0.0) {
             const std::array sizes{box.value.SizeX(), box.value.SizeY(), box.value.SizeZ()};
             solid.conductivity.at(static_cast<std::size_t>(std::ranges::min_element(sizes) - sizes.begin())) = m.acrossWmK;
         }
-        problem.materials.push_back(solid);
-        if (cells[p].empty()) { // Too small for a box: it is where the nearest part is.
+        problem_.materials.push_back(solid);
+        if (cells_[p].empty()) { // Too small for a box: it is where the nearest part is.
             const Vec3 middle = Times(Plus(box.value.min, box.value.max), 0.5);
             double nearest = std::numeric_limits<double>::max();
             std::size_t found = 0;
-            for (std::size_t cell = 0; cell < problem.grid.solid.size(); ++cell) {
-                if (problem.grid.solid[cell] >= 0) {
-                    if (const double away = boxes.Distance(cell, middle); away < nearest) {
+            for (std::size_t cell = 0; cell < problem_.grid.solid.size(); ++cell) {
+                if (problem_.grid.solid[cell] >= 0) {
+                    if (const double away = boxes_->Distance(cell, middle); away < nearest) {
                         nearest = away;
                         found = cell;
                     }
                 }
             }
             if (nearest == std::numeric_limits<double>::max()) {
-                return Out::Failure("The parts are too small for the cells. Choose a smaller size in Mesh Settings");
+                return "The parts are too small for the cells. Choose a smaller size in Mesh Settings";
             }
-            cells[p] = {found};
+            cells_[p] = {found};
         }
     }
+    return {};
+}
 
-    // Heat and fans
-    problem.heat.assign(problem.grid.Cells(), 0.0);
-    CoolingResult cooling;
-    for (std::size_t p = 0; p < bodies.size(); ++p) {
-        cooling.parts.push_back({bodies[p], name(p), 0.0, 0.0, 0.0});
-    }
-    struct Spot {
-        int loadId = 0;
-        std::vector<std::size_t> cells;
-    };
-    std::vector<Spot> spots;
-    for (const auto& load : study.loads) {
+std::string CoolingRun::PlaceLoads() {
+    for (const auto& load : study_->loads) {
         if (load.kind == LoadKind::Fan) {
-            if (load.magnitude != 0.0 && !AddFan(problem, boxes, load)) {
-                return Out::Failure("There is no free air at the place of \"" + load.name + "\", or its diameter is too small. Move the fan");
+            if (load.magnitude != 0.0 && !AddFan(problem_, (*boxes_), load)) {
+                return "There is no free air at the place of \"" + load.name + "\", or its diameter is too small. Move the fan";
             }
         } else if (load.kind == LoadKind::HeatSource) {
             std::vector<std::size_t> heated;
             double volume = 0.0;
-            for (std::size_t p = 0; p < bodies.size(); ++p) {
-                if (load.bodyId.empty() || p == partOf(load.bodyId)) {
-                    heated.insert(heated.end(), cells[p].begin(), cells[p].end());
+            for (std::size_t p = 0; p < bodies_.size(); ++p) {
+                if (load.bodyId.empty() || p == PartOf(load.bodyId)) {
+                    heated.insert(heated.end(), cells_[p].begin(), cells_[p].end());
                 }
             }
             for (const auto cell : heated) {
-                volume += boxes.Volume(cell);
+                volume += boxes_->Volume(cell);
             }
-            for (std::size_t p = 0; p < bodies.size(); ++p) {
-                if (load.bodyId.empty() || p == partOf(load.bodyId)) {
-                    for (const auto cell : cells[p]) {
-                        const double watts = load.magnitude * boxes.Volume(cell) / volume;
-                        problem.heat[cell] += watts;
-                        cooling.parts[p].watts += watts;
+            for (std::size_t p = 0; p < bodies_.size(); ++p) {
+                if (load.bodyId.empty() || p == PartOf(load.bodyId)) {
+                    for (const auto cell : cells_[p]) {
+                        const double watts = load.magnitude * boxes_->Volume(cell) / volume;
+                        problem_.heat[cell] += watts;
+                        cooling_.parts[p].watts += watts;
                     }
                 }
             }
             if (!load.bodyId.empty()) {
-                spots.push_back({load.id, std::move(heated)});
+                spots_.push_back({load.id, std::move(heated)});
             }
         } else if (load.kind == LoadKind::HeatSpot) {
             const std::string key = load.faceIds.empty() ? std::string() : load.faceIds.front();
-            const auto index = request.faceIndices.find(key);
-            const std::size_t part = partOf(BodyAndFace(study, key).bodyId);
-            if (index == request.faceIndices.end() || index->second < 0 || part >= bodies.size()) {
-                return Out::Failure("A face of " + load.name + " no longer exists");
+            const auto index = request_.faceIndices.find(key);
+            const std::size_t part = PartOf(BodyAndFace((*study_), key).bodyId);
+            if (index == request_.faceIndices.end() || index->second < 0 || part >= bodies_.size()) {
+                return "A face of " + load.name + " no longer exists";
             }
-            const auto faces = kernel::KernelAdapter::EnumerateFaces(shapes[part]);
+            const auto faces = kernel::KernelAdapter::EnumerateFaces(shapes_[part]);
             if (static_cast<std::size_t>(index->second) >= faces.size()) {
-                return Out::Failure("A face of " + load.name + " no longer exists");
+                return "A face of " + load.name + " no longer exists";
             }
-            auto heated = UnderSpot(boxes, cells[part], load, faces[static_cast<std::size_t>(index->second)].normal);
+            auto heated = UnderSpot((*boxes_), cells_[part], load, faces[static_cast<std::size_t>(index->second)].normal);
             double volume = 0.0;
             for (const auto cell : heated) {
-                volume += boxes.Volume(cell);
+                volume += boxes_->Volume(cell);
             }
             for (const auto cell : heated) {
-                problem.heat[cell] += load.magnitude * boxes.Volume(cell) / volume;
+                problem_.heat[cell] += load.magnitude * boxes_->Volume(cell) / volume;
             }
-            cooling.parts[part].watts += load.magnitude;
-            spots.push_back({load.id, std::move(heated)});
+            cooling_.parts[part].watts += load.magnitude;
+            spots_.push_back({load.id, std::move(heated)});
         }
     }
+    return {};
+}
 
-    stage(RunStage::Solving);
-    auto solved = SolveAir(problem);
-    if (solved.temperature.empty()) {
-        return Out::Failure({}); // Cancelled
-    }
-    if (std::ranges::any_of(solved.temperature, [](double t) { return !std::isfinite(t); })) {
-        return Out::Failure("The calculation did not settle on an answer. Another cell size in Mesh Settings often helps");
-    }
-
-    stage(RunStage::Reading);
-    auto& air = cooling.air;
-    air.lines = problem.grid.lines;
+kernel::Result<StudyResult> CoolingRun::ReadResults() {
+    Stage(RunStage::Reading);
+    auto& air = cooling_.air;
+    air.lines = problem_.grid.lines;
     for (auto& axis : air.lines) {
         for (double& at : axis) {
             at *= 1000.0;
         }
     }
-    air.part = std::move(problem.grid.solid);
-    air.temperature = std::move(solved.temperature);
-    air.velocity = std::move(solved.velocity);
+    air.part = std::move(problem_.grid.solid);
+    air.temperature = std::move(solved_.temperature);
+    air.velocity = std::move(solved_.velocity);
     for (const auto& v : air.velocity) {
-        cooling.fastest = std::max(cooling.fastest, Length(v));
+        cooling_.fastest = std::max(cooling_.fastest, Length(v));
     }
     std::string hot;
-    for (std::size_t p = 0; p < bodies.size(); ++p) {
-        auto& part = cooling.parts[p];
+    for (std::size_t p = 0; p < bodies_.size(); ++p) {
+        auto& part = cooling_.parts[p];
         double sum = 0.0;
         double volume = 0.0;
         part.hottest = std::numeric_limits<double>::lowest();
-        for (const auto cell : cells[p]) {
-            const auto at = boxes.PlaceOf(cell);
+        for (const auto cell : cells_[p]) {
+            const auto at = boxes_->PlaceOf(cell);
             const double v = (air.lines[0][at[0] + 1] - air.lines[0][at[0]]) * (air.lines[1][at[1] + 1] - air.lines[1][at[1]]) * (air.lines[2][at[2] + 1] - air.lines[2][at[2]]);
             part.hottest = std::max(part.hottest, air.temperature[cell]);
             sum += v * air.temperature[cell];
             volume += v;
         }
         part.average = sum / volume;
-        cooling.watts += part.watts;
-        if (part.hottest > study.air.limit) {
+        cooling_.watts += part.watts;
+        if (part.hottest > study_->air.limit) {
             hot += (hot.empty() ? "" : ", ") + part.name;
         }
     }
-    for (const auto& spot : spots) {
+    for (const auto& spot : spots_) {
         double hottest = std::numeric_limits<double>::lowest();
         for (const auto cell : spot.cells) {
             hottest = std::max(hottest, air.temperature[cell]);
         }
-        result.spots.push_back({spot.loadId, hottest});
+        result_.spots.push_back({spot.loadId, hottest});
     }
-    cooling.carriedAway = solved.carriedAway;
-    cooling.radiated = solved.radiated;
-    cooling.iterations = solved.iterations;
-    cooling.settled = solved.settled;
-    cooling.turbulent = problem.turbulent;
+    cooling_.carriedAway = solved_.carriedAway;
+    cooling_.radiated = solved_.radiated;
+    cooling_.iterations = solved_.iterations;
+    cooling_.settled = solved_.settled;
+    cooling_.turbulent = problem_.turbulent;
 
-    auto& values = result.steps.emplace_back().temperature;
-    const Temperatures temperatures(air, cells);
-    for (std::size_t p = 0; p < bodies.size(); ++p) {
-        MeshPart part{bodies[p], name(p), {result.mesh.nodes.size(), 0}, {}, {p, p + 1}};
-        AddSurface(result.mesh, made.surfaces[p], size / 60.0);
-        part.nodes.end = result.mesh.nodes.size();
+    auto& values = result_.steps.emplace_back().temperature;
+    const Temperatures temperatures(air, cells_);
+    for (std::size_t p = 0; p < bodies_.size(); ++p) {
+        MeshPart part{bodies_[p], Name(p), {result_.mesh.nodes.size(), 0}, {}, {p, p + 1}};
+        AddSurface(result_.mesh, made_.surfaces[p], size_ / 60.0);
+        part.nodes.end = result_.mesh.nodes.size();
         for (std::size_t n = part.nodes.begin; n < part.nodes.end; ++n) {
-            values.push_back(temperatures.At(static_cast<int>(p), result.mesh.nodes[n]));
+            values.push_back(temperatures.At(static_cast<int>(p), result_.mesh.nodes[n]));
         }
-        result.parts.push_back(std::move(part));
-        if (const auto volume = kernel::KernelAdapter::ComputeVolume(shapes[p])) {
-            result.massKg += std::abs(volume.value) * 1.0e-9 * MaterialOf(study, p).densityKgM3;
+        result_.parts.push_back(std::move(part));
+        if (const auto volume = kernel::KernelAdapter::ComputeVolume(shapes_[p])) {
+            result_.massKg += std::abs(volume.value) * 1.0e-9 * MaterialOf((*study_), p).densityKgM3;
         }
     }
     if (!hot.empty()) {
-        result.warnings.push_back("Hotter than the limit of " + NumberText(study.air.limit) + " \u00B0C: " + hot);
+        result_.warnings.push_back("Hotter than the limit of " + NumberText(study_->air.limit) + " \u00B0C: " + hot);
     }
-    if (!cooling.settled) {
-        result.warnings.push_back("The air did not become steady. It may swing in reality, and the temperatures are those of one moment");
+    if (!cooling_.settled) {
+        result_.warnings.push_back("The air did not become steady. It may swing in reality, and the temperatures are those of one moment");
     }
-    if (made.slanted > 0.35) {
-        result.warnings.push_back("Many surfaces are round or stand at an angle. They are calculated as small steps, which makes them larger and the parts a little too cool. "
-                                  "Turn the parts so that they follow the axes, or use a smaller size in Mesh Settings");
+    if (made_.slanted > 0.35) {
+        result_.warnings.push_back(
+            "Many surfaces are round or stand at an angle. They are calculated as small steps, which makes them larger and the parts a little too cool. "
+            "Turn the parts so that they follow the axes, or use a smaller size in Mesh Settings");
     }
-    result.cooling = std::move(cooling);
-    result.seconds = std::chrono::duration<double>(std::chrono::steady_clock::now() - started).count();
-    return Out::Success(std::move(result));
+    result_.cooling = std::move(cooling_);
+    result_.seconds = std::chrono::duration<double>(std::chrono::steady_clock::now() - started_).count();
+    return Out::Success(std::move(result_));
+}
+
+} // namespace
+
+kernel::Result<StudyResult> RunCooling(const RunRequest& request) {
+    return CoolingRun(request).Run();
 }
 
 } // namespace spark3d::simulation

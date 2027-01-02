@@ -129,130 +129,170 @@ bool IsCutEdge(const TopoDS_Edge& edge, const std::vector<WallCut>& cuts, double
     });
 }
 
-std::vector<WallCut> WallCuts(const TopoDS_Solid& solid, const ShapeMap& faces, const std::vector<Tilt>& tilts,
-                              const std::vector<TopoDS_Edge>& silhouettes, double size) {
-    std::vector<WallCut> cuts;
-    const double tolerance = 1.0e-6 * size + 1.0e-7;
-    const std::vector<gp_Pnt> ends = SilhouetteEnds(solid, faces, tilts, silhouettes, tolerance);
-    if (ends.size() < 2) {
-        return cuts;
-    }
+namespace {
 
+/// Finds where walls along the pull have to be cut
+class WallCutting {
+public:
+    WallCutting(const TopoDS_Solid& solid, const ShapeMap& faces, const std::vector<Tilt>& tilts,
+                const std::vector<TopoDS_Edge>& silhouettes, double size)
+        : solid_(solid), faces_(faces), tilts_(tilts), silhouettes_(silhouettes), size_(size) {}
+
+    std::vector<WallCut> Run();
+
+private:
     // Flat walls in one plane that share an edge count as one wall: a cap often comes in pieces.
     struct Wall {
         gp_Pln plane;
         std::vector<int> faces; // From 1
     };
-    std::vector<Wall> walls;
-    std::vector<int> wallOf(static_cast<std::size_t>(faces.Extent()) + 1, -1);
-    Ancestors owners;
-    TopExp::MapShapesAndAncestors(solid, TopAbs_EDGE, TopAbs_FACE, owners);
-    for (int i = 1; i <= faces.Extent(); ++i) {
-        const BRepAdaptor_Surface surface(TopoDS::Face(faces.FindKey(i)));
-        if (wallOf[static_cast<std::size_t>(i)] >= 0 || surface.GetType() != GeomAbs_Plane ||
+
+    void FindWalls();
+    void CutWall(const Wall& wall);
+
+    const TopoDS_Solid& solid_;
+    const ShapeMap& faces_;
+    const std::vector<Tilt>& tilts_;
+    const std::vector<TopoDS_Edge>& silhouettes_;
+    double size_;
+    std::vector<WallCut> cuts_;
+    double tolerance_ = 0.0;
+    std::vector<gp_Pnt> ends_;
+    std::vector<Wall> walls_;
+    std::vector<int> wallOf_;
+    Ancestors owners_;
+};
+
+std::vector<WallCut> WallCutting::Run() {
+    tolerance_ = 1.0e-6 * size_ + 1.0e-7;
+    ends_ = SilhouetteEnds(solid_, faces_, tilts_, silhouettes_, tolerance_);
+    if (ends_.size() < 2) {
+        return cuts_;
+    }
+
+    wallOf_ = std::vector<int>(static_cast<std::size_t>(faces_.Extent()) + 1, -1);
+    TopExp::MapShapesAndAncestors(solid_, TopAbs_EDGE, TopAbs_FACE, owners_);
+    FindWalls();
+
+    for (const Wall& wall : walls_) {
+        CutWall(wall);
+    }
+    return cuts_;
+}
+
+void WallCutting::FindWalls() {
+    for (int i = 1; i <= faces_.Extent(); ++i) {
+        const BRepAdaptor_Surface surface(TopoDS::Face(faces_.FindKey(i)));
+        if (wallOf_[static_cast<std::size_t>(i)] >= 0 || surface.GetType() != GeomAbs_Plane ||
             std::abs(surface.Plane().Axis().Direction().Z()) > kLevel) {
             continue;
         }
         Wall wall{surface.Plane(), {i}};
-        wallOf[static_cast<std::size_t>(i)] = static_cast<int>(walls.size());
+        wallOf_[static_cast<std::size_t>(i)] = static_cast<int>(walls_.size());
         for (std::size_t next = 0; next < wall.faces.size(); ++next) {
-            for (TopExp_Explorer it(faces.FindKey(wall.faces[next]), TopAbs_EDGE); it.More(); it.Next()) {
-                for (const TopoDS_Shape& other : owners.FindFromKey(it.Current())) {
-                    const int index = faces.FindIndex(other);
+            for (TopExp_Explorer it(faces_.FindKey(wall.faces[next]), TopAbs_EDGE); it.More(); it.Next()) {
+                for (const TopoDS_Shape& other : owners_.FindFromKey(it.Current())) {
+                    const int index = faces_.FindIndex(other);
                     const BRepAdaptor_Surface beside(TopoDS::Face(other));
-                    if (wallOf[static_cast<std::size_t>(index)] < 0 && beside.GetType() == GeomAbs_Plane &&
+                    if (wallOf_[static_cast<std::size_t>(index)] < 0 && beside.GetType() == GeomAbs_Plane &&
                         beside.Plane().Axis().Direction().IsParallel(wall.plane.Axis().Direction(), 1.0e-9) &&
-                        wall.plane.Distance(beside.Plane().Location()) < tolerance) {
-                        wallOf[static_cast<std::size_t>(index)] = static_cast<int>(walls.size());
+                        wall.plane.Distance(beside.Plane().Location()) < tolerance_) {
+                        wallOf_[static_cast<std::size_t>(index)] = static_cast<int>(walls_.size());
                         wall.faces.push_back(index);
                     }
                 }
             }
         }
-        walls.push_back(std::move(wall));
+        walls_.push_back(std::move(wall));
     }
+}
 
-    for (const Wall& wall : walls) {
-        std::vector<std::unique_ptr<BRepTopAdaptor_FClass2d>> within; // Cannot be copied or moved
-        std::vector<gp_Pln> planes; // Of each piece: they can differ in where their parameters start
-        within.reserve(wall.faces.size());
-        for (const int index : wall.faces) {
-            const TopoDS_Face face = TopoDS::Face(faces.FindKey(index));
-            within.push_back(std::make_unique<BRepTopAdaptor_FClass2d>(face, tolerance));
-            planes.push_back(BRepAdaptor_Surface(face).Plane());
-        }
-        // On the border of two pieces is inside the wall.
-        const auto state = [&](const gp_Pnt& point) {
-            int border = 0;
-            for (std::size_t k = 0; k < within.size(); ++k) {
-                double u = 0.0;
-                double v = 0.0;
-                ElSLib::Parameters(planes[k], point, u, v);
-                const TopAbs_State here = within[k]->Perform(gp_Pnt2d(u, v));
-                if (here == TopAbs_IN) {
-                    return TopAbs_IN;
-                }
-                border += here == TopAbs_ON ? 1 : 0;
+void WallCutting::CutWall(const Wall& wall) {
+    std::vector<std::unique_ptr<BRepTopAdaptor_FClass2d>> within; // Cannot be copied or moved
+    std::vector<gp_Pln> planes; // Of each piece: they can differ in where their parameters start
+    within.reserve(wall.faces.size());
+    for (const int index : wall.faces) {
+        const TopoDS_Face face = TopoDS::Face(faces_.FindKey(index));
+        within.push_back(std::make_unique<BRepTopAdaptor_FClass2d>(face, tolerance_));
+        planes.push_back(BRepAdaptor_Surface(face).Plane());
+    }
+    // On the border of two pieces is inside the wall.
+    const auto state = [&](const gp_Pnt& point) {
+        int border = 0;
+        for (std::size_t k = 0; k < within.size(); ++k) {
+            double u = 0.0;
+            double v = 0.0;
+            ElSLib::Parameters(planes[k], point, u, v);
+            const TopAbs_State here = within[k]->Perform(gp_Pnt2d(u, v));
+            if (here == TopAbs_IN) {
+                return TopAbs_IN;
             }
-            return border > 1 ? TopAbs_IN : (border == 1 ? TopAbs_ON : TopAbs_OUT);
-        };
-        std::vector<gp_Pnt> here;
-        for (const gp_Pnt& end : ends) {
-            const bool onWall = wall.plane.Distance(end) < tolerance &&
-                                std::any_of(wall.faces.begin(), wall.faces.end(), [&](int index) {
-                                    return OnBorder(faces.FindKey(index), end, tolerance);
-                                });
-            if (onWall) {
-                here.push_back(end);
-            }
+            border += here == TopAbs_ON ? 1 : 0;
         }
-        if (here.size() != 2 || here[0].Distance(here[1]) < 1.0e-4 * size) {
-            continue;
-        }
-        const gp_Vec across(here[0], here[1]);
-        int inside = 0;
-        int outside = 0;
-        for (int k = 1; k < 16; ++k) {
-            (state(here[0].Translated(across * (k / 16.0))) == TopAbs_IN ? inside : outside) += 1;
-        }
-        if (outside == 0) {
-            cuts.push_back({here[0], here[1]});
-            continue;
-        }
-        if (inside != 0) {
-            continue; // In and out of the wall, or along its border: no clean cut
-        }
-        // From each end outwards to where the wall stops.
-        std::vector<WallCut> outwards;
-        for (int k = 0; k < 2; ++k) {
-            const gp_Pnt start = here[static_cast<std::size_t>(k)];
-            const gp_Vec way = (k == 0 ? -1.0 : 1.0) * across.Normalized();
-            const double stride = 5.0e-3 * size;
-            double reach = 0.0;
-            while (reach < 2.0 * size && state(start.Translated(way * (reach + stride))) == TopAbs_IN) {
-                reach += stride;
-            }
-            if (reach <= 0.0 || reach >= 2.0 * size) {
-                break;
-            }
-            // The border lies in the middle of the thin band that counts as "on" it.
-            double stillIn = reach;
-            double notIn = reach + stride;
-            double notOut = reach;
-            double out = reach + 2.0 * stride;
-            for (int step = 0; step < 50; ++step) {
-                const double a = 0.5 * (stillIn + notIn);
-                (state(start.Translated(way * a)) == TopAbs_IN ? stillIn : notIn) = a;
-                const double b = 0.5 * (notOut + out);
-                (state(start.Translated(way * b)) != TopAbs_OUT ? notOut : out) = b;
-            }
-            outwards.push_back({start, start.Translated(way * (0.5 * (stillIn + out)))});
-        }
-        if (outwards.size() == 2) {
-            cuts.insert(cuts.end(), outwards.begin(), outwards.end());
+        return border > 1 ? TopAbs_IN : (border == 1 ? TopAbs_ON : TopAbs_OUT);
+    };
+    std::vector<gp_Pnt> here;
+    for (const gp_Pnt& end : ends_) {
+        const bool onWall = wall.plane.Distance(end) < tolerance_ &&
+                            std::any_of(wall.faces.begin(), wall.faces.end(), [&](int index) {
+                                return OnBorder(faces_.FindKey(index), end, tolerance_);
+                            });
+        if (onWall) {
+            here.push_back(end);
         }
     }
-    return cuts;
+    if (here.size() != 2 || here[0].Distance(here[1]) < 1.0e-4 * size_) {
+        return;
+    }
+    const gp_Vec across(here[0], here[1]);
+    int inside = 0;
+    int outside = 0;
+    for (int k = 1; k < 16; ++k) {
+        (state(here[0].Translated(across * (k / 16.0))) == TopAbs_IN ? inside : outside) += 1;
+    }
+    if (outside == 0) {
+        cuts_.push_back({here[0], here[1]});
+        return;
+    }
+    if (inside != 0) {
+        return; // In and out of the wall, or along its border: no clean cut
+    }
+    // From each end outwards to where the wall stops.
+    std::vector<WallCut> outwards;
+    for (int k = 0; k < 2; ++k) {
+        const gp_Pnt start = here[static_cast<std::size_t>(k)];
+        const gp_Vec way = (k == 0 ? -1.0 : 1.0) * across.Normalized();
+        const double stride = 5.0e-3 * size_;
+        double reach = 0.0;
+        while (reach < 2.0 * size_ && state(start.Translated(way * (reach + stride))) == TopAbs_IN) {
+            reach += stride;
+        }
+        if (reach <= 0.0 || reach >= 2.0 * size_) {
+            break;
+        }
+        // The border lies in the middle of the thin band that counts as "on" it.
+        double stillIn = reach;
+        double notIn = reach + stride;
+        double notOut = reach;
+        double out = reach + 2.0 * stride;
+        for (int step = 0; step < 50; ++step) {
+            const double a = 0.5 * (stillIn + notIn);
+            (state(start.Translated(way * a)) == TopAbs_IN ? stillIn : notIn) = a;
+            const double b = 0.5 * (notOut + out);
+            (state(start.Translated(way * b)) != TopAbs_OUT ? notOut : out) = b;
+        }
+        outwards.push_back({start, start.Translated(way * (0.5 * (stillIn + out)))});
+    }
+    if (outwards.size() == 2) {
+        cuts_.insert(cuts_.end(), outwards.begin(), outwards.end());
+    }
+}
+
+} // namespace
+
+std::vector<WallCut> WallCuts(const TopoDS_Solid& solid, const ShapeMap& faces, const std::vector<Tilt>& tilts,
+                              const std::vector<TopoDS_Edge>& silhouettes, double size) {
+    return WallCutting(solid, faces, tilts, silhouettes, size).Run();
 }
 
 } // namespace spark3d::kernel::mold

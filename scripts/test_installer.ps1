@@ -1,6 +1,6 @@
 <#
 .SYNOPSIS
-    Installs SPARK3D or Spark Vault with its Windows installer, starts it, updates it and removes it again.
+    Installs Spark Designer or Spark Vault with its Windows installer, starts it, updates it and removes it again.
 .DESCRIPTION
     Installs into the account that runs this script, so use a test computer. Without a graphics card,
     -OpenGLDir names a folder with Mesa's software OpenGL, which is only added for the test.
@@ -10,7 +10,8 @@ param(
     [Parameter(Mandatory)][string]$Setup,
     [Parameter(Mandatory)][string]$Package,
     [string]$OpenGLDir = "",
-    [ValidateSet("SPARK3D", "Spark Vault")][string]$Product = "SPARK3D"
+    [ValidateSet("Spark Designer", "Spark Vault")][string]$Product = "Spark Designer",
+    [string]$OldSetup = "" # Of SPARK3D, as Spark Designer was called until v0.8.0-review.15
 )
 
 $ErrorActionPreference = "Stop"
@@ -71,7 +72,7 @@ if ($OpenGLDir) {
         $openGL += Join-Path $App $name
     }
 }
-if ($Product -eq "SPARK3D") {
+if ($Product -eq "Spark Designer") {
     $part = Join-Path $App "designs\openframe-5f\Top.step"
     Assert-That ((Invoke-Program $Exe @("--self-test", "`"$part`"") 120) -eq 0) "the installed app starts and opens a file"
 } else {
@@ -82,8 +83,8 @@ if ($Product -eq "SPARK3D") {
 Write-Host "==> Set up while the app is open"
 $document = Join-Path ([IO.Path]::GetTempPath()) "not really a part.SPARK"
 Set-Content -LiteralPath $document "test"
-# A double-click on a document of SPARK3D starts it. Spark Vault has no documents.
-if ($Product -eq "SPARK3D") { Start-Process -FilePath $document } else { Start-Process -FilePath $Exe }
+# A double-click on a document of Spark Designer starts it. Spark Vault has no documents.
+if ($Product -eq "Spark Designer") { Start-Process -FilePath $document } else { Start-Process -FilePath $Exe }
 $isOpen = { @(Get-Process $Program -ErrorAction SilentlyContinue | Where-Object Path -eq $Exe).Count -gt 0 }
 Assert-That (Wait-Until $isOpen 60) "$Product is open"
 Assert-That ((Invoke-Program $Setup "/S") -eq 2) "the setup changes nothing while $Product is open"
@@ -97,9 +98,9 @@ $types = [ordered]@{
     ".SPARKS" = "SPARK3D.Assembly"; ".SPARKD" = "SPARK3D.Drawing"; ".SPARKP" = "SPARK3D.Presentation"
     ".spark3d" = "SPARK3D.Document"; ".spark3ddraw" = "SPARK3D.Drawing"; ".spark3dshow" = "SPARK3D.Presentation"
 }
-if ($Product -ne "SPARK3D") { $types.Clear() } # Spark Vault takes no file types.
+if ($Product -ne "Spark Designer") { $types.Clear() } # Spark Vault takes no file types.
 foreach ($type in $types.GetEnumerator()) {
-    Assert-That ((Get-ItemProperty "$Classes\$($type.Key)")."(default)" -eq $type.Value) "$($type.Key) files open with SPARK3D"
+    Assert-That ((Get-ItemProperty "$Classes\$($type.Key)")."(default)" -eq $type.Value) "$($type.Key) files open with Spark Designer"
 }
 
 Write-Host "==> Update"
@@ -122,4 +123,20 @@ foreach ($type in $types.GetEnumerator()) {
     Assert-That (-not (Test-Path "$Classes\$($type.Key)") -and -not (Test-Path "$Classes\$($type.Value)")) "the file type $($type.Key) is gone"
 }
 Remove-Item $App -Recurse
+
+if ($OldSetup) {
+    Write-Host "==> Replace SPARK3D"
+    $oldApp = Join-Path $env:LOCALAPPDATA "Programs\SPARK3D"
+    $oldEntry = "HKCU:\Software\Microsoft\Windows\CurrentVersion\Uninstall\SPARK3D"
+    Assert-That ((Invoke-Program (Resolve-Path $OldSetup).Path "/S") -eq 0) "SPARK3D is installed"
+    Assert-That ((Invoke-Program $Setup "/S") -eq 0) "the setup replaces it"
+    Assert-That ((Get-ItemProperty $Entry).InstallLocation -eq $oldApp) "it stays in its folder"
+    Assert-That (-not (Test-Path $oldEntry) -and -not (Test-Path (Join-Path $oldApp "SPARK3D.exe"))) "SPARK3D is gone"
+    foreach ($folder in "Programs", "Desktop") {
+        $links = @(Get-ChildItem ([Environment]::GetFolderPath($folder)) -Filter "*.lnk" | Where-Object BaseName -in "SPARK3D", $Product)
+        Assert-That ($links.Count -eq 1 -and $links[0].BaseName -eq $Product) "only the new shortcut is in $folder"
+    }
+    $null = Invoke-Program (Join-Path $oldApp "Uninstall.exe") "/S"
+    Assert-That (Wait-Until { -not (Test-Path $Entry) } 120) "it is uninstalled again"
+}
 Write-Host "The installer works."

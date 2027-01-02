@@ -205,6 +205,132 @@ Vec3 MiddleOf(const IfcDocument& building, const std::vector<std::string>& ids) 
 
 } // namespace
 
+/// The panel of a building part
+class PartEditing {
+public:
+    PartEditing(BuildingForms& forms, IfcDocument& building, const std::string& id, const std::optional<bim::IfcElement>& old)
+        : forms_(forms), building_(building), id_(id), old_(old) {}
+
+    bool Run();
+
+private:
+    void Show();
+    bim::Result<std::string> ChangePart(IfcDocument& made);
+
+    BuildingForms& forms_;
+    IfcDocument& building_;
+    const std::string& id_;
+    const std::optional<bim::IfcElement>& old_;
+    ParameterDialog panel_{QString::fromStdString(old_->name), forms_.host_.window};
+    QLineEdit* name_ = nullptr;
+    TypeFields type_{panel_, building_, BuildingForms::Tr("By size and material")};
+    std::string oldType_;
+    QLineEdit* material_ = nullptr;
+    QComboBox* phase_ = nullptr;
+    Change change_;
+    std::optional<DeviceFields> device_;
+    QDoubleSpinBox* warm_ = nullptr; // Rooms
+    std::optional<SwingFields> swing_;
+    std::optional<TopFields> top_;
+    std::optional<SectionFields> section_;
+    std::optional<bim::PartForm> oldForm_;
+};
+
+bool PartEditing::Run() {
+    forms_.Prepare(panel_);
+    name_ = panel_.AddText(QStringLiteral("partName"), BuildingForms::Tr("Name:"), QString::fromStdString(old_->name));
+    type_.SetKind(old_->type);
+    type_.Select(old_->familyTypeId);
+    oldType_ = type_.Id();
+    material_ = AddMaterial(panel_, QStringLiteral("material"), BuildingForms::Tr("Material:"), QString::fromStdString(old_->materialName));
+    phase_ = panel_.AddChoice(QStringLiteral("phase"), BuildingForms::Tr("Phase:"),
+                              {BuildingForms::Tr("Existing"), BuildingForms::Tr("New"), BuildingForms::Tr("Demolished")});
+    phase_->setCurrentIndex(static_cast<int>(old_->phase));
+    change_ = SizeFields(panel_, building_, *old_);
+    if (const auto* kind = bim::EquipmentKindOf(*old_)) {
+        device_.emplace(panel_, *kind);
+        device_->Fill(*old_);
+    }
+    if (old_->type == IfcElementType::Space) {
+        constexpr double kUsual = 20.0;
+        warm_ = panel_.AddNumber(QStringLiteral("roomTemperature"), BuildingForms::Tr("Temperature in winter:"),
+                                 QStringLiteral(" °C"), bim::RoomTemperatureOf(*old_, kUsual), 0.0, 40.0, 1);
+    }
+    if (old_->type == IfcElementType::Door) {
+        swing_.emplace(panel_, *old_);
+    }
+    if (BuildingForms::TakesOpenings(*old_)) {
+        top_.emplace(panel_, building_, *old_);
+    }
+    oldForm_ = old_->type == IfcElementType::Beam || old_->type == IfcElementType::Column ? bim::FormOf(*old_) : std::nullopt;
+    if (oldForm_) {
+        section_.emplace(panel_);
+        section_->Select(oldForm_->section, oldForm_->turn);
+    }
+    QObject::connect(type_.Box(), &QComboBox::currentIndexChanged, &panel_, [this]() { Show(); });
+    if (section_) {
+        QObject::connect(section_->Box(), &QComboBox::currentIndexChanged, &panel_, [this]() { Show(); });
+        Show();
+    }
+    panel_.SetHint(BuildingForms::Tr("%1, %2 m³")
+                       .arg(BuildingForms::Tr(bim::KindName(old_->type)))
+                       .arg(BuildingForms::VolumeText(bim::PartAmounts(building_).VolumeOf(*old_))));
+    std::string same;
+    return forms_.Run(panel_, building_, same, [this](IfcDocument& made) { return ChangePart(made); });
+}
+
+void PartEditing::Show() {
+    // Another type brings its own sizes, and so does a section.
+    const bool isOther = type_.IsChosen() && type_.Id() != oldType_;
+    const bool isLayered = bim::HasLayers(old_->type);
+    panel_.SetShown(material_, !isOther);
+    std::vector<QWidget*> sizes;
+    for (const char* field : {"width", isLayered ? "sizeZ" : "height", isLayered ? "sizeZ" : "sizeX", isLayered ? "sizeZ" : "sizeY"}) {
+        if (auto* box = panel_.findChild<ValueBox*>(QString::fromLatin1(field))) {
+            panel_.SetShown(box, !isOther);
+            sizes.push_back(box);
+        }
+    }
+    if (section_) {
+        section_->ShowFor(!isOther, sizes);
+    }
+}
+
+bim::Result<std::string> PartEditing::ChangePart(IfcDocument& made) {
+    if (TextOf(name_).empty()) {
+        return Made::Failure(BuildingForms::Tr("The part needs a name.").toStdString());
+    }
+    if (const auto changed = change_(made); !changed) {
+        return Made::Failure(changed.error);
+    }
+    auto part = *made.FindElement(id_);
+    part.name = TextOf(name_);
+    part.materialName = TextOf(material_);
+    part.phase = static_cast<bim::BimPhase>(phase_->currentIndex());
+    if (swing_) {
+        swing_->Apply(part);
+    }
+    if (device_) {
+        device_->Apply(part);
+    }
+    if (warm_ && std::abs(warm_->value() - bim::RoomTemperatureOf(*old_, 20.0)) > 1e-6) {
+        part.properties[bim::kRoomTemperature] = QString::number(warm_->value(), 'g', 6).toStdString();
+    }
+    made.UpdateElement(part);
+    auto done = top_ ? top_->Apply(made, id_) : Made::Success(id_);
+    if (section_ && section_->IsChanged(*oldForm_)) {
+        done = section_->Apply(made, {id_}, done);
+    }
+    if (!done || (type_.IsChosen() && type_.Id() != oldType_)) {
+        return type_.Apply(made, {id_}, done);
+    }
+    const auto now = *made.FindElement(id_);
+    if (now.materialName != old_->materialName || now.form != old_->form || now.bounds != old_->bounds) {
+        bim::FitTypes(made, {id_});
+    }
+    return done;
+}
+
 bool BuildingForms::AskEdit(IfcDocument& building, const std::string& id) {
     const auto old = building.FindElement(id);
     if (!old) {
@@ -214,97 +340,7 @@ bool BuildingForms::AskEdit(IfcDocument& building, const std::string& id) {
         std::string same = id;
         return old->properties.contains(bim::kTerrain) ? AskTerrain(building, same) : AskPropertyLine(building, same);
     }
-    ParameterDialog panel(QString::fromStdString(old->name), host_.window);
-    Prepare(panel);
-    auto* name = panel.AddText(QStringLiteral("partName"), Tr("Name:"), QString::fromStdString(old->name));
-    TypeFields type(panel, building, Tr("By size and material"));
-    type.SetKind(old->type);
-    type.Select(old->familyTypeId);
-    const std::string oldType = type.Id();
-    auto* material = AddMaterial(panel, QStringLiteral("material"), Tr("Material:"), QString::fromStdString(old->materialName));
-    auto* phase = panel.AddChoice(QStringLiteral("phase"), Tr("Phase:"), {Tr("Existing"), Tr("New"), Tr("Demolished")});
-    phase->setCurrentIndex(static_cast<int>(old->phase));
-    const auto change = SizeFields(panel, building, *old);
-    std::optional<DeviceFields> device;
-    if (const auto* kind = bim::EquipmentKindOf(*old)) {
-        device.emplace(panel, *kind);
-        device->Fill(*old);
-    }
-    QDoubleSpinBox* warm = nullptr; // Rooms
-    if (old->type == IfcElementType::Space) {
-        constexpr double kUsual = 20.0;
-        warm = panel.AddNumber(QStringLiteral("roomTemperature"), Tr("Temperature in winter:"), QStringLiteral(" °C"), bim::RoomTemperatureOf(*old, kUsual), 0.0, 40.0, 1);
-    }
-    std::optional<SwingFields> swing;
-    if (old->type == IfcElementType::Door) {
-        swing.emplace(panel, *old);
-    }
-    std::optional<TopFields> top;
-    if (TakesOpenings(*old)) {
-        top.emplace(panel, building, *old);
-    }
-    std::optional<SectionFields> section;
-    const auto oldForm = old->type == IfcElementType::Beam || old->type == IfcElementType::Column ? bim::FormOf(*old) : std::nullopt;
-    if (oldForm) {
-        section.emplace(panel);
-        section->Select(oldForm->section, oldForm->turn);
-    }
-    const auto show = [&]() { // Another type brings its own sizes, and so does a section.
-        const bool isOther = type.IsChosen() && type.Id() != oldType;
-        const bool isLayered = bim::HasLayers(old->type);
-        panel.SetShown(material, !isOther);
-        std::vector<QWidget*> sizes;
-        for (const char* field : {"width", isLayered ? "sizeZ" : "height", isLayered ? "sizeZ" : "sizeX", isLayered ? "sizeZ" : "sizeY"}) {
-            if (auto* box = panel.findChild<ValueBox*>(QString::fromLatin1(field))) {
-                panel.SetShown(box, !isOther);
-                sizes.push_back(box);
-            }
-        }
-        if (section) {
-            section->ShowFor(!isOther, sizes);
-        }
-    };
-    QObject::connect(type.Box(), &QComboBox::currentIndexChanged, &panel, show);
-    if (section) {
-        QObject::connect(section->Box(), &QComboBox::currentIndexChanged, &panel, show);
-        show();
-    }
-    panel.SetHint(Tr("%1, %2 m³").arg(Tr(bim::KindName(old->type))).arg(VolumeText(bim::PartAmounts(building).VolumeOf(*old))));
-    std::string same;
-    return Run(panel, building, same, [&](IfcDocument& made) {
-        if (TextOf(name).empty()) {
-            return Made::Failure(Tr("The part needs a name.").toStdString());
-        }
-        if (const auto changed = change(made); !changed) {
-            return Made::Failure(changed.error);
-        }
-        auto part = *made.FindElement(id);
-        part.name = TextOf(name);
-        part.materialName = TextOf(material);
-        part.phase = static_cast<bim::BimPhase>(phase->currentIndex());
-        if (swing) {
-            swing->Apply(part);
-        }
-        if (device) {
-            device->Apply(part);
-        }
-        if (warm && std::abs(warm->value() - bim::RoomTemperatureOf(*old, 20.0)) > 1e-6) {
-            part.properties[bim::kRoomTemperature] = QString::number(warm->value(), 'g', 6).toStdString();
-        }
-        made.UpdateElement(part);
-        auto done = top ? top->Apply(made, id) : Made::Success(id);
-        if (section && section->IsChanged(*oldForm)) {
-            done = section->Apply(made, {id}, done);
-        }
-        if (!done || (type.IsChosen() && type.Id() != oldType)) {
-            return type.Apply(made, {id}, done);
-        }
-        const auto now = *made.FindElement(id);
-        if (now.materialName != old->materialName || now.form != old->form || now.bounds != old->bounds) {
-            bim::FitTypes(made, {id});
-        }
-        return done;
-    });
+    return PartEditing(*this, building, id, old).Run();
 }
 
 bool BuildingForms::AskEditAll(IfcDocument& building, const std::vector<std::string>& ids) {

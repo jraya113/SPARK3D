@@ -125,15 +125,15 @@ TEST(UiRegistryTest, ModeSwitchSnapshotPreservesCameraTransformAndSelectionIds) 
 
 TEST(StartupOptionsTest, TakesTheFileThatTheProgramWasStartedWith) {
     using spark3d::ui::shell::FileToOpen;
-    EXPECT_TRUE(FileToOpen({"SPARK3D"}).isEmpty());
-    EXPECT_TRUE(FileToOpen({"SPARK3D", "--self-test"}).isEmpty());
+    EXPECT_TRUE(FileToOpen({"Spark Designer"}).isEmpty());
+    EXPECT_TRUE(FileToOpen({"Spark Designer", "--self-test"}).isEmpty());
     EXPECT_TRUE(FileToOpen({}).isEmpty());
 
     const QString file = QDir::temp().absoluteFilePath(QStringLiteral("my door 100%.SPARK"));
-    EXPECT_EQ(FileToOpen({"SPARK3D", file}), file);
-    EXPECT_EQ(FileToOpen({"SPARK3D", "--self-test", file, "second.step"}), file);
-    EXPECT_EQ(FileToOpen({"SPARK3D", QUrl::fromLocalFile(file).toString(QUrl::FullyEncoded)}), file);
-    EXPECT_EQ(FileToOpen({"SPARK3D", "part.step"}), QDir::current().absoluteFilePath(QStringLiteral("part.step")));
+    EXPECT_EQ(FileToOpen({"Spark Designer", file}), file);
+    EXPECT_EQ(FileToOpen({"Spark Designer", "--self-test", file, "second.step"}), file);
+    EXPECT_EQ(FileToOpen({"Spark Designer", QUrl::fromLocalFile(file).toString(QUrl::FullyEncoded)}), file);
+    EXPECT_EQ(FileToOpen({"Spark Designer", "part.step"}), QDir::current().absoluteFilePath(QStringLiteral("part.step")));
 }
 
 TEST(StalledThreadTest, OnlyAThreadThatNeitherAnswersNorWorksIsStalled) {

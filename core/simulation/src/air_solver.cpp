@@ -420,6 +420,28 @@ double Solver::SolvePressure() {
     return through > 0.0 ? missing / through : 0.0;
 }
 
+AirSolution Solver::Finish(AirSolution& out) {
+    if (hasHeat_) {
+        for (int i = 0; i < 10; ++i) {
+            SolveTemperature(1.0, 1.0e-4, 300);
+        }
+    }
+    SumHeat(out);
+    out.temperature = temperature_;
+    out.pressure = pressure_;
+    out.velocity.resize(grid_.Cells());
+    Each(count_, [&](const Place& p, std::size_t cell) {
+        std::array<double, 3> v{};
+        for (std::size_t a = 0; a < 3; ++a) {
+            const Sides& s = sides_[a];
+            const std::size_t index = s.At(p);
+            v[a] = IsAir(cell) ? 0.5 * (s.speed[index] + s.speed[index + s.step[a]]) : 0.0;
+        }
+        out.velocity[cell] = {v[0], v[1], v[2]};
+    });
+    return out;
+}
+
 AirSolution Solver::Run() {
     constexpr int kLook = 20;
     AirSolution out;
@@ -514,25 +536,7 @@ AirSolution Solver::Run() {
             break;
         }
     }
-    if (hasHeat_) {
-        for (int i = 0; i < 10; ++i) {
-            SolveTemperature(1.0, 1.0e-4, 300);
-        }
-    }
-    SumHeat(out);
-    out.temperature = temperature_;
-    out.pressure = pressure_;
-    out.velocity.resize(grid_.Cells());
-    Each(count_, [&](const Place& p, std::size_t cell) {
-        std::array<double, 3> v{};
-        for (std::size_t a = 0; a < 3; ++a) {
-            const Sides& s = sides_[a];
-            const std::size_t index = s.At(p);
-            v[a] = IsAir(cell) ? 0.5 * (s.speed[index] + s.speed[index + s.step[a]]) : 0.0;
-        }
-        out.velocity[cell] = {v[0], v[1], v[2]};
-    });
-    return out;
+    return Finish(out);
 }
 
 } // namespace spark3d::simulation::moving_air

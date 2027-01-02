@@ -2,7 +2,7 @@
   "name": "Motor glider",
   "kind": "airplane",
   "summary": "A light glider of 2 m that climbs with a motor and then sails for a long time.",
-  "author": "SPARK3D",
+  "author": "Spark Designer",
   "license": "GPL-3.0-or-later",
   "notes": "The motor, propeller and masses are typical values.",
   "wings": [

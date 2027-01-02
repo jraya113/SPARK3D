@@ -33,6 +33,7 @@
 #include <QVBoxLayout>
 
 #include <algorithm>
+#include <optional>
 #include <utility>
 
 namespace spark3d::ui::desktop {
@@ -52,6 +53,58 @@ constexpr double kStrongestWind = 40.0;
 constexpr qint64 kLargestMotorFile = 20 * 1024 * 1024;
 
 } // namespace
+
+void RocketPanel::AddMotorChoice(QWidget* content, QVBoxLayout* column) {
+    motorName_ = new QLabel(content);
+    motorName_->setObjectName(QStringLiteral("rocketMotor"));
+    motorName_->setWordWrap(true);
+    column->addWidget(motorName_);
+    auto* buttons = new QHBoxLayout;
+    auto* choose = new QPushButton(tr("Choose..."), content);
+    choose->setObjectName(QStringLiteral("chooseMotorButton"));
+    choose->setToolTip(tr("Takes one of the motors that come with Spark Designer"));
+    connect(choose, &QPushButton::clicked, this, &RocketPanel::ChooseMotor);
+    auto* read = new QPushButton(tr("Read File..."), content);
+    read->setObjectName(QStringLiteral("readMotorButton"));
+    read->setToolTip(tr("Takes the thrust of a motor from a RASP (.eng) or RockSim (.rse) file, "
+                        "such as those on thrustcurve.org"));
+    removeMotor_ = new QPushButton(tr("Remove"), content);
+    removeMotor_->setObjectName(QStringLiteral("removeMotorButton"));
+    buttons->addWidget(choose);
+    buttons->addWidget(read);
+    buttons->addWidget(removeMotor_);
+    buttons->addStretch();
+    column->addLayout(buttons);
+#ifdef SPARK3D_HAS_MOTOR_LOOKUP
+    auto* lookUp = new QPushButton(tr("Look Up Online..."), content);
+    lookUp->setObjectName(QStringLiteral("lookUpMotorButton"));
+    lookUp->setToolTip(tr("Searches ThrustCurve.org for a motor and downloads its thrust"));
+    connect(lookUp, &QPushButton::clicked, this, &RocketPanel::LookUpMotorOnline);
+    column->addWidget(lookUp);
+#endif
+    connect(read, &QPushButton::clicked, this, &RocketPanel::AskForMotorFile);
+    connect(removeMotor_, &QPushButton::clicked, this,
+            [this]() { TakeMotor(std::nullopt); });
+}
+
+void RocketPanel::AddLaunch(QWidget* content, QVBoxLayout* column) {
+    auto* launch = new QFormLayout;
+    const auto length = [&](const char* name, const QString& label, int decimals) { // ShowSetup gives it its unit.
+        auto* field = new QDoubleSpinBox(content);
+        field->setObjectName(QLatin1String(name));
+        field->setDecimals(decimals);
+        field->setKeyboardTracking(false);
+        launch->addRow(label, field);
+        return field;
+    };
+    rail_ = length("railLength", tr("Launch rail:"), 2);
+    site_ = length("siteHeight", tr("Site above sea level:"), 0);
+    connect(rail_, &QDoubleSpinBox::valueChanged, this,
+            [this](double v) { ChangeSetup([v, this](rocketry::FlightSetup& s) { s.railLength = v * Units().MetersInHeight(); }); });
+    connect(site_, &QDoubleSpinBox::valueChanged, this,
+            [this](double v) { ChangeSetup([v, this](rocketry::FlightSetup& s) { s.siteHeight = v * Units().MetersInHeight(); }); });
+    column->addLayout(launch);
+}
 
 RocketPanel::RocketPanel(const document::ICommandSession& session, QWidget* parent)
     : QWidget(parent), session_(session) {
@@ -82,36 +135,7 @@ RocketPanel::RocketPanel(const document::ICommandSession& session, QWidget* pare
     connect(stageChoice_, &QComboBox::activated, this, &RocketPanel::ShowSetup);
     column->addWidget(stageChoice_);
 
-    motorName_ = new QLabel(content);
-    motorName_->setObjectName(QStringLiteral("rocketMotor"));
-    motorName_->setWordWrap(true);
-    column->addWidget(motorName_);
-    auto* buttons = new QHBoxLayout;
-    auto* choose = new QPushButton(tr("Choose..."), content);
-    choose->setObjectName(QStringLiteral("chooseMotorButton"));
-    choose->setToolTip(tr("Takes one of the motors that come with SPARK3D"));
-    connect(choose, &QPushButton::clicked, this, &RocketPanel::ChooseMotor);
-    auto* read = new QPushButton(tr("Read File..."), content);
-    read->setObjectName(QStringLiteral("readMotorButton"));
-    read->setToolTip(tr("Takes the thrust of a motor from a RASP (.eng) or RockSim (.rse) file, "
-                        "such as those on thrustcurve.org"));
-    removeMotor_ = new QPushButton(tr("Remove"), content);
-    removeMotor_->setObjectName(QStringLiteral("removeMotorButton"));
-    buttons->addWidget(choose);
-    buttons->addWidget(read);
-    buttons->addWidget(removeMotor_);
-    buttons->addStretch();
-    column->addLayout(buttons);
-#ifdef SPARK3D_HAS_MOTOR_LOOKUP
-    auto* lookUp = new QPushButton(tr("Look Up Online..."), content);
-    lookUp->setObjectName(QStringLiteral("lookUpMotorButton"));
-    lookUp->setToolTip(tr("Searches ThrustCurve.org for a motor and downloads its thrust"));
-    connect(lookUp, &QPushButton::clicked, this, &RocketPanel::LookUpMotorOnline);
-    column->addWidget(lookUp);
-#endif
-    connect(read, &QPushButton::clicked, this, &RocketPanel::AskForMotorFile);
-    connect(removeMotor_, &QPushButton::clicked, this,
-            [this]() { TakeMotor(std::nullopt); });
+    AddMotorChoice(content, column);
 
     staging_ = new QWidget(content);
     auto* staging = new QFormLayout(staging_);
@@ -138,22 +162,7 @@ RocketPanel::RocketPanel(const document::ICommandSession& session, QWidget* pare
     lightLabel_ = qobject_cast<QLabel*>(staging->labelForField(light_));
     column->addWidget(staging_);
 
-    auto* launch = new QFormLayout;
-    const auto length = [&](const char* name, const QString& label, int decimals) { // ShowSetup gives it its unit.
-        auto* field = new QDoubleSpinBox(content);
-        field->setObjectName(QLatin1String(name));
-        field->setDecimals(decimals);
-        field->setKeyboardTracking(false);
-        launch->addRow(label, field);
-        return field;
-    };
-    rail_ = length("railLength", tr("Launch rail:"), 2);
-    site_ = length("siteHeight", tr("Site above sea level:"), 0);
-    connect(rail_, &QDoubleSpinBox::valueChanged, this,
-            [this](double v) { ChangeSetup([v, this](rocketry::FlightSetup& s) { s.railLength = v * Units().MetersInHeight(); }); });
-    connect(site_, &QDoubleSpinBox::valueChanged, this,
-            [this](double v) { ChangeSetup([v, this](rocketry::FlightSetup& s) { s.siteHeight = v * Units().MetersInHeight(); }); });
-    column->addLayout(launch);
+    AddLaunch(content, column);
 
     results_ = new RocketResults(content);
     column->addWidget(results_);
