@@ -6,6 +6,8 @@
 
 #include <TopoDS_Shape.hxx>
 
+#include <optional>
+
 // Private to core/kernel: hollow bodies with open faces.
 namespace spark3d::kernel::detail {
 
@@ -25,5 +27,10 @@ inline constexpr const char* kTooLong =
 /// around it. Refused when the library only makes walls that are not right.
 [[nodiscard]] Result<Shape> HollowThrough(const TopoDS_Shape& body, const ShapeMap& open, double thickness, TopologyHistory* history,
                                           TimeLimit& limit);
+
+/// The same for a body with a modeled thread or another groove that winds around a round face, where the library cannot
+/// make the walls or never ends. Nothing when the body has none, or when this way does not work either.
+[[nodiscard]] std::optional<Result<Shape>> HollowAroundThread(
+    const TopoDS_Shape& body, const ShapeMap& open, double thickness, TopologyHistory* history, TimeLimit& limit);
 
 } // namespace spark3d::kernel::detail

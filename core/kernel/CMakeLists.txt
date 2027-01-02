@@ -47,6 +47,7 @@ add_library(spark3d_kernel STATIC
     src/slivers.cpp
     src/slivers.hpp
     src/shell_bodies.cpp
+    src/threaded_walls.cpp
     src/shell_bodies.hpp
     src/time_limit.hpp
     src/wall_check.cpp
@@ -119,6 +120,7 @@ add_library(spark3d_kernel STATIC
     src/sweep_law.cpp
     src/surface_smoothness.cpp
     src/tube_sweep.cpp
+    src/helical_faces.cpp
     src/helical_features.cpp
     src/compare.cpp
     src/measure.cpp

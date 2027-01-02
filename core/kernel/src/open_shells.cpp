@@ -3,10 +3,12 @@
 #include "kernel_helpers.hpp"
 #include "layered_walls.hpp"
 #include "prism_walls.hpp"
+#include "shell_bodies.hpp"
 #include "spark3d/kernel/face_order.hpp"
 #include "spark3d/kernel/kernel_adapter.hpp"
 #include "spark3d/kernel/library_faults.hpp"
 #include "steady_order.hpp"
+#include "threaded_walls.hpp"
 #include "topology_tracker.hpp"
 #include "wall_check.hpp"
 
@@ -94,7 +96,7 @@ TopoDS_Shape RunLibrary(const TopoDS_Shape& body, const ShapeList& open, double 
 }
 
 /// The library also makes damaged bodies without a warning, and gives some back as they were.
-bool IsHollow(const TopoDS_Shape& body, const ShapeMap& open, const TopoDS_Shape& walls, double thickness) {
+bool IsHollow(const TopoDS_Shape& body, const ShapeMap& open, const TopoDS_Shape& walls, double thickness, double shareThicker = 0.0) {
     if (walls.IsNull()) {
         return false;
     }
@@ -103,7 +105,7 @@ bool IsHollow(const TopoDS_Shape& body, const ShapeMap& open, const TopoDS_Shape
     if (after <= 0.0 || std::abs(after - before) <= 1.0e-9 * before || (thickness < 0.0 && after > before)) {
         return false;
     }
-    return CheckResult("HollowSolid", walls) && WallsAreRight(body, open, walls, thickness);
+    return CheckResult("HollowSolid", walls) && WallsAreRight(body, open, walls, thickness, shareThicker);
 }
 
 /// Thickens the faces that stay. Works where an open face runs smoothly into the faces around it, which the other way
@@ -139,6 +141,34 @@ std::optional<Result<Shape>> HollowPrism(const TopoDS_Shape& body, const ShapeMa
 
 } // namespace
 
+std::optional<Result<Shape>> HollowAroundThread(const TopoDS_Shape& body, const ShapeMap& open, double thickness, TopologyHistory* history,
+                                                TimeLimit& limit) {
+    if (thickness > 0.0) {
+        return std::nullopt;
+    }
+    // A groove does not change these two.
+    const char* refused = nullptr;
+    const auto plainWalls = [&](const TopoDS_Shape& plain, const ShapeMap& openings) {
+        auto made = openings.IsEmpty() ? HollowWithoutOpening(plain, thickness, nullptr) : Result<Shape>();
+        if (!made) {
+            made = HollowThrough(plain, openings, thickness, nullptr, limit);
+        }
+        refused = made.error == kLoose ? kLoose : made.error == kNoRoomInside ? kNoRoomInside
+                                                                              : nullptr;
+        return made ? UnwrapShape(made.value) : TopoDS_Shape();
+    };
+    TopologyTracker tracker(body, history);
+    const TopoDS_Shape walls = ThreadedWalls(body, open, -thickness, plainWalls, tracker, limit);
+    if (refused != nullptr) {
+        return Result<Shape>::Failure(refused);
+    }
+    constexpr double kBesideTheEnd = 0.02; // Where a groove runs out into a flat end, the walls get a little thicker.
+    if (!IsHollow(body, open, walls, thickness, kBesideTheEnd)) {
+        return std::nullopt;
+    }
+    return CountSolids(walls) > 1 ? Result<Shape>::Failure(kLoose) : tracker.Finish(Result<Shape>::Success(WrapShape(walls)));
+}
+
 Result<Shape> HollowThrough(const TopoDS_Shape& body, const ShapeMap& open, double thickness, TopologyHistory* history, TimeLimit& limit) {
     ShapeList openFaces;
     for (int i = 1; i <= open.Extent(); ++i) {
@@ -167,6 +197,11 @@ Result<Shape> HollowThrough(const TopoDS_Shape& body, const ShapeMap& open, doub
         // The other ways can work for minutes on walls without room, and do not stop when told to.
         if (&how == kWays.data() && thickness < 0.0 && ShareWithRoom(body, open, thickness) <= 0.0) {
             return Result<Shape>::Failure(kNoRoomInside);
+        }
+        if (&how == kWays.data() && !open.IsEmpty()) {
+            if (auto made = HollowAroundThread(body, open, thickness, history, limit)) {
+                return std::move(*made);
+            }
         }
     }
     const TopoDS_Shape thick = ThickenStayingFaces(body, open, thickness);

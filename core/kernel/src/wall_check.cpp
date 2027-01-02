@@ -408,12 +408,12 @@ double ShareWithRoom(const TopoDS_Shape& body, const ShapeMap& open, double thic
     return all > 0.0 ? roomy / all : 0.0;
 }
 
-bool WallsAreRight(const TopoDS_Shape& body, const ShapeMap& open, const TopoDS_Shape& walls, double thickness) {
-    return WallsAreRight(body, open, {}, walls, thickness, thickness);
+bool WallsAreRight(const TopoDS_Shape& body, const ShapeMap& open, const TopoDS_Shape& walls, double thickness, double shareThicker) {
+    return WallsAreRight(body, open, {}, walls, thickness, thickness, shareThicker);
 }
 
 bool WallsAreRight(const TopoDS_Shape& body, const ShapeMap& open, const ShapeMap& others, const TopoDS_Shape& walls,
-                   double thickness, double otherThickness) {
+                   double thickness, double otherThickness, double shareThicker) {
     const double thinnest = std::min(std::abs(thickness), std::abs(otherThickness));
     const double step = std::max(thinnest, SizeOf(body) / 80.0);
     const Sides sides = SidesOf(body, open, others, thickness, otherThickness, kDeflection * thinnest);
@@ -439,16 +439,26 @@ bool WallsAreRight(const TopoDS_Shape& body, const ShapeMap& open, const ShapeMa
         return false;
     }
     // The side of the body stays, and the other side of the wall is where nothing else is in the way.
-    return std::all_of(sides.walls.begin(), sides.walls.end(), [&](const Side& side) {
+    double area = 0.0;
+    double thicker = 0.0;
+    for (const Side& side : sides.walls) {
         const double least = side.Least();
         const double slack = kSlack * least;
-        const std::vector<Place> places = Places(side.triangles, step);
-        return std::all_of(places.begin(), places.end(), [&](const Place& place) {
+        for (const Place& place : Places(side.triangles, step)) {
+            if (toWalls.Find(place.at, slack).distance > slack) {
+                return false;
+            }
             const gp_XYZ across = place.at + place.normal * side.thickness;
             const bool isFree = HasRoomBehind(sides, side, place) && sides.opened.Find(place.at, least + slack).distance > least + slack;
-            return toWalls.Find(place.at, slack).distance <= slack && (!isFree || toWalls.Find(across, 2.0 * slack).distance <= 2.0 * slack);
-        });
-    });
+            const bool isRight = !isFree || toWalls.Find(across, 2.0 * slack).distance <= 2.0 * slack;
+            if (!isRight && shareThicker <= 0.0) {
+                return false;
+            }
+            area += place.area;
+            thicker += isRight ? 0.0 : place.area;
+        }
+    }
+    return thicker <= shareThicker * area;
 }
 
 } // namespace spark3d::kernel::detail

@@ -1970,6 +1970,8 @@ Hollows a body out and leaves the selected faces open.
 
 The walls go inside the shape, outside, or to both sides with a thickness for each. Tick **Another thickness for some faces** to give the walls at some faces a thickness of their own. Walls around two holes must not overlap, so keep them thinner than half the gap between the holes. Parts of a body that are too narrow for two walls, such as the teeth of a gear, stay full.
 
+Around a thread that is cut into the solid, the walls follow the thread, and take longer to make. Beside a flat end of the thread they can be a little thicker.
+
 Use Shell before you round small details. Fillets on grooves or teeth can keep it from finding the walls.
 
 #### Draft {#draftButton model.draft icon=draft}

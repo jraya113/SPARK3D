@@ -1,9 +1,11 @@
 #include "shell_bodies.hpp"
 
 #include "kernel_helpers.hpp"
+#include "spark3d/kernel/face_order.hpp"
 #include "spark3d/kernel/library_faults.hpp"
 #include "steady_order.hpp"
 #include "topology_tracker.hpp"
+#include "wall_check.hpp"
 
 #include <BRepAlgoAPI_Cut.hxx>
 #include <BRepBuilderAPI_MakeSolid.hxx>
@@ -128,6 +130,10 @@ Result<Shape> HollowWithoutOpening(const TopoDS_Shape& body, double thickness, T
     const TopoDS_Shape walls = RunBoolean<BRepAlgoAPI_Cut>(outside, inside, &tracker);
     const double wanted = VolumeOf(outside) - VolumeOf(inside);
     if (walls.IsNull() || !(wanted > 0.0) || std::abs(VolumeOf(walls) - wanted) > 1.0e-6 * VolumeOf(outside)) {
+        return Out::Failure(failed);
+    }
+    // Around a modeled thread, a part of the room inside can be missing. Older documents keep what they have.
+    if (!LibraryFaceOrder::IsOn() && !WallsAreRight(body, {}, walls, thickness)) {
         return Out::Failure(failed);
     }
     return tracker.Finish(CheckResult("HollowSolid", walls));

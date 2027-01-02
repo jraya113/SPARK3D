@@ -1,5 +1,6 @@
 #include "face_graph.hpp"
 #include "size_rule.hpp"
+#include "spark3d/kernel/helical_faces.hpp"
 #include "spark3d/kernel/helical_features.hpp"
 #include "spark3d/kernel/occt_shape.hpp"
 #include "spark3d/kernel/shape_placement.hpp"
@@ -29,121 +30,10 @@ namespace spark3d::recognition {
 
 namespace {
 
-constexpr double kTurn = 2.0 * std::numbers::pi;
-constexpr double kOff = 2.0e-3; // How far a helical face in a file may be off, in mm
-constexpr int kAlong = 600;     // Points on a face. Enough for 200 turns
-
-/// One side of a groove or ridge. At the radius r and the angle t it is at the height level + slope * r + rise * t.
-struct Flank {
-    std::vector<int> faces;
-    double rise = 0.0;
-    double level = 0.0, slope = 0.0;
-    double near = 0.0, far = 0.0;   // Radii
-    double first = 0.0, last = 0.0; // Angles
-    bool looksUp = false;
-
-    [[nodiscard]] double At(double radius) const { return level + slope * radius; }
-    /// Counts the angles from another turn.
-    void Shift(double turns) {
-        first += turns * kTurn;
-        last += turns * kTurn;
-        level -= turns * kTurn * rise;
-    }
-};
-
-struct Frame {
-    explicit Frame(const gp_Ax1& axis) : axes(axis.Location(), axis.Direction()) {}
-    gp_Ax2 axes;
-
-    [[nodiscard]] double Height(const gp_Pnt& p) const { return gp_Vec(axes.Location(), p).Dot(gp_Vec(axes.Direction())); }
-    [[nodiscard]] double Angle(const gp_Pnt& p) const {
-        const gp_Vec from(axes.Location(), p);
-        return std::atan2(from.Dot(gp_Vec(axes.YDirection())), from.Dot(gp_Vec(axes.XDirection())));
-    }
-    [[nodiscard]] double Radius(const gp_Pnt& p) const { return gp_Lin(axes.Axis()).Distance(p); }
-    [[nodiscard]] gp_Vec Outwards(double angle) const {
-        return gp_Vec(axes.XDirection()) * std::cos(angle) + gp_Vec(axes.YDirection()) * std::sin(angle);
-    }
-    [[nodiscard]] gp_Pnt At(double radius, double angle, double height) const {
-        return axes.Location().Translated(Outwards(angle) * radius + gp_Vec(axes.Direction()) * height);
-    }
-};
-
-/// A line of a surface that winds around the axis with an even rise.
-struct Winding {
-    double radius = 0.0, level = 0.0, rise = 0.0, first = 0.0, last = 0.0;
-};
-
-template <typename PointAt>
-std::optional<Winding> WindingOf(const Frame& frame, const PointAt& pointAt) {
-    Winding out;
-    const gp_Pnt start = pointAt(0.0);
-    const double radius = frame.Radius(start);
-    std::vector<std::pair<double, double>> path; // Angle and height
-    double angle = frame.Angle(start);
-    for (int i = 0; i <= kAlong; ++i) {
-        const gp_Pnt p = pointAt(static_cast<double>(i) / kAlong);
-        if (std::abs(frame.Radius(p) - radius) > kOff) {
-            return std::nullopt;
-        }
-        angle += std::remainder(frame.Angle(p) - angle, kTurn);
-        path.emplace_back(angle, frame.Height(p));
-    }
-    const double wound = path.back().first - path.front().first;
-    if (std::abs(wound) < 0.3) {
-        return std::nullopt;
-    }
-    out.radius = radius;
-    out.rise = (path.back().second - path.front().second) / wound;
-    out.level = path.front().second - out.rise * path.front().first;
-    std::tie(out.first, out.last) = std::minmax(path.front().first, path.back().first);
-    const bool isEven = std::all_of(path.begin(), path.end(), [&](const auto& p) { return std::abs(out.level + out.rise * p.first - p.second) <= kOff; });
-    return isEven && std::abs(out.rise) * kTurn > 0.01 ? std::optional(out) : std::nullopt;
-}
-
-std::optional<Flank> FlankOf(const FaceGraph& graph, int index, const Frame& frame) {
-    const GraphFace& face = graph.Face(index);
-    if (face.type < GeomAbs_BezierSurface) {
-        return std::nullopt;
-    }
-    const BRepAdaptor_Surface surface(face.face, false);
-    double u0 = 0.0, u1 = 0.0, v0 = 0.0, v1 = 0.0;
-    BRepTools::UVBounds(face.face, u0, u1, v0, v1);
-    for (const bool alongU : {false, true}) {
-        std::vector<Winding> lines;
-        for (const double across : {0.0, 0.25, 0.5, 0.75, 1.0}) {
-            const auto line = WindingOf(frame, [&](double along) {
-                return surface.Value(u0 + (alongU ? along : across) * (u1 - u0), v0 + (alongU ? across : along) * (v1 - v0));
-            });
-            if (!line) {
-                break;
-            }
-            lines.push_back(*line);
-        }
-        if (lines.size() != 5 || std::abs(lines.back().radius - lines.front().radius) < 0.02) {
-            continue;
-        }
-        Flank out;
-        out.faces = {index};
-        out.rise = lines[2].rise;
-        // The angle of a point may have been counted from another turn.
-        for (auto& line : lines) {
-            const double turns = std::round((lines[2].first - line.first) / kTurn);
-            line.level -= turns * kTurn * out.rise;
-        }
-        out.slope = (lines.back().level - lines.front().level) / (lines.back().radius - lines.front().radius);
-        out.level = lines.front().level - out.slope * lines.front().radius;
-        if (std::any_of(lines.begin(), lines.end(), [&](const Winding& w) { return std::abs(out.At(w.radius) - w.level) > kOff || std::abs(w.rise - out.rise) > 1.0e-3; })) {
-            continue;
-        }
-        std::tie(out.near, out.far) = std::minmax(lines.front().radius, lines.back().radius);
-        out.first = lines[2].first;
-        out.last = lines[2].last;
-        out.looksUp = face.normal.Dot(frame.axes.Direction()) > 0.0;
-        return out;
-    }
-    return std::nullopt;
-}
+using kernel::Flank;
+using kernel::Frame;
+using kernel::kTurn;
+constexpr double kOff = kernel::kHelixOff;
 
 /// A cylinder around the axis.
 struct Wall {
@@ -191,29 +81,6 @@ std::vector<std::pair<int, int>> EdgesOf(const FaceGraph& graph, const Flank& fl
 
 double SideArea(const FaceGraph& graph, const Flank& flank) {
     return std::accumulate(flank.faces.begin(), flank.faces.end(), 0.0, [&](double sum, int f) { return sum + graph.Face(f).area; });
-}
-
-/// Puts faces together that go on into each other. Many files cut long ones into pieces.
-std::vector<Flank> Joined(const std::vector<Flank>& pieces) {
-    std::vector<Flank> out;
-    for (Flank piece : pieces) {
-        const auto same = std::find_if(out.begin(), out.end(), [&](const Flank& f) {
-            const double turns = (piece.level - f.level) / (kTurn * f.rise);
-            return f.looksUp == piece.looksUp && std::abs(f.rise - piece.rise) < 1.0e-3 && std::abs(f.slope - piece.slope) < 0.01 &&
-                   std::abs(turns - std::round(turns)) * kTurn * std::abs(f.rise) < 5.0 * kOff;
-        });
-        if (same == out.end()) {
-            out.push_back(std::move(piece));
-            continue;
-        }
-        piece.Shift(std::round((piece.level - same->level) / (kTurn * same->rise)));
-        same->first = std::min(same->first, piece.first);
-        same->last = std::max(same->last, piece.last);
-        same->near = std::min(same->near, piece.near);
-        same->far = std::max(same->far, piece.far);
-        same->faces.insert(same->faces.end(), piece.faces.begin(), piece.faces.end());
-    }
-    return out;
 }
 
 /// The angle of a flat end of the groove or ridge, going by the side on which it has nothing.
@@ -396,11 +263,11 @@ std::optional<Peeled> CoilAround(const TopoDS_Shape& part, const FaceGraph& grap
     const Frame frame(axis);
     std::vector<Flank> found;
     for (int f = 0; f < graph.Count(); ++f) {
-        if (const auto flank = FlankOf(graph, f, frame)) {
+        if (const auto flank = kernel::FlankOf(graph.Face(f).face, f, graph.Face(f).normal, frame)) {
             found.push_back(*flank);
         }
     }
-    found = Joined(found);
+    found = kernel::JoinFlanks(found);
     if (found.size() != 2 || found[0].looksUp == found[1].looksUp || std::abs(found[0].rise - found[1].rise) > 1.0e-3) {
         return std::nullopt;
     }
@@ -462,10 +329,15 @@ std::vector<Peeled> PeelCoils(const TopoDS_Shape& part, const Deadline& deadline
             }
         }
         for (const auto& axis : axes) {
-            auto found = Try(std::optional<Peeled>(), [&] { return CoilAround(current, graph, axis); });
-            if (found) {
-                current = found->rest;
-                out.push_back(std::move(*found));
+            const auto before = out.size();
+            (void)Try(false, [&] {
+                if (const auto found = CoilAround(current, graph, axis)) {
+                    out.push_back(*found);
+                }
+                return true;
+            });
+            if (out.size() > before) {
+                current = out.back().rest;
                 progress = true;
                 break;
             }

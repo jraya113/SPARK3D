@@ -375,6 +375,8 @@ All notable changes to **Spark Designer**, which was called SPARK3D until v0.8.0
 - **Cut threads and coils**: Cutting a thread with Coil left the body unchanged in many positions, without a message. Each turn now has faces of its own where that happens.
 - **Volume and center of parts with threads**: They were off by up to 0.1%.
 - **Shell with walls that are too thick**: When walls from both sides of a thin part would meet, the message says so. Before, it blamed small details or the time.
+- **Shell around cut threads**: Walls much thinner than the thread, such as 0.5 mm on a lid with a thread inside or on a threaded shaft, were refused, or left the threaded half full. The walls now follow the thread.
+- **Find Features on knobs with rounded grips**: They come back with their grips and roundings, which can be changed.
 - **Find Features on a busy computer**: It could find nothing on parts with many crossing pipes, because one search used up the time of the others.
 - **Zoom Window in a perspective view**: A window around a part that is nearer than the middle of the model ended in an empty view.
 - **Aircraft Data**: The names under Weights were cut off at the size in which the window opens.

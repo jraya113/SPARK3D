@@ -81,6 +81,9 @@ Result<Shape> Hollow(const Shape& solid, const std::vector<int>& openFaceIndices
             return HollowThrough(UnwrapShape(solid), open, thickness, history, limit); // The other way takes long
         }
         if (open.IsEmpty()) {
+            if (auto around = HollowAroundThread(UnwrapShape(solid), open, thickness, history, limit)) {
+                return std::move(*around);
+            }
             auto all = HollowWithoutOpening(UnwrapShape(solid), thickness, history);
             if (!all && thickness < 0.0) {
                 auto layered = HollowThrough(UnwrapShape(solid), open, thickness, history, limit);

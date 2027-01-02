@@ -300,3 +300,62 @@ TEST(HelicalCuts, AMovedThreadHasItsCenterWhereItShouldBe) {
     EXPECT_NEAR(there.X() - here.X(), 100.0, 1.0e-2);
     EXPECT_NEAR(there.Y(), here.Y(), 1.0e-2);
 }
+
+/// Hollow with walls of this thickness, as volume for each mm2 of the faces that have a wall.
+double WallOf(const Shape& body, const std::vector<int>& open, double wall) {
+    kernel::TopologyHistory history;
+    const auto made = KernelAdapter::HollowSolid(body, open, -wall, &history);
+    EXPECT_TRUE(made.ok) << made.error;
+    if (!made) {
+        return 0.0;
+    }
+    EXPECT_TRUE(KernelAdapter::Validate(made.value).isValid);
+    NCollection_IndexedMap<TopoDS_Shape, TopTools_ShapeMapHasher> faces;
+    TopExp::MapShapes(kernel::OcctShape(body), TopAbs_FACE, faces);
+    EXPECT_EQ(history.faces.size(), static_cast<std::size_t>(faces.Extent()));
+    double area = 0.0;
+    for (int i = 0; i < faces.Extent(); ++i) {
+        const bool isOpen = std::find(open.begin(), open.end(), i) != open.end();
+        area += isOpen ? 0.0 : kernel::SurfaceProperties(faces(i + 1)).Mass();
+        EXPECT_TRUE(isOpen || !history.faces[static_cast<std::size_t>(i)].empty()) << i;
+    }
+    return KernelAdapter::ComputeVolume(made.value).value / area;
+}
+
+int FlatFaceAt(const Shape& body, double z) {
+    NCollection_IndexedMap<TopoDS_Shape, TopTools_ShapeMapHasher> faces;
+    TopExp::MapShapes(kernel::OcctShape(body), TopAbs_FACE, faces);
+    for (int i = 1; i <= faces.Extent(); ++i) {
+        const auto props = kernel::SurfaceProperties(faces(i));
+        if (std::abs(props.CentreOfMass().Z() - z) < 1.0e-6) {
+            return i - 1;
+        }
+    }
+    return -1;
+}
+
+TEST(ThreadedShells, ALidWithAThreadInsideGetsThinWalls) {
+    const Shape lid = Lid(30, 12);
+    EXPECT_NEAR(WallOf(lid, {}, 0.5), 0.5, 0.05);
+    EXPECT_NEAR(WallOf(lid, {FlatFaceAt(lid, 0.0)}, 1.0), 1.0, 0.1);
+}
+
+TEST(ThreadedShells, OpeningTheRimLeavesLoosePieces) {
+    const Shape lid = Lid(30, 12);
+    const auto made = KernelAdapter::HollowSolid(lid, std::vector<int>{FlatFaceAt(lid, 12.0)}, -1.0);
+    EXPECT_FALSE(made.ok);
+    EXPECT_NE(made.error.find("loose pieces"), std::string::npos) << made.error;
+}
+
+TEST(ThreadedShells, AThreadedShaftGetsThinWalls) {
+    const Shape shaft = Cylinder(10, 24, {});
+    for (const bool leftHanded : {false, true}) {
+        kernel::ThreadCut cut;
+        cut.faceIndex = FlatFaceAt(shaft, 12.0);
+        cut.pitch = 2.0;
+        cut.length = 12.0;
+        cut.leftHanded = leftHanded;
+        const Shape bolt = Got(kernel::CutThread(shaft, cut));
+        EXPECT_NEAR(WallOf(bolt, {}, 0.5), 0.5, 0.05) << leftHanded;
+    }
+}
