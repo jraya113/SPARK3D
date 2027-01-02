@@ -19,6 +19,8 @@ struct Comparison {
     double rebuiltArea = 0.0;
     /// The largest distance between the two surfaces, in mm, at points all over both.
     double largestGap = 0.0;
+    /// How large it may be. Roundings along curved edges are freely formed, and never come out the same to the last digit.
+    double gapAllowed = 0.001;
 
     /// True when nobody could tell the two apart.
     [[nodiscard]] bool Matches() const;

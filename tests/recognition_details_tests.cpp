@@ -10,6 +10,12 @@
 #include "spark3d/recognition/feature_recognition.hpp"
 #include "spark3d/sketch/sketch_editor.hpp"
 
+#include <BRepAdaptor_Curve.hxx>
+#include <NCollection_IndexedMap.hxx>
+#include <TopExp.hxx>
+#include <TopTools_ShapeMapHasher.hxx>
+#include <TopoDS.hxx>
+#include <gp_Lin.hxx>
 #include <gtest/gtest.h>
 
 #include <algorithm>
@@ -51,6 +57,32 @@ Shape Minus(const Shape& a, const Shape& b) {
 const FeatureNode* First(const std::vector<FeatureNode>& features, FeatureType type) {
     const auto found = std::find_if(features.begin(), features.end(), [&](const auto& f) { return f.type == type; });
     return found == features.end() ? nullptr : &*found;
+}
+
+/// A turned body with a domed top and round grips in its side. Where the rounding along them meets the dome, it is
+/// freely formed.
+Shape Knob(double radius, int grips) {
+    constexpr double kGrip = 6.0;
+    const Shape dome = Got(KernelAdapter::MakeSphere(3.0 * radius, {0, 0, 14.0 - 3.0 * radius}));
+    Shape knob = Got(KernelAdapter::Boolean(Cylinder(radius, 20, {}), dome, BooleanOp::Common));
+    std::vector<gp_Ax1> axes;
+    for (int i = 0; i < grips; ++i) {
+        const double angle = 2.0 * std::numbers::pi * i / grips;
+        const kernel::Vec3 at{(radius + 4.0) * std::cos(angle), (radius + 4.0) * std::sin(angle), -1.0};
+        knob = Minus(knob, Cylinder(kGrip, 30, at));
+        axes.emplace_back(gp_Pnt(at.x, at.y, at.z), gp_Dir(0, 0, 1));
+    }
+    NCollection_IndexedMap<TopoDS_Shape, TopTools_ShapeMapHasher> edges;
+    TopExp::MapShapes(kernel::OcctShape(knob), TopAbs_EDGE, edges);
+    std::vector<int> along;
+    for (int i = 1; i <= edges.Extent(); ++i) {
+        const BRepAdaptor_Curve curve(TopoDS::Edge(edges.FindKey(i)));
+        const gp_Pnt middle = curve.Value(0.5 * (curve.FirstParameter() + curve.LastParameter()));
+        if (std::any_of(axes.begin(), axes.end(), [&](const auto& axis) { return std::abs(gp_Lin(axis).Distance(middle) - kGrip) < 1.0e-4; })) {
+            along.push_back(i - 1);
+        }
+    }
+    return Got(KernelAdapter::FilletEdges(knob, kernel::FilletSpec{along, 1.5, 0.0, false}));
 }
 
 /// A document with the features of an imported part instead of the import.
@@ -230,6 +262,16 @@ TEST(RecognizedDetails, TheNumberOfArmsCanChange) {
     // The pattern may start at another arm, so the wheel can be turned.
     EXPECT_NEAR(compared.value.originalVolume, compared.value.rebuiltVolume, 0.1);
     EXPECT_NEAR(compared.value.originalArea, compared.value.rebuiltArea, 0.1);
+}
+
+TEST(RecognizedDetails, TheGripsOfAKnobComeBackWithTheirRounding) {
+    Found knob(Knob(20, 5));
+    EXPECT_EQ(knob.recognition.counts.fillets, 1);
+    const auto* fillet = First(knob.recognition.features, FeatureType::Fillet);
+    ASSERT_NE(fillet, nullptr);
+    EXPECT_NEAR(fillet->parameters.at(param::kRadius), 1.5, 1.0e-3);
+    const auto changed = knob.session.SetParameter(fillet->id, param::kRadius, 1.0);
+    EXPECT_TRUE(changed.ok) << changed.error;
 }
 
 TEST(RecognizedDetails, AThreadLiesOnItself) {

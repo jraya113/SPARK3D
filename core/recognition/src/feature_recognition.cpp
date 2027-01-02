@@ -87,6 +87,12 @@ std::vector<gp_Pnt> SurfacePoints(const TopoDS_Shape& shape) {
     return out;
 }
 
+/// Whether it has freely formed roundings, which are never exactly the same again.
+bool IsOnlyClose(const Step& step) {
+    const auto* blend = std::get_if<BlendStep>(&step.what);
+    return blend != nullptr && blend->apart > 0.0;
+}
+
 /// Turns the steps into features of a document of its own, and checks every one of them.
 class Builder : public FormSteps {
 public:
@@ -107,10 +113,16 @@ public:
     }
 
     [[nodiscard]] bool Apply(const Step& step) {
-        if (Try(false, [&] { return ApplyRepeated(step, step.volume) || ApplyArms(step, step.volume); })) {
+        if (Try(false, [&] { return ApplyRepeated(step, step.volume + drift_) || ApplyArms(step, step.volume + drift_); })) {
             return true;
         }
-        return std::visit([&](const auto& what) { return Make(what, step.volume); }, step.what);
+        if (!std::visit([&](const auto& what) { return Make(what, step.volume + drift_); }, step.what)) {
+            return false;
+        }
+        if (IsOnlyClose(step)) {
+            drift_ = CurrentVolume() - step.volume;
+        }
+        return true;
     }
 
     /// For the steps of the base shape, which only fit as a whole.
@@ -415,7 +427,7 @@ private:
         SetBody(f);
         const TopoDS_Shape body = Body();
         const ShapeMap edges = SubShapes(body, TopAbs_EDGE);
-        const double reach = 1.0e-4 + 3.0 * Rule().slack;
+        const double reach = 1.0e-3 + 3.0 * Rule().slack;
         for (const auto& edge : Session().ListEdges(options_.bodyId)) {
             const TopoDS_Edge candidate = TopoDS::Edge(edges.FindKey(edge.currentIndex + 1));
             // The body may have an edge in several pieces.
@@ -438,7 +450,12 @@ private:
         } else {
             f.parameters[param::kRadius] = Rule().Round(step.size);
         }
-        if (f.targetEdgeIds.empty() || !Add({f}, volume)) {
+        if (f.targetEdgeIds.empty() || !Add({f}, step.apart > 0.0 ? std::nullopt : volume)) {
+            Restore(before);
+            return false;
+        }
+        if (step.apart > 0.0 && volume && std::abs(CurrentVolume() - *volume) > step.apart + 2.0e-6 * *volume) {
+            TakeBack(1);
             Restore(before);
             return false;
         }
@@ -476,6 +493,7 @@ private:
     }
 
     RecognitionOptions options_;
+    double drift_ = 0.0; // How far the volume is off since a rounding with free forms, in mm3
 };
 
 } // namespace
@@ -486,7 +504,7 @@ bool Comparison::Matches() const {
     };
     // The sides of threads are never the same to the last digit. Over the whole surface, that adds up.
     const bool sameVolume = near(originalVolume, rebuiltVolume, 1.0e-5) || std::abs(originalVolume - rebuiltVolume) <= 5.0e-5 * originalArea;
-    return sameVolume && near(originalArea, rebuiltArea, 1.0e-4) && largestGap <= 0.001;
+    return sameVolume && near(originalArea, rebuiltArea, 1.0e-4) && largestGap <= gapAllowed;
 }
 
 kernel::Result<Comparison> CompareSolids(const Shape& original, const Shape& rebuilt) {
@@ -550,6 +568,9 @@ kernel::Result<Recognition> BuildSteps(const Shape& solid, const TopoDS_Shape& c
         return Out::Failure(comparison.error);
     }
     out.comparison = comparison.value;
+    if (std::any_of(later.begin(), later.end(), IsOnlyClose)) {
+        out.comparison.gapAllowed = 0.002;
+    }
     builder.Share(out, options.takenNames);
     return Out::Success(std::move(out));
 }
@@ -590,7 +611,7 @@ public:
 
 private:
     using Look = std::vector<Peeled> (*)(const TopoDS_Shape&, const Deadline&, double);
-    static constexpr std::array<Look, 8> kLooks{PeelCoils, PeelShells, PeelFurnishedShells, PeelBlends, PeelBores, PeelHoles, PeelPockets, PeelBlendsAtFreeForms};
+    static constexpr std::array<Look, 9> kLooks{PeelCoils, PeelShells, PeelFurnishedShells, PeelBlends, PeelBores, PeelHoles, PeelPockets, PeelGrooveBlends, PeelBlendsAtFreeForms};
 
     bool Take(std::size_t i, const Deadline& turn) {
         const StopBooleans stop([&turn] { return turn.Passed(); });

@@ -17,6 +17,7 @@ set(SPARK3D_RECOGNITION_OCCT_LIBS
 add_library(spark3d_recognition STATIC
     src/base_shape.cpp
     src/blends.cpp
+    src/groove_blends.cpp
     src/cadir.cpp
     src/closing.cpp
     src/arms.cpp

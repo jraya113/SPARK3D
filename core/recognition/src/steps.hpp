@@ -24,6 +24,7 @@ struct BlendStep {
     double secondSize = 0.0; // On the other face of a chamfer. 0 means the same
     bool flipped = false;
     std::vector<TopoDS_Edge> edges; // The sharp ones, as they were before
+    double apart = 0.0;             // How much the volume may differ because of free forms, in mm3
 };
 
 /// Copies of a shape in equal steps.
@@ -148,6 +149,8 @@ private:
 [[nodiscard]] std::vector<Peeled> PeelBlends(const TopoDS_Shape& part, const Deadline& deadline, double slack);
 /// The ones beside freely formed faces, which take much longer.
 [[nodiscard]] std::vector<Peeled> PeelBlendsAtFreeForms(const TopoDS_Shape& part, const Deadline& deadline, double slack);
+/// Those along grooves in a turned body, and the grooves with them.
+[[nodiscard]] std::vector<Peeled> PeelGrooveBlends(const TopoDS_Shape& part, const Deadline& deadline, double slack);
 [[nodiscard]] std::vector<Peeled> PeelHoles(const TopoDS_Shape& part, const Deadline& deadline, double slack);
 /// Threads and other grooves and ridges around a cylinder.
 [[nodiscard]] std::vector<Peeled> PeelCoils(const TopoDS_Shape& part, const Deadline& deadline, double slack);

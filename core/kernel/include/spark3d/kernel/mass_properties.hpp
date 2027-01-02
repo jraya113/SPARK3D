@@ -12,4 +12,7 @@ namespace spark3d::kernel {
 /// The same for the area of all faces.
 [[nodiscard]] GProp_GProps SurfaceProperties(const TopoDS_Shape& shape);
 
+/// The same without a second look at extruded and revolved splines, which is faster.
+[[nodiscard]] GProp_GProps PlainSurfaceProperties(const TopoDS_Shape& shape, double relativeError);
+
 } // namespace spark3d::kernel

@@ -20,7 +20,6 @@
 #include <BRepBuilderAPI_Transform.hxx>
 #include <BRepCheck_Analyzer.hxx>
 #include <BRepExtrema_DistShapeShape.hxx>
-#include <BRepGProp.hxx>
 #include <BRepLib.hxx>
 #include <BRepPrimAPI_MakePrism.hxx>
 #include <BRep_Builder.hxx>
@@ -45,6 +44,7 @@
 #include <algorithm>
 #include <optional>
 #include <cmath>
+#include <deque>
 #include <functional>
 #include <utility>
 
@@ -109,6 +109,41 @@ TopoDS_Shape RunBoolean(const TopoDS_Shape& a, const TopoDS_Shape& b) {
 // Without a tolerance, Open CASCADE is off by up to one in a thousand on faces with spline edges.
 constexpr double kMassTolerance = 1.0e-7;
 
+/// The results for the shapes that were measured last. The search asks for the same solid again and again, and with
+/// free-form faces each answer takes up to half a second. Nothing here changes a shape once it was measured.
+template <typename Answer>
+class Measured {
+public:
+    template <typename Measure>
+    Answer For(const TopoDS_Shape& shape, double tolerance, const Measure& measure) {
+        const auto known = std::find_if(entries_.begin(), entries_.end(), [&](const Entry& each) {
+            return each.tolerance == tolerance && each.shape.IsEqual(shape);
+        });
+        if (known != entries_.end()) {
+            return known->answer;
+        }
+        if (entries_.size() >= kMost) {
+            entries_.pop_front();
+        }
+        entries_.push_back({shape, tolerance, measure()});
+        return entries_.back().answer;
+    }
+
+private:
+    static constexpr std::size_t kMost = 12;
+    struct Entry {
+        TopoDS_Shape shape;
+        double tolerance;
+        Answer answer;
+    };
+    std::deque<Entry> entries_;
+};
+
+GProp_GProps VolumeWithin(const TopoDS_Shape& shape, double tolerance) {
+    thread_local Measured<GProp_GProps> measured;
+    return measured.For(shape, tolerance, [&] { return kernel::VolumeProperties(shape, tolerance); });
+}
+
 struct Mass {
     double volume = 0.0;
     double area = 0.0;
@@ -116,7 +151,7 @@ struct Mass {
     double inertia[3] = {0.0, 0.0, 0.0};
 };
 Mass MassOf(const TopoDS_Shape& shape, double tolerance) {
-    const GProp_GProps volume = kernel::VolumeProperties(shape, tolerance);
+    const GProp_GProps volume = VolumeWithin(shape, tolerance);
     Mass mass;
     mass.volume = volume.Mass();
     mass.area = AreaOf(shape);
@@ -188,12 +223,11 @@ TopoDS_Shape Tidy(const TopoDS_Shape& shape) {
 }
 
 double VolumeOf(const TopoDS_Shape& shape) {
-    return kernel::VolumeProperties(shape, kMassTolerance).Mass();
+    return VolumeWithin(shape, kMassTolerance).Mass();
 }
 double AreaOf(const TopoDS_Shape& shape) {
-    GProp_GProps props;
-    BRepGProp::SurfaceProperties(shape, props, kMassTolerance);
-    return props.Mass();
+    thread_local Measured<double> measured;
+    return measured.For(shape, kMassTolerance, [&] { return kernel::PlainSurfaceProperties(shape, kMassTolerance).Mass(); });
 }
 
 double SizeOf(const TopoDS_Shape& shape) {

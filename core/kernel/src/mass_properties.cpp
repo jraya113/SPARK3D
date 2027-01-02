@@ -5,9 +5,15 @@
 #include <BRepBuilderAPI_Copy.hxx>
 #include <BRepBuilderAPI_NurbsConvert.hxx>
 #include <BRepGProp.hxx>
+#include <BRepGProp_Domain.hxx>
+#include <BRepGProp_Face.hxx>
+#include <BRepGProp_Sinert.hxx>
+#include <BRepGProp_Vinert.hxx>
 #include <BRepMesh_IncrementalMesh.hxx>
 #include <BRep_Builder.hxx>
+#include <BRep_Tool.hxx>
 #include <Bnd_Box.hxx>
+#include <OSD_Parallel.hxx>
 #include <TopExp_Explorer.hxx>
 #include <TopoDS.hxx>
 #include <TopoDS_Compound.hxx>
@@ -18,6 +24,7 @@
 #include <algorithm>
 #include <cmath>
 #include <numbers>
+#include <vector>
 
 namespace spark3d::kernel {
 
@@ -97,11 +104,70 @@ bool HasWindingFace(const TopoDS_Shape& shape) {
     return false;
 }
 
+bool IsFreeForm(const TopoDS_Face& face) {
+    return BRepAdaptor_Surface(face, false).GetType() >= GeomAbs_BezierSurface;
+}
+
+/// Measures the faces of at most one solid at the same time and adds them up in their order, so the result is the one that
+/// BRepGProp gives, to the last digit. That takes seconds on free-form faces. False, without a result, on anything
+/// that BRepGProp treats in another way, or where it is quick.
+template <typename Inertia>
+bool MeasureTogether(const TopoDS_Shape& shape, GProp_GProps& sum, double relativeError) {
+    constexpr int kWorthIt = 4;
+    std::vector<TopoDS_Face> faces;
+    int freeForm = 0;
+    for (TopExp_Explorer each(shape, TopAbs_FACE); each.More(); each.Next()) {
+        const TopoDS_Face& face = TopoDS::Face(each.Current());
+        TopLoc_Location place;
+        const bool isOutside = face.Orientation() == TopAbs_FORWARD || face.Orientation() == TopAbs_REVERSED;
+        if (!isOutside || face.NbChildren() == 0 || BRep_Tool::Surface(face, place).IsNull()) {
+            return false;
+        }
+        freeForm += IsFreeForm(face) ? 1 : 0;
+        faces.push_back(face);
+    }
+    int solids = 0;
+    for (TopExp_Explorer each(shape, TopAbs_SOLID); each.More(); each.Next()) {
+        ++solids;
+    }
+    if (solids > 1 || freeForm < kWorthIt) {
+        return false;
+    }
+    gp_XYZ middle(0.0, 0.0, 0.0);
+    int corners = 0;
+    for (TopExp_Explorer each(shape, TopAbs_VERTEX); each.More(); each.Next(), ++corners) {
+        middle += BRep_Tool::Pnt(TopoDS::Vertex(each.Current())).XYZ();
+    }
+    if (corners == 0) {
+        return false;
+    }
+    middle /= corners;
+    std::vector<GProp_GProps> parts(faces.size());
+    OSD_Parallel::For(0, static_cast<int>(faces.size()), [&](int i) {
+        const auto at = static_cast<std::size_t>(i);
+        BRepGProp_Face surface;
+        surface.Load(faces[at]);
+        BRepGProp_Domain border;
+        border.Init(faces[at]);
+        Inertia inertia;
+        inertia.SetLocation(gp_Pnt(middle));
+        inertia.Perform(surface, border, relativeError);
+        parts[at] = inertia;
+    });
+    sum = GProp_GProps(gp_Pnt(0.0, 0.0, 0.0).Transformed(shape.Location()));
+    for (const auto& part : parts) {
+        sum.Add(part);
+    }
+    return true;
+}
+
 /// With a tolerance, Open CASCADE now and then misreads long faces that wind around an axis, such as the sides of a
 /// thread. Without one, it misreads others. A third way, which can take minutes on other faces, then decides.
 GProp_GProps Measure(const TopoDS_Shape& shape, double relativeError) {
     GProp_GProps adaptive;
-    BRepGProp::VolumeProperties(shape, adaptive, relativeError);
+    if (!MeasureTogether<BRepGProp_Vinert>(shape, adaptive, relativeError)) {
+        BRepGProp::VolumeProperties(shape, adaptive, relativeError);
+    }
     GProp_GProps simple;
     BRepGProp::VolumeProperties(shape, simple);
     const double size = std::cbrt(std::abs(adaptive.Mass()));
@@ -137,8 +203,14 @@ GProp_GProps VolumeProperties(const TopoDS_Shape& shape, double relativeError) {
 }
 
 GProp_GProps SurfaceProperties(const TopoDS_Shape& shape) {
+    return PlainSurfaceProperties(Measurable(shape), kRelativeError);
+}
+
+GProp_GProps PlainSurfaceProperties(const TopoDS_Shape& shape, double relativeError) {
     GProp_GProps props;
-    BRepGProp::SurfaceProperties(Measurable(shape), props, kRelativeError);
+    if (!MeasureTogether<BRepGProp_Sinert>(shape, props, relativeError)) {
+        BRepGProp::SurfaceProperties(shape, props, relativeError);
+    }
     return props;
 }
 
