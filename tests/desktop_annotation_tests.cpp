@@ -203,8 +203,8 @@ TEST_F(DesktopAnnotationTest, WebPageHasWhatIsWritten) {
         Accept(panel, {});
     });
     EXPECT_EQ(Set().notes, "Break sharp edges");
-    const QTemporaryDir folder;
-    const QString path = folder.filePath(QStringLiteral("part.html"));
+    const QTemporaryDir target;
+    const QString path = target.filePath(QStringLiteral("part.html"));
     PickFile(path);
     Click(QStringLiteral("modelWebPageButton"));
     QFile file(path);
@@ -224,9 +224,9 @@ TEST_F(DesktopAnnotationTest, WebPageHasWhatIsWritten) {
 TEST_F(DesktopAnnotationTest, InspectionListNumbersAndSaves) {
     AddOn("modelToleranceButton", Face(body, {0, 0, 1}), {{"value", "0.1"}}, {{"characteristic", 1}});
     AddOn("modelDatumButton", Face(body, {0, 0, -1}));
-    const QTemporaryDir folder;
+    const QTemporaryDir target;
     for (const char* name : {"list.csv", "list.qif"}) {
-        const QString path = folder.filePath(QString::fromLatin1(name));
+        const QString path = target.filePath(QString::fromLatin1(name));
         ClickAndUse(QStringLiteral("inspectionListButton"), [&](QDialog& panel) {
             auto* list = panel.findChild<QListWidget*>(QStringLiteral("characteristics"));
             ASSERT_EQ(list->count(), 1) << "A datum is not measured";
