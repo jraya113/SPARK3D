@@ -221,6 +221,8 @@ add_library(spark3d_ui_desktop STATIC
     src/company_rules.hpp
     src/rule_files.cpp
     src/rule_files.hpp
+    src/rule_rows.cpp
+    src/rule_rows.hpp
     src/annotation_rule_store.cpp
     src/annotation_rule_store.hpp
     src/annotation_rules_dialog.cpp

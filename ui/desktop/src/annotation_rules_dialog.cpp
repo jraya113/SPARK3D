@@ -2,16 +2,15 @@
 
 #include "annotation_rule_store.hpp"
 #include "rule_files.hpp"
+#include "rule_rows.hpp"
 #include "spark3d/mbd/checks.hpp"
 #include "value_box.hpp"
 
 #include <QCheckBox>
 #include <QComboBox>
 #include <QDialogButtonBox>
-#include <QEvent>
 #include <QFormLayout>
 #include <QHBoxLayout>
-#include <QHeaderView>
 #include <QInputDialog>
 #include <QLabel>
 #include <QLineEdit>
@@ -19,7 +18,6 @@
 #include <QPlainTextEdit>
 #include <QPushButton>
 #include <QSignalBlocker>
-#include <QTableWidget>
 #include <QVBoxLayout>
 
 #include <algorithm>
@@ -27,64 +25,6 @@
 #include <utility>
 
 namespace spark3d::ui::desktop {
-
-using mbd::AnnotationRule;
-using mbd::RuleTarget;
-using mbd::RuleWrites;
-
-namespace {
-
-enum Column { TargetColumn,
-              FromColumn,
-              ToColumn,
-              WritesColumn,
-              ValueColumn,
-              ColumnCount };
-
-/// In the order of RuleTarget
-QStringList TargetNames() {
-    return {AnnotationRulesDialog::tr("All holes"), AnnotationRulesDialog::tr("Holes for screws"), AnnotationRulesDialog::tr("Threaded holes"),
-            AnnotationRulesDialog::tr("Holes with a counterbore or countersink"), AnnotationRulesDialog::tr("Round outer faces"), AnnotationRulesDialog::tr("First datum"),
-            AnnotationRulesDialog::tr("Other datums"), AnnotationRulesDialog::tr("Face across from the first datum"), AnnotationRulesDialog::tr("Outer sizes of the part"), AnnotationRulesDialog::tr("All flat faces")};
-}
-
-QString NameOf(RuleTarget target, RuleWrites writes) {
-    switch (writes) {
-    case RuleWrites::Size: return target == RuleTarget::OuterSizes ? AnnotationRulesDialog::tr("Size") : AnnotationRulesDialog::tr("Diameter");
-    case RuleWrites::HoleCallout: return AnnotationRulesDialog::tr("Hole callout");
-    case RuleWrites::Position: return AnnotationRulesDialog::tr("Position");
-    case RuleWrites::Form:
-        return target == RuleTarget::Shafts ? AnnotationRulesDialog::tr("Cylindricity") : target == RuleTarget::FirstDatum ? AnnotationRulesDialog::tr("Flatness or cylindricity")
-                                                                                                                           : AnnotationRulesDialog::tr("Flatness");
-    case RuleWrites::Direction: return target == RuleTarget::OppositeFace ? AnnotationRulesDialog::tr("Parallelism") : AnnotationRulesDialog::tr("Perpendicularity");
-    case RuleWrites::Runout: return AnnotationRulesDialog::tr("Runout");
-    case RuleWrites::Texture: return AnnotationRulesDialog::tr("Surface texture");
-    }
-    return {};
-}
-
-QStringList UsualValues(RuleWrites writes) {
-    switch (writes) {
-    case RuleWrites::Size:
-    case RuleWrites::HoleCallout: return {QString(), QStringLiteral("H7"), QStringLiteral("H13"), QStringLiteral("+0.2/0"), QStringLiteral("±0.1"), QStringLiteral("exact")};
-    case RuleWrites::Position: return {QString::fromLatin1(mbd::kByScrew), QStringLiteral("0.1"), QStringLiteral("0.2"), QStringLiteral("0.3(M)")};
-    case RuleWrites::Texture: return {QStringLiteral("Ra 0.8"), QStringLiteral("Ra 1.6"), QStringLiteral("Ra 3.2"), QStringLiteral("Ra 6.3")};
-    default: return {QStringLiteral("0.05"), QStringLiteral("0.1"), QStringLiteral("0.2"), QStringLiteral("0.4")};
-    }
-}
-
-QDoubleSpinBox* MakeRange(double value, const QString& none, const QString& name, QWidget* parent) {
-    auto* box = new ValueBox({}, parent);
-    box->setObjectName(name);
-    box->setDecimals(4);
-    box->setRange(0.0, 100000.0);
-    box->setButtonSymbols(QAbstractSpinBox::NoButtons);
-    box->setSpecialValueText(none);
-    box->setValue(value);
-    return box;
-}
-
-} // namespace
 
 AnnotationRulesDialog::AnnotationRulesDialog(const std::string& name, RuleSharing sharing, QWidget* parent)
     : QDialog(parent), known_(KnownRules()), sharing_(std::move(sharing)), sharedBefore_(CompanyRules()) {
@@ -98,7 +38,8 @@ AnnotationRulesDialog::AnnotationRulesDialog(const std::string& name, RuleSharin
     auto* form = new QFormLayout;
     layout->addLayout(form);
     MakeTop(form);
-    MakeTable();
+    table_ = new RuleRows(this);
+    table_->setObjectName(QStringLiteral("rulesTable"));
     layout->addWidget(table_, 1);
 
     auto* under = new QHBoxLayout;
@@ -111,10 +52,10 @@ AnnotationRulesDialog::AnnotationRulesDialog(const std::string& name, RuleSharin
         under->addWidget(button);
         changing_.push_back(button);
     };
-    add("addRule", tr("Add Rule"), tr("Adds a rule below the selected one"), [this]() { Add(); });
-    add("removeRule", tr("Remove"), tr("Removes the selected rule"), [this]() { Remove(); });
-    add("ruleUp", tr("Move Up"), tr("Of the rules for the same annotation, the first one that fits counts"), [this]() { Move(-1); });
-    add("ruleDown", tr("Move Down"), tr("Of the rules for the same annotation, the first one that fits counts"), [this]() { Move(1); });
+    add("addRule", tr("Add Rule"), tr("Adds a rule below the selected one"), [this]() { table_->Add(); });
+    add("removeRule", tr("Remove"), tr("Removes the selected rule"), [this]() { table_->Remove(); });
+    add("ruleUp", tr("Move Up"), tr("Of the rules for the same annotation, the first one that fits counts"), [this]() { table_->Move(-1); });
+    add("ruleDown", tr("Move Down"), tr("Of the rules for the same annotation, the first one that fits counts"), [this]() { table_->Move(1); });
     under->addStretch();
     layout->addLayout(under);
 
@@ -219,21 +160,6 @@ void AnnotationRulesDialog::MakeTop(QFormLayout* form) {
     connect(unit_, &QComboBox::currentIndexChanged, this, &AnnotationRulesDialog::ShowDecimals);
 }
 
-void AnnotationRulesDialog::MakeTable() {
-    table_ = new QTableWidget(0, ColumnCount, this);
-    table_->setObjectName(QStringLiteral("rulesTable"));
-    table_->setHorizontalHeaderLabels({tr("For"), tr("More than"), tr("Up to"), tr("Write"), tr("Value")});
-    table_->horizontalHeaderItem(FromColumn)->setToolTip(tr("The diameter of holes and round faces, the longest side of flat faces, and the distance of outer sizes"));
-    table_->horizontalHeaderItem(ValueColumn)->setToolTip(tr("Sizes: H7, +0.2/0, ±0.1, exact, or nothing for the general tolerance. Tolerances: 0.1, 0.1(M), or \"by screw\" for a position"));
-    table_->setSelectionBehavior(QAbstractItemView::SelectRows);
-    table_->setSelectionMode(QAbstractItemView::SingleSelection);
-    table_->horizontalHeader()->setSectionResizeMode(QHeaderView::Stretch);
-    for (const auto column : {FromColumn, ToColumn}) {
-        table_->horizontalHeader()->setSectionResizeMode(column, QHeaderView::Fixed);
-        table_->setColumnWidth(column, 90);
-    }
-}
-
 void AnnotationRulesDialog::FillNames() {
     const QSignalBlocker quiet(names_);
     names_->clear();
@@ -280,19 +206,11 @@ void AnnotationRulesDialog::Show(const mbd::RuleSet& set) {
     }
     angle_->SetNumber(set.byDecimals.angle);
     notes_->setPlainText(QString::fromStdString(set.notes));
-    table_->setRowCount(0);
-    for (const auto& rule : set.rules) {
-        AddRow(table_->rowCount(), rule);
-    }
+    table_->Show(set.rules, isOwn);
     for (auto* each : changing_) {
         each->setEnabled(isOwn);
     }
     delete_->setEnabled(isOwn);
-    for (int row = 0; row < table_->rowCount(); ++row) {
-        for (int column = 0; column < ColumnCount; ++column) {
-            table_->cellWidget(row, column)->setEnabled(isOwn);
-        }
-    }
     message_->clear();
 }
 
@@ -305,71 +223,6 @@ void AnnotationRulesDialog::ShowDecimals() {
     }
 }
 
-void AnnotationRulesDialog::AddRow(int row, const AnnotationRule& rule) {
-    table_->insertRow(row);
-    auto* target = new QComboBox(table_);
-    target->setObjectName(QStringLiteral("target"));
-    target->addItems(TargetNames());
-    target->setCurrentIndex(static_cast<int>(rule.target));
-    table_->setCellWidget(row, TargetColumn, target);
-    table_->setCellWidget(row, FromColumn, MakeRange(rule.from, tr("any"), QStringLiteral("from"), table_));
-    table_->setCellWidget(row, ToColumn, MakeRange(rule.to, tr("any"), QStringLiteral("to"), table_));
-    auto* writes = new QComboBox(table_);
-    writes->setObjectName(QStringLiteral("writes"));
-    table_->setCellWidget(row, WritesColumn, writes);
-    auto* value = new QComboBox(table_);
-    value->setObjectName(QStringLiteral("value"));
-    value->setEditable(true);
-    value->setInsertPolicy(QComboBox::NoInsert);
-    value->lineEdit()->setPlaceholderText(tr("general tolerance"));
-    table_->setCellWidget(row, ValueColumn, value);
-    for (int column = 0; column < ColumnCount; ++column) {
-        table_->cellWidget(row, column)->installEventFilter(this);
-    }
-    FillWrites(row, rule.writes);
-    FillValues(row, QString::fromStdString(rule.value));
-    connect(target, &QComboBox::currentIndexChanged, this, [this, target]() {
-        const int at = RowOf(target);
-        const auto before = RuleAt(at);
-        FillWrites(at, before.writes);
-        if (RuleAt(at).writes != before.writes) {
-            FillValues(at, UsualValues(RuleAt(at).writes).first());
-        }
-    });
-    connect(writes, &QComboBox::currentIndexChanged, this, [this, writes]() { FillValues(RowOf(writes), UsualValues(RuleAt(RowOf(writes)).writes).first()); });
-}
-
-/// What the target of the row can have
-void AnnotationRulesDialog::FillWrites(int row, RuleWrites chosen) {
-    auto* box = static_cast<QComboBox*>(table_->cellWidget(row, WritesColumn));
-    const auto target = static_cast<RuleTarget>(static_cast<QComboBox*>(table_->cellWidget(row, TargetColumn))->currentIndex());
-    const QSignalBlocker quiet(box);
-    box->clear();
-    for (const auto writes : {RuleWrites::Size, RuleWrites::HoleCallout, RuleWrites::Position, RuleWrites::Form, RuleWrites::Direction, RuleWrites::Runout, RuleWrites::Texture}) {
-        if (mbd::CanWrite(target, writes)) {
-            box->addItem(NameOf(target, writes), static_cast<int>(writes));
-        }
-    }
-    box->setCurrentIndex(std::max(0, box->findData(static_cast<int>(chosen))));
-}
-
-void AnnotationRulesDialog::FillValues(int row, const QString& value) {
-    auto* box = static_cast<QComboBox*>(table_->cellWidget(row, ValueColumn));
-    box->clear();
-    box->addItems(UsualValues(RuleAt(row).writes));
-    box->setEditText(value);
-}
-
-AnnotationRule AnnotationRulesDialog::RuleAt(int row) const {
-    AnnotationRule out;
-    out.target = static_cast<RuleTarget>(static_cast<QComboBox*>(table_->cellWidget(row, TargetColumn))->currentIndex());
-    out.from = static_cast<QDoubleSpinBox*>(table_->cellWidget(row, FromColumn))->value();
-    out.to = static_cast<QDoubleSpinBox*>(table_->cellWidget(row, ToColumn))->value();
-    out.writes = static_cast<RuleWrites>(static_cast<QComboBox*>(table_->cellWidget(row, WritesColumn))->currentData().toInt());
-    out.value = static_cast<QComboBox*>(table_->cellWidget(row, ValueColumn))->currentText().trimmed().toStdString();
-    return out;
-}
-
 mbd::RuleSet AnnotationRulesDialog::Read() const {
     auto out = now_;
     out.standard = static_cast<drawing::DimensionStandard>(standard_->currentIndex());
@@ -380,10 +233,7 @@ mbd::RuleSet AnnotationRulesDialog::Read() const {
     }
     out.byDecimals.angle = angle_->value();
     out.notes = notes_->toPlainText().trimmed().toStdString();
-    out.rules.clear();
-    for (int row = 0; row < table_->rowCount(); ++row) {
-        out.rules.push_back(RuleAt(row));
-    }
+    out.rules = table_->Rules();
     return out;
 }
 
@@ -487,48 +337,6 @@ void AnnotationRulesDialog::Delete() {
     shared_.erase(now_.name);
     Show(known_.front());
     FillNames();
-}
-
-void AnnotationRulesDialog::Add() {
-    const int row = table_->currentRow() < 0 ? table_->rowCount() : table_->currentRow() + 1;
-    AddRow(row, {});
-    table_->selectRow(row);
-    table_->scrollTo(table_->model()->index(row, 0));
-}
-
-void AnnotationRulesDialog::Remove() {
-    if (table_->currentRow() >= 0) {
-        table_->removeRow(table_->currentRow());
-    }
-}
-
-void AnnotationRulesDialog::Move(int by) {
-    const int row = table_->currentRow();
-    const int to = row + by;
-    if (row < 0 || to < 0 || to >= table_->rowCount()) {
-        return;
-    }
-    const auto rule = RuleAt(row);
-    table_->removeRow(row);
-    AddRow(to, rule);
-    table_->selectRow(to);
-}
-
-bool AnnotationRulesDialog::eventFilter(QObject* watched, QEvent* event) {
-    if (event->type() == QEvent::Wheel) {
-        event->ignore(); // Goes on to the table
-        return true;
-    }
-    return QDialog::eventFilter(watched, event);
-}
-
-int AnnotationRulesDialog::RowOf(const QWidget* inside) const {
-    for (int row = 0; row < table_->rowCount(); ++row) {
-        if (table_->cellWidget(row, TargetColumn) == inside || table_->cellWidget(row, WritesColumn) == inside) {
-            return row;
-        }
-    }
-    return 0;
 }
 
 bool AnnotationRulesDialog::SendShared() {
