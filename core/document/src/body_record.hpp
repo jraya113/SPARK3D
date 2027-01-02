@@ -1,5 +1,7 @@
 #pragma once
 
+#include "shared_value.hpp"
+
 #include "spark3d/document/document_state.hpp"
 #include "spark3d/sheetmetal/sheetmetal_types.hpp"
 
@@ -17,9 +19,9 @@ struct BodyRecord {
     std::string id;
     std::string name;
     kernel::Shape shape;
-    std::vector<FaceRef> faces;
-    std::vector<EdgeRef> edges;
-    std::set<std::string> usedIds; // Every ID ever given out, so a lost one is never reused
+    Shared<std::vector<FaceRef>> faces;
+    Shared<std::vector<EdgeRef>> edges;
+    Shared<std::set<std::string>> usedIds; // Every ID ever given out, so a lost one is never reused
     std::shared_ptr<const kernel::ShapeImpl> valid; // The last shape that is known to be valid
     sheetmetal::OpenBendsPtr openBends; // The bends of a sheet that lie flat, see SheetMetalUnfold
 

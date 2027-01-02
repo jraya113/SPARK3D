@@ -90,11 +90,13 @@ json SignaturesIn(const json& names) {
 /// Finds the faces and edges of the shape, in the order that BodyRecord keeps them in.
 void DescribeTopology(BodyRecord& body) {
     const auto describe = [](auto& refs, const auto& infos) {
-        refs.resize(infos.size());
-        for (std::size_t i = 0; i < infos.size(); ++i) {
-            refs[i].currentIndex = infos[i].index;
-            refs[i].info = infos[i];
-        }
+        refs.Edit([&](auto& own) {
+            own.resize(infos.size());
+            for (std::size_t i = 0; i < infos.size(); ++i) {
+                own[i].currentIndex = infos[i].index;
+                own[i].info = infos[i];
+            }
+        });
     };
     describe(body.faces, kernel::KernelAdapter::EnumerateFaces(body.shape));
     describe(body.edges, kernel::KernelAdapter::EnumerateEdges(body.shape));
@@ -125,8 +127,8 @@ json ItemOf(const BodyRecord& body, const std::string& file, const json& signatu
     json item{{"id", body.id},
               {"name", body.name},
               {"file", file},
-              {"faces", ToJson(body.faces, signatures.value("faces", json()))},
-              {"edges", ToJson(body.edges, signatures.value("edges", json()))}};
+              {"faces", ToJson(body.faces.Get(), signatures.value("faces", json()))},
+              {"edges", ToJson(body.edges.Get(), signatures.value("edges", json()))}};
     if (!lost.empty()) {
         item["lostIds"] = lost;
     }
@@ -197,8 +199,11 @@ std::shared_ptr<const FinishedBodies> ReadBodies(
             body.usedIds = item.value("lostIds", std::set<std::string>());
             DescribeTopology(body);
             const bool hasSignatures = version >= kWithSignatures;
-            TakeNames(body.faces, item.at("faces"), hasSignatures, body.usedIds);
-            TakeNames(body.edges, item.at("edges"), hasSignatures, body.usedIds);
+            const auto take = [&](const char* kind) {
+                return [&, kind](auto& refs, auto& usedIds) { TakeNames(refs, item.at(kind), hasSignatures, usedIds); };
+            };
+            EditBoth(body.faces, body.usedIds, take("faces"));
+            EditBoth(body.edges, body.usedIds, take("edges"));
             const auto volume = state.bodyVolumes.find(body.id);
             if (volume != state.bodyVolumes.end()) {
                 body.stored = std::make_shared<const BodyRecord::Stored>(

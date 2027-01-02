@@ -14,6 +14,7 @@ add_executable(spark3d_core_tests
     body_cut_tests.cpp
     part_parameters_tests.cpp
     document_changes_tests.cpp
+    undo_steps_tests.cpp
     saved_feature_tests.cpp
     derive_tests.cpp
     fastener_stack_tests.cpp
@@ -109,7 +110,8 @@ if(TARGET OpenXLSX::OpenXLSX)
     target_link_libraries(spark3d_core_tests PRIVATE OpenXLSX::OpenXLSX)
 endif()
 
-target_include_directories(spark3d_core_tests PRIVATE ${PROJECT_SOURCE_DIR}/core/kernel/src) # For side_work.hpp alone
+target_include_directories(spark3d_core_tests PRIVATE ${PROJECT_SOURCE_DIR}/core/kernel/src # For side_work.hpp alone
+    ${PROJECT_SOURCE_DIR}/core/document/src) # For shared_value.hpp alone
 target_link_libraries(spark3d_core_tests
     PRIVATE
         spark3d_compile_options

@@ -415,8 +415,11 @@ Names AroundEdges(const BodyRecord& body) {
 void KeepAll(FeatureNode& f, Names origins, BodyRecord& body) {
     if (IsKnown(origins)) {
         TellPiecesApart(body, origins);
-        Keep(f, body.faces, origins, {PrefixOf(f, body, false)}, body.usedIds);
-        Keep(f, body.edges, AroundEdges(body), {PrefixOf(f, body, true), true, kAlike}, body.usedIds);
+        EditBoth(body.faces, body.usedIds,
+                 [&](auto& faces, auto& usedIds) { Keep(f, faces, origins, {PrefixOf(f, body, false)}, usedIds); });
+        const Names around = AroundEdges(body); // By the names that the faces have now
+        EditBoth(body.edges, body.usedIds,
+                 [&](auto& edges, auto& usedIds) { Keep(f, edges, around, {PrefixOf(f, body, true), true, kAlike}, usedIds); });
     }
 }
 
@@ -454,7 +457,7 @@ bool ReadOrigins(std::vector<FeatureNode>& features, const std::vector<BodyRecor
                 continue;
             }
             TellPiecesApart(body, origins);
-            Read(f, body.faces, origins, {PrefixOf(f, body, false)});
+            Read(f, body.faces.Get(), origins, {PrefixOf(f, body, false)});
             // A later feature may have put a face of its own at an edge, which was not there when this one made it.
             Names beside = AroundEdges(body);
             for (auto& around : beside) {
@@ -466,7 +469,7 @@ bool ReadOrigins(std::vector<FeatureNode>& features, const std::vector<BodyRecor
                     around.clear();
                 }
             }
-            Read(f, body.edges, beside, {PrefixOf(f, body, true), true, kAlike});
+            Read(f, body.edges.Get(), beside, {PrefixOf(f, body, true), true, kAlike});
             isNew = true;
         }
         // In the order in which they were given. Names with the same origin are told apart by it.

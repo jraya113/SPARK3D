@@ -61,8 +61,12 @@ std::vector<std::vector<std::string>> Behind(const FeatureNode& f, const BodyRec
 } // namespace
 
 void KeepWallNames(FeatureNode& f, const BodyRecord& before, BodyRecord& body) {
-    Keep(f, body.faces, Behind(f, body, before), {PrefixOf(f, body, false)}, body.usedIds);
-    Keep(f, body.edges, Beside(body), {PrefixOf(f, body, true), true}, body.usedIds);
+    const auto behind = Behind(f, body, before);
+    EditBoth(body.faces, body.usedIds,
+             [&](auto& faces, auto& usedIds) { Keep(f, faces, behind, {PrefixOf(f, body, false)}, usedIds); });
+    const auto beside = Beside(body); // By the names that the faces have now
+    EditBoth(body.edges, body.usedIds,
+             [&](auto& edges, auto& usedIds) { Keep(f, edges, beside, {PrefixOf(f, body, true), true}, usedIds); });
 }
 
 bool ReadWallNames(std::vector<FeatureNode>& features, const std::vector<BodyRecord>& bodies) {
@@ -73,8 +77,8 @@ bool ReadWallNames(std::vector<FeatureNode>& features, const std::vector<BodyRec
         }
         const auto body = std::ranges::find(bodies, f.targetBodyId, &BodyRecord::id);
         if (body != bodies.end()) {
-            Read(f, body->faces, Behind(f, *body, *body), {PrefixOf(f, *body, false)});
-            Read(f, body->edges, Beside(*body), {PrefixOf(f, *body, true), true});
+            Read(f, body->faces.Get(), Behind(f, *body, *body), {PrefixOf(f, *body, false)});
+            Read(f, body->edges.Get(), Beside(*body), {PrefixOf(f, *body, true), true});
             isNew = isNew || !f.madeNames.empty();
         }
     }

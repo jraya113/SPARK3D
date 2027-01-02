@@ -358,8 +358,8 @@ std::map<std::string, std::string> IdsAtSamePlaces(const BodyRecord& before, con
             }
         }
     };
-    match(before.faces, after.faces);
-    match(before.edges, after.edges);
+    match(before.faces.Get(), after.faces.Get());
+    match(before.edges.Get(), after.edges.Get());
     return newIds;
 }
 

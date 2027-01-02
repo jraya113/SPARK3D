@@ -31,18 +31,20 @@ bool MovesItsBody(FeatureType type) {
 
 /// Gives the faces or edges of a new body the IDs that they have in the part they come from.
 template <typename Ref>
-void TakeIds(std::vector<Ref>& refs, const std::vector<std::string>& ids, const std::string& prefix,
-             std::set<std::string>& usedIds) {
-    if (ids.size() != refs.size()) {
+void TakeIds(Shared<std::vector<Ref>>& shared, const std::vector<std::string>& ids, const std::string& prefix,
+             Shared<std::set<std::string>>& sharedIds) {
+    if (ids.size() != shared.size()) {
         return;
     }
-    for (auto& ref : refs) {
-        usedIds.erase(ref.id);
-        ref.id = prefix + ids[static_cast<std::size_t>(ref.currentIndex)];
-    }
-    for (const auto& ref : refs) {
-        usedIds.insert(ref.id);
-    }
+    EditBoth(shared, sharedIds, [&](auto& refs, auto& usedIds) {
+        for (auto& ref : refs) {
+            usedIds.erase(ref.id);
+            ref.id = prefix + ids[static_cast<std::size_t>(ref.currentIndex)];
+        }
+        for (const auto& ref : refs) {
+            usedIds.insert(ref.id);
+        }
+    });
 }
 
 /// Puts what a shape operation made into the bodies, and notes in `f` what later features need of it.
@@ -219,7 +221,7 @@ CommandResult DocumentSession::Impl::EvaluateShape(FeatureNode& f, TargetBodies&
     context.targetIsComponent = ComponentOfBody(features, f.targetBodyId).component != nullptr;
     context.findBody = [&](std::string_view id) {
         const BodyRecord* b = targets.Find(id);
-        return b ? BodyView{&b->shape, &b->faces, &b->edges, b->openBends, b->molded} : BodyView{};
+        return b ? BodyView{&b->shape, &b->faces.Get(), &b->edges.Get(), b->openBends, b->molded} : BodyView{};
     };
     const auto self = std::find_if(
         features.begin(), features.end(), [&](const auto& other) { return other.id == f.id; });

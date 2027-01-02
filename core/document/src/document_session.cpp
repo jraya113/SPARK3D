@@ -177,8 +177,8 @@ CommandResult DocumentSession::ExecuteTransaction(
             return rollback(validationError);
         }
 
-        // 4. COMMIT to OCAF
-        impl_->SyncToOcaf();
+        // 4. COMMIT, which makes the undo step in OCAF
+        impl_->CountInOcaf();
         impl_->doc->CommitCommand();
     } catch (const std::exception& ex) {
         return rollback(std::string("Exception during command: ") + ex.what());
@@ -407,7 +407,7 @@ CommandResult DocumentSession::LoadState(const DocumentState& state) {
         }
         loaded->KeepConfiguration();
         loaded->doc->OpenCommand();
-        loaded->SyncToOcaf();
+        loaded->CountInOcaf();
         loaded->doc->CommitCommand();
         loaded->doc->ClearUndos();
     } catch (const std::exception& ex) {

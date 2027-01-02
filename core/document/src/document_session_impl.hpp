@@ -94,7 +94,7 @@ struct DocumentSession::Impl : DocumentSnapshot {
     [[nodiscard]] DocumentSnapshot Capture() const { return *this; }
 
     void Restore(const DocumentSnapshot& snapshot);
-    void SyncToOcaf();
+    void CountInOcaf();
 
     /// Faces of boundary groups that `before` still had and this document does not.
     std::vector<std::string> LostReferences(const DocumentSnapshot& before) const;

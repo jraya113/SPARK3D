@@ -27,7 +27,7 @@ AssemblyModel DocumentSession::Impl::ModelOf(const std::vector<FeatureNode>& fea
                                            const std::vector<BodyRecord>& bodies) {
     return AssemblyModel(features, [&](std::string_view id) {
         const auto found = std::find_if(bodies.begin(), bodies.end(), [&](const auto& b) { return b.id == id; });
-        return found == bodies.end() ? BodyView{} : BodyView{&found->shape, &found->faces, &found->edges};
+        return found == bodies.end() ? BodyView{} : BodyView{&found->shape, &found->faces.Get(), &found->edges.Get()};
     });
 }
 

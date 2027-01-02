@@ -182,24 +182,29 @@ void UpdateTopologyIds(
     // Naming later items after their feature keeps their IDs the same when an earlier feature
     // gains or loses faces.
     const std::string owner = body.faces.empty() ? "" : sourceFeatureId + "/";
-    body.faces = AssignIds(
-        body.faces, newFaces, history ? history->faces : MatchByPosition(body.faces, newFaces),
-        body.id + "/face/" + owner, sourceFeatureId, body.usedIds);
-    body.edges = AssignIds(
-        body.edges, newEdges, history ? history->edges : MatchByPosition(body.edges, newEdges),
-        body.id + "/edge/" + owner, sourceFeatureId, body.usedIds);
+    body.usedIds.Edit([&](auto& usedIds) {
+        body.faces = AssignIds(
+            body.faces.Get(), newFaces, history ? history->faces : MatchByPosition(body.faces, newFaces),
+            body.id + "/face/" + owner, sourceFeatureId, usedIds);
+        body.edges = AssignIds(
+            body.edges.Get(), newEdges, history ? history->edges : MatchByPosition(body.edges, newEdges),
+            body.id + "/edge/" + owner, sourceFeatureId, usedIds);
+    });
     body.shape = newShape;
 }
 
 void MoveBody(BodyRecord& body, const kernel::Shape& movedShape) {
     const auto faces = kernel::KernelAdapter::EnumerateFaces(movedShape);
     const auto edges = kernel::KernelAdapter::EnumerateEdges(movedShape);
-    for (auto& f : body.faces) {
-        f.info = faces.at(static_cast<std::size_t>(f.currentIndex));
-    }
-    for (auto& e : body.edges) {
-        e.info = edges.at(static_cast<std::size_t>(e.currentIndex));
-    }
+    const auto describe = [](const auto& infos) {
+        return [&infos](auto& refs) {
+            for (auto& ref : refs) {
+                ref.info = infos.at(static_cast<std::size_t>(ref.currentIndex));
+            }
+        };
+    };
+    body.faces.Edit(describe(faces));
+    body.edges.Edit(describe(edges));
     body.shape = movedShape;
     body.openBends = nullptr; // They know their old place only.
 }
@@ -210,16 +215,18 @@ BodyRecord CopyOf(const BodyRecord& original, std::string id, std::string name, 
     const auto own = [&](const std::string& itemId) {
         return itemId.starts_with(original.id + "/") ? id + itemId.substr(original.id.size()) : itemId;
     };
-    for (auto& f : copy.faces) {
-        f.id = own(f.id);
-    }
-    for (auto& e : copy.edges) {
-        e.id = own(e.id);
-    }
-    copy.usedIds.clear();
+    const auto rename = [&](auto& refs) {
+        for (auto& ref : refs) {
+            ref.id = own(ref.id);
+        }
+    };
+    copy.faces.Edit(rename);
+    copy.edges.Edit(rename);
+    std::set<std::string> usedIds;
     for (const auto& used : original.usedIds) {
-        copy.usedIds.insert(own(used));
+        usedIds.insert(own(used));
     }
+    copy.usedIds = std::move(usedIds);
     copy.id = std::move(id);
     copy.name = std::move(name);
     MoveBody(copy, shape);

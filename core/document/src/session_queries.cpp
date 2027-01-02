@@ -61,12 +61,12 @@ std::vector<BodySummary> DocumentSession::ListBodies() const {
 
 std::vector<FaceRef> DocumentSession::ListFaces(std::string_view bodyId) const {
     const BodyRecord* b = impl_->FindBody(bodyId);
-    return b ? b->faces : std::vector<FaceRef>{};
+    return b ? b->faces.Get() : std::vector<FaceRef>{};
 }
 
 std::vector<EdgeRef> DocumentSession::ListEdges(std::string_view bodyId) const {
     const BodyRecord* b = impl_->FindBody(bodyId);
-    return b ? b->edges : std::vector<EdgeRef>{};
+    return b ? b->edges.Get() : std::vector<EdgeRef>{};
 }
 
 kernel::Result<kernel::Shape> DocumentSession::GetBodyShape(std::string_view bodyId) const {
