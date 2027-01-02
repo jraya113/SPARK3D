@@ -1,5 +1,7 @@
 # Separate from spark3d_mbd, because it needs the files of spark3d::io.
 add_library(spark3d_mbd_step STATIC
+    src/hole_rims.cpp
+    src/hole_rims.hpp
     src/step_annotations.cpp
     src/step_annotations_reading.cpp
     src/step_product.cpp

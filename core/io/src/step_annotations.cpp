@@ -96,14 +96,7 @@ void SetLook(Object& object, const StepAnnotation& from, std::size_t place) {
 }
 
 void AddSize(const StepAnnotation& from, std::size_t number, const Labels& on, const Labels& to, XCAFDoc_DimTolTool& tool, std::vector<std::string>& grades) {
-    auto size = from.size;
-    if (size.kind == StepSize::Kind::Angle) { // The writer takes the number as it is, in the unit of the file.
-        constexpr double kRadians = 3.14159265358979323846 / 180.0;
-        size.value *= kRadians;
-        for (auto* bound : {&size.upper, &size.lower}) {
-            *bound = *bound ? std::optional(**bound * kRadians) : std::nullopt;
-        }
-    }
+    const auto& size = from.size; // Angles stay in degrees, see GiveAnglesDegrees.
     const handle<XCAFDimTolObjects_DimensionObject> object = new XCAFDimTolObjects_DimensionObject();
     object->SetType(std::find_if(kSizes.begin(), kSizes.end(), [&](const auto& entry) { return entry.first == size.kind; })->second);
     if (size.kind == StepSize::Kind::Angle && to.IsEmpty()) {
@@ -123,10 +116,10 @@ void AddSize(const StepAnnotation& from, std::size_t number, const Labels& on, c
             object->AddDescription(ToText(size.fit), ToText(kNote));
         }
     }
-    const int before = static_cast<int>(std::to_string(static_cast<long long>(std::abs(from.size.value))).size());
+    const int before = static_cast<int>(std::to_string(static_cast<long long>(std::abs(size.value))).size());
     object->SetNbOfDecimalPlaces(before, size.decimals);
     if (size.exact || size.reference) {
-        object->AddDescription(ToText(size.exact ? kExact : kReference), ToText(""));
+        object->AddDescription(ToText(size.exact ? kExact : kReference), ToText(kNote));
     }
     for (const auto& note : size.notes) {
         object->AddDescription(ToText(note), ToText(kNote));

@@ -44,12 +44,12 @@ std::optional<int> AddCamera(StepFileText& file, const StepView& view) {
     const int place = AddPlace(file, view.eye, *z, *x);
     constexpr double kWide = 1.5; // Programs fit the height into their window.
     const double width = kWide * view.height;
-    const int corner = file.Add("CARTESIAN_POINT(''," + Numbers({-0.5 * width, -0.5 * view.height, 0.0}) + ")");
+    const double distance = Length(Sub(view.target, view.eye)); // The picture lies as far from the camera as the volume says.
+    const int corner = file.Add("CARTESIAN_POINT(''," + Numbers({-0.5 * width, -0.5 * view.height, distance}) + ")");
     const int boxAxis = file.Add("DIRECTION(''," + Numbers({0.0, 0.0, 1.0}) + ")");
     const int boxWay = file.Add("DIRECTION(''," + Numbers({1.0, 0.0, 0.0}) + ")");
     const int boxPlace = file.Add("AXIS2_PLACEMENT_3D(''," + Ref(corner) + "," + Ref(boxAxis) + "," + Ref(boxWay) + ")");
     const int box = file.Add("PLANAR_BOX(''," + RealText(width) + "," + RealText(view.height) + "," + Ref(boxPlace) + ")");
-    const double distance = Length(Sub(view.target, view.eye));
     // The picture of a parallel view has no single point that it is seen from, so the point says nothing then.
     const int seenFrom = file.Add("CARTESIAN_POINT(''," + Numbers({0.0, 0.0, 0.0}) + ")");
     const int volume = file.Add(std::string("VIEW_VOLUME(") + (view.perspective ? ".CENTRAL." : ".PARALLEL.") + "," + Ref(seenFrom) + "," + RealText(distance) +
@@ -214,7 +214,7 @@ void AddViews(StepFileText& file, const std::vector<StepView>& views, const std:
         }
         const int model = file.Add(std::string(kModel) + "(" + Quoted(view.name) + "," + ListOf(items) + "," + whole->back() + ")");
         file.Add("MECHANICAL_DESIGN_AND_DRAUGHTING_RELATIONSHIP('',''," + Ref(model) + "," + Ref(models.front()) + ")");
-        file.Add("MODEL_GEOMETRIC_VIEW('',''," + Ref(*camera) + "," + Ref(model) + ")");
+        file.Add("MODEL_GEOMETRIC_VIEW(" + Quoted(view.name) + ",''," + Ref(*camera) + "," + Ref(model) + ")");
     }
 }
 

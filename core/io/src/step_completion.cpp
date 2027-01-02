@@ -1,5 +1,6 @@
 #include "step_completion.hpp"
 
+#include "step_sizes.hpp"
 #include "step_text.hpp"
 #include "step_views.hpp"
 
@@ -177,6 +178,14 @@ std::string OnlyPlainLetters(const std::string& text) {
     return out;
 }
 
+/// Views came with the second edition of AP242, and Open CASCADE names the first one in the head of the file.
+void NameEdition(std::string& text) {
+    constexpr std::string_view kFirst = "10303 442 1 1 4";
+    if (const auto at = text.find(kFirst); at < text.find("DATA;")) {
+        text.replace(at, kFirst.size(), "10303 442 3 1 4");
+    }
+}
+
 } // namespace
 
 std::string CompleteStepFile(std::string text, const AssemblyDocument& document) {
@@ -184,14 +193,21 @@ std::string CompleteStepFile(std::string text, const AssemblyDocument& document)
     const auto written = FindWritten(file, document.annotations.size());
     AddToleranceDetails(file, document.annotations, written);
     TakeNumbersOffLetters(file, document.annotations, written);
+    NamePictures(file, document.annotations, written);
+    TakeNotesOffSizes(file, written);
+    GiveAnglesDegrees(file);
     AddWords(file, document.annotations, written);
     AddViews(file, document.views, written);
     AddProduct(file, document.product);
-    return OnlyPlainLetters(file.Done());
+    auto out = OnlyPlainLetters(file.Done());
+    if (!document.views.empty()) {
+        NameEdition(out);
+    }
+    return out;
 }
 
 std::optional<PreparedStepFile> PrepareStepFile(std::string text) {
-    constexpr std::array<std::string_view, 3> kSigns{"DRAUGHTING_MODEL", "GEOMETRIC_TOLERANCE", "_TOLERANCE("};
+    constexpr std::array<std::string_view, 4> kSigns{"DRAUGHTING_MODEL", "GEOMETRIC_TOLERANCE", "_TOLERANCE(", "'dimensional note'"};
     if (std::none_of(kSigns.begin(), kSigns.end(), [&](const auto& sign) { return text.find(sign) != std::string::npos; })) {
         return std::nullopt;
     }
@@ -199,6 +215,7 @@ std::optional<PreparedStepFile> PrepareStepFile(std::string text) {
     PreparedStepFile out;
     NumberLetters(file);
     out.tolerances = TakeToleranceDetails(file);
+    PutNotesOnSizes(file);
     PutLimitsLast(file);
     for (const int id : file.All(kCallout)) {
         if (auto fields = file.Fields(id, kCallout); fields && fields->size() == 2 && fields->front().size() >= 2) {

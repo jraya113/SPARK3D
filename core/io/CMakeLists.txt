@@ -45,6 +45,8 @@ add_library(spark3d_io STATIC
     src/step_text.hpp
     src/step_tolerance_details.cpp
     src/step_tolerance_details.hpp
+    src/step_sizes.cpp
+    src/step_sizes.hpp
     src/step_views.cpp
     src/step_views.hpp
     src/tolerance_signs.cpp

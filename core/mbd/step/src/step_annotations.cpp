@@ -1,5 +1,6 @@
 #include "spark3d/mbd/step_annotations.hpp"
 
+#include "hole_rims.hpp"
 #include "step_texts.hpp"
 #include "tolerance_text.hpp"
 
@@ -200,25 +201,34 @@ void Append(std::vector<kernel::Shape>& to, const std::vector<kernel::Shape>& mo
 /// The sizes of the steps of a hole, which other programs can only read one by one. They have no picture of their own.
 std::vector<StepAnnotation> StepsOfHole(const Annotation& item, const drawing::Hole& hole, const PartFeatures& part) {
     std::vector<StepAnnotation> out;
-    const auto add = [&](Shape shape, StepSize::Kind kind, double value) {
+    const auto add = [&](StepSize::Kind kind, double value, const std::function<HoleSpan(const Reference&)>& find) {
         StepAnnotation one;
         one.kind = StepAnnotation::Kind::Size;
         for (const auto* walls : {&item.on, &item.also}) {
-            for (const auto& wall : *walls) {
-                if (const auto face = StepOfHole(wall, shape, part)) {
-                    Append(one.on, ItemsOf(*face, part));
-                }
+            for (const auto& wall : value > 0.0 ? *walls : std::vector<Reference>{}) {
+                const auto span = find(wall);
+                AddItems(one.on, span.from);
+                AddItems(one.to, span.to);
             }
         }
         one.size.kind = kind;
         one.size.value = value;
         one.size.notes = {std::string(kStepOfHole)};
-        if (value > 0.0 && !one.on.empty()) {
+        if (!one.on.empty()) {
             out.push_back(std::move(one));
         }
     };
-    add(Shape::Cylinder, StepSize::Kind::Diameter, hole.boreDiameter);
-    add(Shape::Cone, StepSize::Kind::Angle, hole.sinkAngle);
+    const auto step = [&part](Shape shape) {
+        return [&part, shape](const Reference& wall) {
+            const auto face = StepOfHole(wall, shape, part);
+            return HoleSpan{face ? ItemsOf(*face, part) : std::vector<kernel::Shape>{}, {}};
+        };
+    };
+    add(StepSize::Kind::Distance, hole.depth, [&](const Reference& wall) { return DepthOfHole(wall, part); });
+    add(StepSize::Kind::Diameter, hole.boreDiameter, step(Shape::Cylinder));
+    add(StepSize::Kind::Distance, hole.boreDepth, [&](const Reference& wall) { return DepthOfBore(wall, part); });
+    add(StepSize::Kind::Diameter, hole.sinkDiameter, [&](const Reference& wall) { return HoleSpan{RimOfSink(wall, part), {}}; });
+    add(StepSize::Kind::Angle, hole.sinkAngle, step(Shape::Cone));
     return out;
 }
 
@@ -288,9 +298,11 @@ std::map<int, std::size_t> AddToFile(const AnnotationSet& set, const PartFeature
                     out.tolerance = std::move(*exact);
                 }
             } else if (const auto* texture = std::get_if<drawing::SurfaceTexture>(&sign)) {
+                out.topic = StepAnnotation::Topic::Texture;
                 out.text = std::string(kTexture) + TextureText(*texture);
                 out.words = {out.text};
             } else if (const auto* weld = std::get_if<drawing::Weld>(&sign)) {
+                out.topic = StepAnnotation::Topic::Weld;
                 out.text = WeldText(*weld);
                 out.words = {out.text};
                 if (item.on.size() > 1) {

@@ -128,6 +128,10 @@ struct StepAnnotation {
                       Target,
                       Text };
     Kind kind = Kind::Text;
+    enum class Topic { Note,
+                       Texture, // Of a surface
+                       Weld };
+    Topic topic = Topic::Note; // Of a text. Only for writing
     std::string text;               // What it says, on one line. The letter of a datum
     std::vector<kernel::Shape> on;  // Faces or edges of the parts, such as both halves of a hole
     std::vector<kernel::Shape> to;  // The other end of a distance or an angle
