@@ -2,7 +2,7 @@
 
 Spark Designer is a 3D design program. You model parts and sheet metal, put them together in assemblies, draw them on paper, test them in simulations, and make pictures and videos of them. It also has tools for circuit boards, drones, airplanes and model rockets.
 
-This manual is for Spark Designer v0.8.0-review.15. See [what is new](#whats-new) in this version.
+This manual is for Spark Designer 2027.1.1. See [what is new](#whats-new) in this version.
 
 New here? Start with [your first part](#first-part). To see what else there is, go to [Find the right tab](#tabs).
 
@@ -36,7 +36,7 @@ You can also use Spark Designer without installing it: unpack the whole zip file
 - **Arch Linux and Manjaro:** `sudo pacman -U ./` and the name of the `.pkg.tar.zst` file.
 - **Others:** the `.AppImage` file runs without installing. Allow it to run as a program in its properties, then open it. The first time, it asks whether it should be in the menu and open its files with a double-click. Keep the file in one place after that, for example in a folder `Applications` of your own. If you delete it, the entry in the menu disappears too. If it doesn't start, unpack the `.tar.gz` file and start `bin/SparkDesigner`.
 
-**On an Android tablet or phone:** open the `.apk` file and allow the installation. It needs 64-bit Android 9 or newer. If Android refuses because an older Spark Designer is installed, remove that one first. This also deletes the files that are kept inside the app, so save them elsewhere before. Tablets get [Tablet mode](#tablet), and phones get [a viewer](#phone).
+**On an Android tablet or phone:** open the `.apk` file and allow the installation. It needs 64-bit Android 9 or newer. If Android refuses because an older version is installed, remove that one first. This also deletes the files that are kept inside the app, so save them elsewhere before. Tablets get [Tablet mode](#tablet), and phones get [a viewer](#phone).
 
 **On other systems:** there is no app for Mac, iPhone or iPad.
 
@@ -95,20 +95,22 @@ If a step goes wrong, press **Ctrl+Z**. To change a size later, double-click **E
 
 ### What is new in this version {#whats-new}
 
-These came with v0.8.0-review.15, after v0.8.0-review.14:
+These came with 2027.1.1, after v0.8.0-review.15. [Versions](#updates) are now numbered by year, month and build:
 
-- **Update all devices together:** older versions can't read everything that this version saves. Once this version has changed something in a vault in Google Drive, older versions refuse that vault. A vault server needs the same version as the programs.
-- **AI Chat:** say what to build or change, and [it happens in the window](#chatButton).
-- **Motion:** the new [Motion tab](#motion) moves assemblies with motors, springs and forces and shows the loads, and [Free Mode](#freeModeButton) lets all parts go.
-- **Studies:** [fatigue](#fatigue), [tightened bolts](#preloadButton), [Refine](#refineButton) for reliable highest stresses, and the [Study Guide](#studyGuideButton), which shows what to do next.
-- **Welds:** [solid welds](#weldButton) with grooves, weight and symbols, [Weld All Joints](#weldAllButton), and [studies](#studyWelds) that say whether they hold.
-- **KiCad:** it comes with Spark Designer and [opens from the Electronics tab](#kicadButton).
-- **Spark Vault:** [comments](#pdmCommentsButton) and approvals, [items](#pdmItemsButton) with costs, [What Changed](#pdmWhatChangedButton) between two versions, and [e-mail notices](#pdmMailButton).
-- **Assemblies:** [sizes of parts](#partParameters) can be changed from the assembly, and one part can follow another.
-- **Add-ons:** some [come with Spark Designer](#addon-bundled), such as cabinets, Gridfinity bins and bricks.
-- **New versions:** Spark Designer [says when there is one](#updates).
+- **Update all devices together:** older versions can't read everything that this version saves. Spark Designer, Spark Vault and a vault server must have the same version.
+- **New name:** SPARK3D is now called Spark Designer. Your files, settings and vaults stay as they are.
+- **Annotations instead of a drawing:** [views](#newAnnotationViewButton) that keep their annotations, a [hole callout](#holeCalloutButton), a [web page](#modelWebPageButton) of the model for everyone, an [inspection list](#inspectionListButton), and [Open Faces](#checkControlButton), which finds what has no size yet.
+- **Imported parts:** [Find Features](#findFeaturesButton) makes patterns, shells and threads of them, and ties sizes that belong together.
+- **Buildings:** [New Building](#newBuildingButton) starts one in a document of its own, and **File > Open** opens IFC files.
+- **Blueprint:** a [third theme](#blueprintThemeButton) in the blue of old blueprints.
+- **Fasteners:** the [Content Center](#fastenerButton) puts the same screws, washers or nuts into many holes at once. It also has motors, servos, batteries and other parts for models.
+- **Cut Parts:** it also takes [rods, tubes and other parts](#cutPartsButton) as tools.
+- **Vehicles:** a [Vehicle](#vehicleButton) calculator, and a [Track](#trackButton) made of links.
+- **Aircraft and rockets:** propellers with a pitch and blades, the [stall speed and the center of gravity](#analyzeAircraftButton), [two parachutes](#rocketLoadButton), and [rail buttons](#railButtonsButton).
+- **Electronics:** [libraries of SparkFun and Espressif](#kicadLibrariesButton) in KiCad, and an [editor for PLC programs](#newPlcButton).
+- **Holes stay in place:** a hole or sketch on a face stays there when the size of the part changes.
 
-New in the version before: [Spark Vault as a program of its own](#spark-vault-app), [drawing buildings in the view](#building-drawing), and [pictures of buildings](#building-pictures).
+New in the version before: [AI Chat](#chatButton), the [Motion tab](#motion), [solid welds](#weldButton), and [KiCad](#kicadButton).
 
 ## The window {#window}
 

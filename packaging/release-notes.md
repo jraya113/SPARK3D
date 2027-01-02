@@ -4,6 +4,7 @@
 
 - **SPARK3D is now called Spark Designer.** Your files still end in `.SPARK`, and your files, settings, recovery copies and vaults stay as they are.
   - The Windows setup and the `.deb`, `.rpm` and Arch packages replace an installed SPARK3D. "Check for Updates" in older versions does not find this version, so download it from this page.
+  - To go back to an older version, remove Spark Designer first. Keep copies of your files from before, because older versions can't read everything that this one saves.
   - If you pinned SPARK3D to the taskbar, pin Spark Designer instead.
 - **Update all your computers, tablets and phones together.** Older versions can't read everything that this version saves. Spark Designer, Spark Vault and a vault server must all have the same version, because older ones don't find parts that were renamed in a vault.
 - **If you use a vault**: once this version has changed something in a vault in Google Drive, older versions refuse that vault, and this can't be undone. If you have your own vault server, make a backup of its vault, then update the server too.
@@ -50,26 +51,28 @@
   - Other systems: allow `Spark-Designer-{TAG}-linux-x64.AppImage` to run as a program (`chmod +x`), then start it. Or extract the `.tar.gz` file and start `bin/SparkDesigner`.
   - The packages are not signed yet, so your system may warn you.
 - **Android 9 or newer (tablets and phones with ARM, 64-bit)**: Open `Spark-Designer-{TAG}-android-arm64.apk` on the device and allow the installation.
-  - Remove an older Spark Designer app first, because Android does not install this one over it. **That deletes everything that is only inside the app**: models, recovery copies, settings, the connection to your vault, and copies of vault files that you changed. So export your models or check them in to your vault first, and connect to the vault again afterwards.
+  - Remove the app of an older version first, because Android does not install this one over it. **That deletes everything that is only inside the app**: models, recovery copies, settings, the connection to your vault, and copies of vault files that you changed. So export your models or check them in to your vault first, and connect to the vault again afterwards.
   - On phones, Spark Designer only shows models and drawings.
 - **Checking a download**: GitHub shows the SHA-256 checksum of each file in the list below. On Linux, `sha256sum` and the name of the file shows the one of your download.
 - **Spark Vault as a program of its own**: you only need it to work with a vault without opening Spark Designer first. Its files start with `Spark-Vault-{TAG}` and are installed in the same way.
 
-## New since v0.8.0-review.14
+## New since v0.8.0-review.15
 
-- **AI Chat**: say what to build or change, and it happens in the window. It works with your own key for Claude, OpenAI, Gemini and others, or with models on your own computer.
-- **Motion and Free Mode**: move an assembly under gravity, motors and springs, or let it go and pull its parts with the mouse.
-- **More studies**: fatigue, tightened bolts, and Refine, which solves a study again until its highest stress stays the same. A guide shows what to do next, and says in words what the results mean.
-- **Solid welds**: fillets, grooves and other welds between parts, with their weight, symbols and ripples. Weld All Joints finds the places. Studies say how much of its strength each weld uses, and how long it lasts.
-- **KiCad 10** comes with Spark Designer and opens from the Electronics tab, with its parts libraries and those of SparkFun and Espressif.
-- **Add-ons that come with Spark Designer**: cabinets and kitchens, Gridfinity bins, building bricks, fan guards and steel plates.
-- **Spark Vault**: reviews with comments, items and manufacturing lists, rights for each folder, archives, a view in the web browser, e-mail notices, and What Changed between two versions. It has a manual of its own.
-- **Parameters across an assembly**: change the sizes of placed parts from the assembly, and let one part follow another.
-- **Recovery after a crash**: unsaved changes are copied every minute, and the window shows a picture of each document.
-- **Shell, Fillet and Chamfer**: Shell works on more bodies. What would damage a body is refused with a reason.
-- **Typing values**: a click into a field selects the whole value, so typing replaces it.
-- **More Linux systems**: packages for Fedora, openSUSE, Red Hat 10 and Arch Linux, and a file that runs without installing.
-- **Check for Updates**: Spark Designer says when there is a new version and opens its download page.
+- **New name, logo and numbers**: SPARK3D is now called Spark Designer. Versions are numbered by year, month and build, so 2027.1.1 is the first build of January 2027. Spark Vault has the same number.
+- **Annotations instead of a drawing**: views that keep the camera, a section and their annotations, a callout for a whole hole, and an inspection list as a table or a QIF file. Web Page saves the model with its annotations as one file for every browser. Open Faces shows what has no size or place yet. STEP files hold much more of it.
+- **Find Features on imported parts**: equal holes, posts and spokes come back as patterns, walls as a Shell, threads as a Coil, and sizes that belong together are tied.
+- **Holes stay in place**: holes and sketches stay on their face when the size of a part changes. Before, they could jump to another wall, for example after a Shell.
+- **Buildings**: a building starts in a document of its own, IFC files open with File > Open, and the workspace Building begins on the Building tab.
+- **Blueprint**: a third theme beside Light and Dark.
+- **Fasteners in many holes at once**, and motors, servos, batteries and electronics for models in the Content Center.
+- **Cut Parts** takes rods, tubes and other parts as tools, without a sketch.
+- **Vehicles**: a calculator for wheels and tracks, and a Track made of links.
+- **Aircraft and rockets**: pitch and blades of propellers, stall speed, center of gravity, two parachutes, and rail buttons.
+- **KiCad** gets the libraries of SparkFun and Espressif, and your own from a folder.
+- **PLC programs** can be written and checked in Simulate Circuit.
+- **Spark Vault** shows the pages of PDF files, web pages and texts, and the steps of work instructions.
+- **Welds** end at the edges of their parts.
+- **Android**: long menus and the manual scroll with a finger, and opening a window with a screen reader no longer ends the app.
 
 ## Good to know
 
