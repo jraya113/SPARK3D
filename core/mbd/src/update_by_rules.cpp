@@ -1,4 +1,5 @@
 #include "math.hpp"
+#include "sign_of.hpp"
 #include "spark3d/drawing/drawing_file.hpp"
 #include "spark3d/mbd/annotation_rules.hpp"
 #include "spark3d/mbd/hole_callout.hpp"
@@ -12,12 +13,6 @@
 namespace spark3d::mbd {
 
 namespace {
-
-template <typename T>
-const T* SignOf(const Annotation& item) {
-    const auto* sign = std::get_if<drawing::Sign>(&item.content);
-    return sign ? std::get_if<T>(sign) : nullptr;
-}
 
 /// Everything that it is about
 std::vector<Reference> FacesOf(const Annotation& item) {

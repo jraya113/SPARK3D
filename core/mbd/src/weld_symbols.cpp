@@ -1,6 +1,7 @@
 #include "spark3d/mbd/weld_symbols.hpp"
 
 #include "math.hpp"
+#include "sign_of.hpp"
 #include "spark3d/document/feature_params.hpp"
 #include "spark3d/document/welds.hpp"
 #include "spark3d/mbd/welds.hpp"
@@ -173,8 +174,7 @@ kernel::Result<AnnotationSet> AnnotationsOf(const document::ICommandSession& ses
 }
 
 std::optional<FeatureNode> SolidWeldOf(const Annotation& symbol, const PartFeatures& part) {
-    const auto* sign = std::get_if<drawing::Sign>(&symbol.content);
-    const auto* weld = sign ? std::get_if<Weld>(sign) : nullptr;
+    const auto* weld = SignOf<Weld>(symbol);
     const bool isOnFaces = symbol.on.size() == 2 && !symbol.on[0].edge && !symbol.on[1].edge && part.Find(symbol.on[0]) && part.Find(symbol.on[1]);
     if (!weld || !symbol.weld.empty() || !isOnFaces) {
         return std::nullopt;

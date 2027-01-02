@@ -1,3 +1,4 @@
+#include "sign_of.hpp"
 #include "spark3d/mbd/checks.hpp"
 #include "stack_model.hpp"
 
@@ -223,8 +224,7 @@ struct StackModel::Impl::Angles {
             }
         }
         for (const auto& item : layer.set.items) {
-            const auto* sign = std::get_if<drawing::Sign>(&item.content);
-            const auto* tolerance = sign ? std::get_if<drawing::GeometricTolerance>(sign) : nullptr;
+            const auto* tolerance = SignOf<drawing::GeometricTolerance>(item);
             if (!tolerance || item.on.size() != 1 || !Directs(*tolerance)) {
                 continue;
             }

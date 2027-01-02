@@ -2,6 +2,7 @@
 
 #include "math.hpp"
 #include "shown_size.hpp"
+#include "sign_of.hpp"
 #include "size_places.hpp"
 #include "spark3d/drawing/dimensions.hpp"
 #include "spark3d/drawing/drawing_file.hpp"
@@ -100,8 +101,7 @@ Annotation* AnnotationSet::Find(int id) {
 std::string NextDatumLetter(const AnnotationSet& set) {
     std::set<std::string> used;
     for (const auto& item : set.items) {
-        const auto* sign = std::get_if<drawing::Sign>(&item.content);
-        if (const auto* datum = sign ? std::get_if<drawing::Datum>(sign) : nullptr) {
+        if (const auto* datum = SignOf<drawing::Datum>(item)) {
             used.insert(datum->letter);
         }
     }

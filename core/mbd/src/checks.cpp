@@ -1,6 +1,7 @@
 #include "spark3d/mbd/checks.hpp"
 
 #include "math.hpp"
+#include "sign_of.hpp"
 #include "spark3d/drawing/dimensions.hpp"
 #include "spark3d/mbd/hole_callout.hpp"
 #include "spark3d/mbd/welds.hpp"
@@ -51,8 +52,7 @@ public:
         : set_(set),
           part_(part) {
         for (const auto& item : set.items) {
-            const auto* sign = std::get_if<drawing::Sign>(&item.content);
-            if (const auto* datum = sign ? std::get_if<drawing::Datum>(sign) : nullptr) {
+            if (const auto* datum = SignOf<drawing::Datum>(item)) {
                 datums_[datum->letter].push_back(&item);
             }
             // Written by the import of a STEP file, such as "DATUM TARGET A1".
@@ -184,8 +184,7 @@ private:
             break;
         case SizeTolerance::Exact: {
             const bool isUsed = std::any_of(set_.items.begin(), set_.items.end(), [&](const Annotation& other) {
-                const auto* sign = std::get_if<drawing::Sign>(&other.content);
-                const auto* tolerance = sign ? std::get_if<GeometricTolerance>(sign) : nullptr;
+                const auto* tolerance = SignOf<GeometricTolerance>(other);
                 return tolerance && !IsFormTolerance(tolerance->characteristic) && std::any_of(item_->on.begin(), item_->on.end(), [&](const auto& on) { return IsOn(other, on); });
             });
             if (!isUsed) {
@@ -222,8 +221,7 @@ private:
             Add(Level::Warning, "A datum on a free-form face is hard to hold in a fixture. Use a flat or a round face.");
         }
         const bool isUsed = std::any_of(set_.items.begin(), set_.items.end(), [&](const Annotation& other) {
-            const auto* sign = std::get_if<drawing::Sign>(&other.content);
-            const auto* tolerance = sign ? std::get_if<GeometricTolerance>(sign) : nullptr;
+            const auto* tolerance = SignOf<GeometricTolerance>(other);
             return tolerance && std::any_of(tolerance->datums.begin(), tolerance->datums.end(), [&](const auto& name) { return DatumLetter(name) == datum.letter; });
         });
         if (!isUsed) {
@@ -449,8 +447,7 @@ private:
     /// Tolerances on the same face have to go together: the one that allows less must be the narrower one.
     void CheckTogether() {
         const auto toleranceOf = [](const Annotation& item) {
-            const auto* sign = std::get_if<drawing::Sign>(&item.content);
-            return sign ? std::get_if<GeometricTolerance>(sign) : nullptr;
+            return SignOf<GeometricTolerance>(item);
         };
         for (const auto& item : set_.items) {
             item_ = &item;

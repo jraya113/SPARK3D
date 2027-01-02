@@ -1,6 +1,7 @@
 #include "feature_size.hpp"
 #include "math.hpp"
 #include "screw_holes.hpp"
+#include "sign_of.hpp"
 #include "spark3d/drawing/dimensions.hpp"
 #include "spark3d/mbd/annotation_rules.hpp"
 #include "spark3d/mbd/hole_callout.hpp"
@@ -115,8 +116,7 @@ private:
     }
     [[nodiscard]] bool HasTolerance(const Feature& f, const std::set<Characteristic>& kinds) const {
         return Has(f, [&](const Annotation& item) {
-            const auto* sign = std::get_if<drawing::Sign>(&item.content);
-            const auto* tolerance = sign ? std::get_if<drawing::GeometricTolerance>(sign) : nullptr;
+            const auto* tolerance = SignOf<drawing::GeometricTolerance>(item);
             return tolerance && kinds.contains(tolerance->characteristic);
         });
     }

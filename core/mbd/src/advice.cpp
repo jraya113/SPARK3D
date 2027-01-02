@@ -3,6 +3,7 @@
 #include "feature_size.hpp"
 #include "math.hpp"
 #include "screw_holes.hpp"
+#include "sign_of.hpp"
 #include "spark3d/drawing/dimensions.hpp"
 
 #include <algorithm>
@@ -80,8 +81,7 @@ private:
 
     [[nodiscard]] bool HasTolerance(const Feature& f, const std::set<Characteristic>& kinds) const {
         return std::any_of(set_.items.begin(), set_.items.end(), [&](const Annotation& item) {
-            const auto* sign = std::get_if<drawing::Sign>(&item.content);
-            const auto* tolerance = sign ? std::get_if<drawing::GeometricTolerance>(sign) : nullptr;
+            const auto* tolerance = SignOf<drawing::GeometricTolerance>(item);
             const auto isAbout = [&](const Reference& on) {
                 const auto* other = part_.Find(on);
                 return other && (other == &f || (other->HasAxis() && f.HasAxis() && SameRoundFeature(*other, f)));
@@ -104,8 +104,7 @@ private:
 
     void FindDatums() {
         for (const auto& item : set_.items) {
-            const auto* sign = std::get_if<drawing::Sign>(&item.content);
-            const auto* datum = sign ? std::get_if<drawing::Datum>(sign) : nullptr;
+            const auto* datum = SignOf<drawing::Datum>(item);
             const auto face = std::find_if(faces_.begin(), faces_.end(), [&](const Face& f) { return datum && !item.on.empty() && f.on == item.on.front(); });
             if (face != faces_.end() && datums_.size() < 3) {
                 datums_.push_back({datum->letter, *face});

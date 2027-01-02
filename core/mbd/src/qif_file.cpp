@@ -1,6 +1,7 @@
 #include "spark3d/mbd/qif_file.hpp"
 
 #include "math.hpp"
+#include "sign_of.hpp"
 #include "spark3d/mbd/checks.hpp"
 #include "spark3d/mbd/hole_callout.hpp"
 
@@ -101,8 +102,7 @@ public:
 
     std::string Run(const ProductData& product, const std::string& title) {
         for (const auto& item : set_.items) { // Also the hidden ones, because tolerances that are shown can name them
-            const auto* sign = std::get_if<drawing::Sign>(&item.content);
-            const auto* datum = sign ? std::get_if<drawing::Datum>(sign) : nullptr;
+            const auto* datum = SignOf<drawing::Datum>(item);
             if (datum && !item.on.empty() && !datums_.contains(datum->letter)) {
                 AddDatum(datum->letter, FeatureOf(item.on.front()));
             }
@@ -229,8 +229,7 @@ private:
 
     /// Of a texture such as "Ra 3.2", in mm
     std::optional<double> RoughnessOf(const Annotation& item) const {
-        const auto* sign = std::get_if<drawing::Sign>(&item.content);
-        const auto* texture = sign ? std::get_if<drawing::SurfaceTexture>(sign) : nullptr;
+        const auto* texture = SignOf<drawing::SurfaceTexture>(item);
         if (!texture || !texture->value.starts_with("Ra")) {
             return std::nullopt;
         }
