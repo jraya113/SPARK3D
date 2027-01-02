@@ -24,6 +24,8 @@ class MakeInstallerTest(unittest.TestCase):
         for tag in ("1.2.3", "v1.2", "v1.2.3 -x", "v1.2.3-$(x)"):
             with self.subTest(tag=tag), self.assertRaises(SystemExit):
                 make.version_of(tag)
+        self.assertEqual(make.version_of("v2027.1.1"), "2027.1.1")
+        self.assertEqual(make.windows_file_version("2027.1.1"), "2027.1.1.0")
         self.assertEqual(make.windows_file_version("1.2.3-review.4"), "1.2.3.4")
         self.assertEqual(make.windows_file_version("1.2.3"), "1.2.3.0")
         self.assertEqual(make.windows_file_version("1.2.3-dev"), "1.2.3.0")

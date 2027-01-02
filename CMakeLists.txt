@@ -1,8 +1,10 @@
 cmake_minimum_required(VERSION 3.28)
 
+# The version is the year, the month, and the number of the build in that month, without zeros in front:
+# 2027.1.1 is the first build of January 2027. Spark Vault has the same number.
 project(
     SPARK3D
-    VERSION 0.8.0
+    VERSION 2027.1.1
     DESCRIPTION "Modular C++20 CAD/CAE platform with headless engine, VTK+OCCT viewport, and switchable Qt 6 UI"
     LANGUAGES C CXX
 )
@@ -58,7 +60,7 @@ endif()
 # Build options
 # ------------------------------------------------------------------------------
 set(SPARK3D_RELEASE "" CACHE STRING
-    "The tag of the release that this build becomes, such as v1.2.3-review.1. Updates and About need it. Empty for all other builds")
+    "The tag of the release that this build becomes, such as v2027.1.1. Updates and About need it. Empty for all other builds")
 if(NOT SPARK3D_RELEASE STREQUAL "" AND NOT SPARK3D_RELEASE MATCHES "^v${PROJECT_VERSION}(-[0-9A-Za-z.-]+)?$")
     message(FATAL_ERROR "SPARK3D_RELEASE is ${SPARK3D_RELEASE}, but the version in this file is ${PROJECT_VERSION}.")
 endif()

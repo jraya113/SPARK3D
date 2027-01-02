@@ -1,13 +1,16 @@
 # Settings of an Android app. `package_folder` holds its manifest, pictures and Java code.
 function(spark3d_android_app target package_folder)
-    # Android only installs an update with a higher version code. The last two digits count the
-    # review builds of a version, and the final release has 99: 0.8.0-review.2 is 80002, 0.8.0 is 80099.
+    # Android only installs an update with a higher version code. The month and the build have two digits
+    # each, and so do the review builds of a version. Without one it ends in 99: 2027.1.1 is 2027010199.
     set(SPARK3D_REVIEW_NUMBER "" CACHE STRING "Number of this review build (1-98), or empty for a release")
     set(_spark3d_version_name "${PROJECT_VERSION}")
     set(_spark3d_build 99)
     if(SPARK3D_REVIEW_NUMBER)
         string(APPEND _spark3d_version_name "-review.${SPARK3D_REVIEW_NUMBER}")
         set(_spark3d_build "${SPARK3D_REVIEW_NUMBER}")
+    endif()
+    if(PROJECT_VERSION_MINOR GREATER 99 OR PROJECT_VERSION_PATCH GREATER 99)
+        message(FATAL_ERROR "The version code of Android has room for two digits of month and build, not for ${PROJECT_VERSION}.")
     endif()
     math(EXPR _spark3d_version_code
         "(${PROJECT_VERSION_MAJOR} * 10000 + ${PROJECT_VERSION_MINOR} * 100 + ${PROJECT_VERSION_PATCH}) * 100 + ${_spark3d_build}")

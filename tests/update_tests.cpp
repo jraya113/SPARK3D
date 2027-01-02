@@ -64,7 +64,7 @@ protected:
 
 TEST(VersionTest, TheOrderIsThatOfSemVer) {
     const std::vector<std::string> order{"0.8.0-alpha", "0.8.0-alpha.1", "0.8.0-review.2", "0.8.0-review.14", "0.8.0-review.x", "v0.8.0", "0.8.1-review.1", "0.8.1",
-                                         "0.10.0",      "1.0.0"};
+                                         "0.10.0",      "1.0.0",         "2027.1.1",       "2027.1.2",        "2027.1.10",      "2027.2.1", "2027.12.1",      "2028.1.1"};
     for (std::size_t i = 0; i < order.size(); ++i) {
         for (std::size_t j = 0; j < order.size(); ++j) {
             const auto a = ReadVersion(order[i]);

@@ -40,9 +40,9 @@ A program says which one it is with `help::SetProgram()`, before it opens a wind
 
 ## For each new version
 
-Every version gets an updated manual, review builds such as `v0.8.0-review.6` included. Before the release is built:
+Every version gets an updated manual. Versions are numbered by year, month and build: `2027.1.1` is the first build of January 2027. The number stands in the main `CMakeLists.txt`, and the tag on GitHub is `v2027.1.1`. Before the release is built:
 
-1. Change the line "This manual is for Spark Designer v0.8.0-review.6." to the new tag. The release warns when it names another one.
+1. Change the line "This manual is for Spark Designer 2027.1.1." to the new number. The release warns when it names another one.
 2. Rewrite "What is new in this version" from the changes since the last version.
 3. Check the first part, the table of tabs, the shortcuts, the list of what is only in Desktop mode, the common problems and the limits.
 4. Retake the videos in `manual/videos` when their steps change. They are GIF files of 1200 x 720 pixels that play once, with an entry in `help_resources.qrc`. A link such as `[Play the video: ...](videos/name.gif)` opens one.

@@ -50,7 +50,7 @@ The libraries of SparkFun and Espressif for KiCad are in `toolchains/kicad-libra
 
 Spark Designer looks for new versions among the published releases on GitHub. It cannot see drafts.
 
-- Configure the build of a release with its tag, `cmake -DSPARK3D_RELEASE=v1.2.3 <build folder>`. The program then knows which version it is. `make_installer.py --tag` refuses a program that was built with another tag.
+- Configure the build of a release with its tag, `cmake -DSPARK3D_RELEASE=v2027.1.1 <build folder>`. The program then knows which version it is. `make_installer.py --tag` refuses a program that was built with another tag.
 - Put all files of the release into one folder and sign them there:
 
   ```

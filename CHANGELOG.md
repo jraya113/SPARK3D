@@ -7,6 +7,7 @@ All notable changes to **Spark Designer**, which was called SPARK3D until v0.8.0
 ### Changed
 - **New name**: SPARK3D is now called Spark Designer, in its windows, messages, manual, installers, packages and downloads. The program file is `SparkDesigner.exe`, or `SparkDesigner` on Linux. The setup and the Linux packages replace an installed SPARK3D. Files, settings, recovery copies, vaults and the connection to AI programs stay as they are, and Spark Vault finds the program under both names.
 - **New logo and icon**: The name in gold letters, with a spark in the A. The icon is the frame of a cube with a spark at its front corner. Spark Vault keeps its safe.
+- **Version numbers by year**: A version is now called after its year, its month, and the build in that month. 2027.1.1 is the first build of January 2027. Spark Vault has the same number.
 - **Spark Assembler**: The program for work instructions was called Instructor before. Spark Vault calls it by its new name, and finds it under both.
 
 ### Added

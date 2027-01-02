@@ -8406,6 +8406,7 @@ A report helps to find the fault that made Spark Designer stop. Spark Designer k
 Looks on GitHub for a newer version and shows what is new in it. You find it in the **File** menu and in the search for commands.
 
 - **Open Download Page** shows the new version on GitHub. Download the file for your system there, close Spark Designer, and install it over the old version.
+- The number of a version is its year, its month, and the build in that month: 2027.1.1 is the first build of January 2027. Spark Designer and Spark Vault have the same number. Versions before that were called 0.8.0 and lower.
 - When you use Spark Designer from a folder that you unpacked, or as an `.AppImage` file, use the new one in place of the old one.
 - **Skip This Version** hides it until the next one comes.
 - Once a day, Spark Designer looks by itself after it has started, and a button at the bottom of the window says when there is something new. It sends nothing about you, your computer or your version. GitHub only sees that a computer with your network address asks for the list. You can turn this off in the [Application Options](#optionsButton), on the page **General**.
