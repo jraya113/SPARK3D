@@ -16,7 +16,7 @@ Spark Designer has the same vault in its **Spark Vault** tab. Some pictures and 
 
 ### Install and start Spark Vault {#install}
 
-Spark Vault has downloads of its own. Their names start with `Spark-Vault`.
+Spark Vault has downloads of its own. Their names start with `Spark-Vault`. See [what your computer needs](#computer) first.
 
 **On Windows 10 or 11:** open the file that ends in `-setup.exe` and follow the steps. It needs no administrator rights. If Windows shows "Windows protected your PC", choose **More info** and then **Run anyway**. This appears because the program is not signed. Then start Spark Vault from the Start menu.
 
@@ -33,6 +33,39 @@ Spark Vault has downloads of its own. Their names start with `Spark-Vault`.
 There is no app for Mac, iPhone or iPad. Their users can [open the vault in a web browser](#pdm-browser).
 
 A newer version replaces the installed one, and your vault, copies and settings stay.
+
+### What your computer needs {#computer}
+
+Spark Vault needs much less than Spark Designer. The systems in this table are fixed by how it is made. The processor, memory and storage are estimates, based on the measurements below.
+
+| | Minimum | Recommended |
+| --- | --- | --- |
+| System, 64-bit | Windows 10 or Ubuntu 24.04 | Windows 11 |
+| Processor | 2 cores | 4 cores |
+| Memory | 4 GB | 8 GB |
+| Graphics | Any, no graphics card needed | The same |
+| Storage | 1 GB free, and room for your copies of the files | SSD |
+
+**If Spark Designer is on the same computer,** its needs count: at least 4 cores and 8 GB of memory, and more for large assemblies. Its manual has the details. Spark Vault opens your models there.
+
+**The computer that keeps a vault** needs room for every version of every file, and should have an SSD. The server itself needs little memory.
+
+**An Android tablet or phone** needs 64-bit Android 9 or newer with OpenGL ES 3.0. Nothing was measured on one.
+
+**Measured numbers.** These were measured on Ubuntu 24.04 with 4 cores of a server processor (Xeon, 2.1 GHz), 16 GB of memory and no graphics card. The vault was on a server on the same computer.
+
+| What was done | Time | Most memory |
+| --- | --- | --- |
+| Start, without a vault | | 108 MB |
+| Open a folder with 1,000 files, in a vault with 10,000 | 0.3 s | 130 MB |
+| Scroll through these files, with their small pictures | | 386 MB |
+| [What Changed](#pdmWhatChangedButton) for an assembly with 100 different parts | 2.6 s | 441 MB |
+| The same with 1,000 different parts | 26 s | 1.1 GB |
+| The server, with these 10,000 files | | 39 MB |
+
+With only 2 of the 4 cores, the assembly with 1,000 parts took 30 seconds, and the other times were about the same. On Linux, the installed program takes about 340 MB of storage.
+
+The parts were small and simple, so real models take longer and need more memory and storage. Except for the start, a test program with the same window did the measuring. Windows, a vault in Google Drive, and computers with less memory were not measured.
 
 ### Find your way around {#window}
 
