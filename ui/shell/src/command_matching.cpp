@@ -15,6 +15,7 @@ struct OtherWords {
 
 /// What people call a command who know it from another program or from the workshop.
 constexpr OtherWords kOtherWords[] = {
+    {"Sketch on Face", "start 2d new create draw plane"},
     {"Extrude", "pad pull push protrude boss pocket cut"},
     {"Revolve", "lathe turn spin rotate"},
     {"Sweep", "pipe tube path"},

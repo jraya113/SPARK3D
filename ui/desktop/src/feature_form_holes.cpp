@@ -351,7 +351,7 @@ std::optional<kernel::Axis3> FeatureForm::HoleAt(const HolePlaceInputs& in) cons
 
 void FeatureForm::ShowHolePlace(const HolePlaceInputs& in) {
     const auto edges = in.onFace() ? EdgesIn(in.edges) : std::vector<kernel::EdgeInfo>();
-    panel_.SetShown(in.face->button, in.onFace());
+    panel_.SetShown(in.face->button, in.needsFace ? in.needsFace() : in.onFace());
     panel_.SetShown(in.edges->button, in.onFace());
     for (std::size_t i = 0; i < 2; ++i) {
         panel_.SetShown(in.distances.at(i), i < edges.size() && edges[i].curveType != kernel::EdgeCurveType::Circle);

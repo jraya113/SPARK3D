@@ -21,6 +21,7 @@
 
 namespace {
 
+using spark3d::ui::desktop::CommandSearch;
 using spark3d::ui::desktop::LiveReadout;
 using spark3d::viewport::ViewportWidget;
 
@@ -101,6 +102,19 @@ protected:
 };
 
 } // namespace
+
+TEST_F(DesktopQuickTest, SearchStartsASketch) {
+    AddBox(10, 10, 10);
+    for (const char* text : {"start 2d sketch", "sketch on face"}) {
+        Type(text);
+        EXPECT_EQ(FirstFound(), QStringLiteral("Sketch on Face")) << text;
+        EXPECT_EQ(List()->topLevelItem(0)->text(1), QStringLiteral("3D Model")) << text;
+    }
+    bool refused = false;
+    QObject::connect(workspace.findChild<CommandSearch*>(), &CommandSearch::Refused, &workspace, [&refused]() { refused = true; });
+    Press(Qt::Key_Return);
+    EXPECT_FALSE(refused);
+}
 
 TEST_F(DesktopQuickTest, SearchKnowsOtherWordsAndForgivesSlips) {
     AddBox(10, 10, 10);

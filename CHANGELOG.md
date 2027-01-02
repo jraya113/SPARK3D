@@ -362,6 +362,9 @@ All notable changes to **Spark Designer**, which was called SPARK3D until v0.8.0
 - **Document features**: Hole, thread (a note on the face, not modeled), rib, draft, sweep, patterns, mirror, work plane/axis/point, fastener, mate, joint, sheet metal face/flange/hem, and surface patch, loft, extend, trim, stitch and thicken are now features in the history, with undo and rebuild. A feature that would change nothing is refused with a reason.
 
 ### Fixed
+- **New parts in the Building and Sheet Metal workspaces** begin on the Building tab and on the Sheet Metal tab.
+- **Start 2D Sketch in the command search** starts a sketch. Before, the search said that it works only in a sketch.
+- **Bolted Joint at the points of a sketch** asks for the face under the heads, and takes the one that the sketch was drawn on. Before, it ended with "Select a body first".
 - **Taking a hole out of a Bolted Joint**: A click on the edge of a hole that the joint has already takes it out, as a click on its wall does. It was added a second time.
 - **Names**: The first part that an AI program places gets its number, and Convert to Solid names the body as the model browser does.
 - **Holes that jumped to another face**: A hole, sketch or rounding on a face that an extrusion, cut, revolution, sweep or joined body had made could move to another face when the part changed its size. It now stays on its face, also in most parts from older versions.

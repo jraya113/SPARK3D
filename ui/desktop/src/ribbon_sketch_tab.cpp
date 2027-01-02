@@ -60,9 +60,9 @@ void DesktopWorkspace::BuildSketchTab() {
     };
 
     auto* start = MakeLargeButton(this, {QStringLiteral("sketchTabStartButton"), tr("Start 2D\nSketch"),
-                                         QStringLiteral("sketch"), 
+                                         QStringLiteral("sketch"),
                                          [this]() { ExecuteRegistryCommand(QStringLiteral("sketch.on_face")); },
-                                         tr("Select a flat face or a plane first, or click one afterwards")});
+                                         tr("Select a flat face or a plane first, or click one afterwards"), QStringLiteral("sketch.on_face")});
     modelControls_.push_back(start);
 
     const QString onSelection = tr("Select what this applies to first, then click here.");

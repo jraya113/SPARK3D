@@ -421,6 +421,18 @@ PickField* FeatureForm::BoltBodies(const PickField* face) {
     return bodies;
 }
 
+/// Takes the flat face that a sketch was drawn on, if it is still there.
+void FeatureForm::TakeFaceOfSketch(PickField* face, const QComboBox* sketch) {
+    const auto chosen = workspace_.session_.GetFeature(sketch->currentData().toString().toStdString());
+    if (!chosen || chosen->targetFaceId.empty()) {
+        return;
+    }
+    const auto faces = workspace_.session_.ListFaces(chosen->targetBodyId);
+    if (std::ranges::any_of(faces, [&](const auto& each) { return each.id == chosen->targetFaceId; })) {
+        Fill(face, Kind::Face, chosen->targetBodyId, {chosen->targetFaceId});
+    }
+}
+
 /// Takes the bodies behind the click, until the user picks others. The bolt skips those that it misses.
 void FeatureForm::FindBodiesBehind(PickField* bodies, const HolePlaceInputs& at, const std::function<bool()>& inHoles) {
     auto filled = std::make_shared<std::vector<std::string>>(bodies->Ids(Kind::Body));
@@ -464,6 +476,7 @@ void FeatureForm::BoltedJoint() {
         place->setCurrentIndex((IsNew() ? hasPoints : !start_.referenceFeatureId.empty()) ? 1 : 0);
     }
     place->addItem(Tr("In holes that are there"), true);
+    at.needsFace = [inHoles]() { return !inHoles(); }; // The heads of a sketch's bolts lie on it too.
     if (!holes->items.empty()) {
         place->setCurrentIndex(place->count() - 1);
     }
@@ -471,6 +484,16 @@ void FeatureForm::BoltedJoint() {
         f.referenceFeatureId = place->currentIndex() == 1 && sketch ? sketch->currentData().toString().toStdString() : std::string();
         ReadHolePlace(at, f);
     });
+    if (sketch && IsNew()) {
+        const auto take = [=, this]() {
+            if (place->currentIndex() == 1 && face->items.empty()) {
+                TakeFaceOfSketch(face, sketch);
+            }
+        };
+        take();
+        connect(place, &QComboBox::currentIndexChanged, this, take);
+        connect(sketch, &QComboBox::currentIndexChanged, this, take);
+    }
     auto* bodies = BoltBodies(face);
 
     auto* head = Choice(param::kKind, "head", Tr("Bolt:"),

@@ -4373,7 +4373,7 @@ Adds bolts with nuts and washers, and drills the holes for them through every bo
 1. Click the place for the bolt on the flat face under its head. To measure from edges, click one or two of them and type the distances. Click a round edge to put the bolt in its center.
 2. Check the **Other bodies** that the bolts go through. The bodies below the bolt are filled in for you.
 3. Choose the bolt, and whether a nut or a threaded hole in the last body holds it.
-4. For several bolts, draw a sketch with points first and choose it under **Place**.
+4. For several bolts, draw a sketch with points first and choose it under **Place**. The heads lie on the face that the sketch was drawn on. For a sketch on a plane, click the flat face under the heads.
 
 For holes that are there already, choose **In holes that are there** under **Place** and click all of them, by their edges under the heads or by their walls. They can be on several faces and bodies. **Select Equal Holes** adds the other holes of the same size on the same level. The size of the bolts follows the narrowest hole, each bolt holds the bodies that lie on each other at its hole, and holes that have a screw already are left out. Each face with heads on it becomes one Bolted Joint in the browser, and one Undo takes them all away. If you select the walls or edges of holes first, the command starts this way.
 

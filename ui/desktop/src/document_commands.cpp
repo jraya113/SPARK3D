@@ -600,7 +600,7 @@ void DesktopWorkspace::OnNewPart() {
 
 void DesktopWorkspace::StartPart() {
     if (StartNewDocument(tr("Part%1"))) {
-        SelectRibbonTabByName(tr("3D Model"));
+        GoToTab(FirstTab());
     }
 }
 

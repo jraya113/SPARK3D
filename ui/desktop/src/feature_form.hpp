@@ -209,6 +209,7 @@ private:
         ValueBox* v = nullptr;
         std::array<ValueBox*, 2> distances{};
         std::function<bool()> onFace; // False while something else says where the holes go
+        std::function<bool()> needsFace{}; // True while the face is asked for. Without it, as `onFace`
     };
     /// The fields for a place on a flat face. Set `onFace` before anything else is done with them.
     [[nodiscard]] HolePlaceInputs AddHolePlace(const QString& request);
@@ -406,6 +407,7 @@ private:
     /// The holes that get the bolts, on any face and any body.
     PickField* BoltHoles(const std::function<bool()>& inHoles);
     PickField* BoltBodies(const PickField* face);
+    void TakeFaceOfSketch(PickField* face, const QComboBox* sketch);
     void FindBodiesBehind(PickField* bodies, const HolePlaceInputs& at, const std::function<bool()>& inHoles);
     /// Turns the choices of the panel into one joint for each face with heads, while `inHoles` says so.
     void ReadBoltHoles(const PickField* holes, const PickField* face, std::function<bool()> inHoles);
