@@ -1,5 +1,6 @@
 #include "spark3d/services/automation/model_api.hpp"
 
+#include "check_collisions.hpp"
 #include "feature_schema.hpp"
 #include "list_geometry.hpp"
 #include "request_checks.hpp"
@@ -416,6 +417,18 @@ std::vector<Entry> MakeEntries() {
         {{"cross_section", "Cuts through a body with a plane, and gives the area and the outlines of the cut. It shows walls, hollows and depths",
           Schema({{"body", body}, {"plane", {{"type", "string"}, {"enum", {"XY", "XZ", "YZ"}}, {"description", "Plane to cut along. Leave it out when you give a normal"}}}, {"offset", {{"type", "number"}, {"description", "Distance of the cut from the origin, along Z, Y or X"}}}, {"origin", point}, {"normal", point}})},
          CrossSection},
+        {{"check_collisions",
+          "Finds bodies that take the same room, and by how much. With joint, it turns or slides that joint or constraint from one value to another "
+          "and checks every step, while the document stays as it is. Overlaps that are shorter than a step can be missed. Without bodies, it checks all of them",
+          Schema({{"bodies", texts},
+                  {"gap", {{"type", "number"}, {"description", "Without joint: also lists bodies that are closer than this, in mm"}}},
+                  {"touching", {{"type", "boolean"}, {"description", "Without joint: also lists bodies that only touch"}}},
+                  {"joint", Text("Joint or constraint that moves the parts, by ID or name")},
+                  {"value", {{"type", "string"}, {"enum", {"angleDeg", "offset"}}, {"description", "What moves, for a joint that can turn and slide"}}},
+                  {"from", {{"type", "number"}, {"description", "Degrees or mm. Left out, the limit of the joint, or 0 degrees"}}},
+                  {"to", {{"type", "number"}, {"description", "Degrees or mm. Left out, the limit of the joint, or 360 degrees"}}},
+                  {"steps", {{"type", "integer"}, {"description", "24 when left out, and 360 at most"}}}})},
+         CheckCollisions},
         {{"compare", "Compares a rebuilt body with the original, where they are. Gives the match from 0 to 1, and where material is missing or too much",
           Schema({{"original", Text("Body ID or name")}, {"rebuilt", Text("Body ID or name")}}, {"original", "rebuilt"})},
          Compare},

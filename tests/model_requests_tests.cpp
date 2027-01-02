@@ -104,6 +104,45 @@ TEST_F(ModelRequestsTest, ASliderMovesOutOfItsFace) {
     EXPECT_NEAR(Do("list_bodies")[1]["box"]["min"][0].get<double>(), -15.0, 1.0e-4);
 }
 
+TEST_F(ModelRequestsTest, CollisionsAreFoundWhereThePartsAre) {
+    PlaceTwoParts();
+    const auto found = Do("check_collisions");
+    ASSERT_EQ(found["overlaps"].size(), 1U);
+    EXPECT_EQ(found["overlaps"][0]["names"], json({"One", "Two"}));
+    EXPECT_NEAR(found["overlaps"][0]["volume"].get<double>(), 8000.0, 0.1);
+    EXPECT_TRUE(Says(Fails("check_collisions", {{"bodies", {"One"}}}), "two bodies"));
+
+    session.Undo();
+    AddBox("Near", 23.0);
+    EXPECT_TRUE(Do("check_collisions")["overlaps"].empty());
+    EXPECT_FALSE(Do("check_collisions", {{"gap", 2}}).contains("tooClose"));
+    EXPECT_NEAR(Do("check_collisions", {{"gap", 5}})["tooClose"][0]["distance"].get<double>(), 3.0, 1.0e-3);
+}
+
+TEST_F(ModelRequestsTest, CollisionsAreFoundWhileAJointMoves) {
+    PlaceTwoParts();
+    Do("add_feature", {{"type", "Constraint"}, {"name", "Guide"}, {"kind", "Slider"}, {"asBuilt", true}, {"body", "Two"}, {"toolBody", "One"}, {"toolFace", "left"}});
+    EXPECT_TRUE(Says(Fails("check_collisions", {{"joint", "Guide"}}), "from and to"));
+    EXPECT_TRUE(Says(Fails("check_collisions", {{"joint", "One"}, {"from", 0}, {"to", 1}}), "no angle or offset"));
+    const auto before = session.ContentId();
+    const auto found = Do("check_collisions", {{"joint", "Guide"}, {"from", -40}, {"to", 40}, {"steps", 16}});
+    EXPECT_EQ(session.ContentId(), before);
+    EXPECT_EQ(found["positions"], 17);
+    ASSERT_EQ(found["overlaps"].size(), 1U);
+    const auto& clash = found["overlaps"][0];
+    EXPECT_NEAR(clash["largestVolume"].get<double>(), 8000.0, 0.1);
+    EXPECT_NEAR(clash["largestAt"].get<double>(), 0.0, 1.0e-6);
+    EXPECT_EQ(clash["ranges"], json({{-15.0, 15.0}})) << "at 20 they only touch";
+
+    // A turned part moves from where it is, not from the origin: its corners leave the cube below it.
+    Do("remove_feature", {{"feature", "Guide"}});
+    Do("add_feature", {{"type", "Constraint"}, {"name", "Hinge"}, {"kind", "Rotational"}, {"asBuilt", true}, {"body", "Two"}, {"toolBody", "One"}, {"toolFace", "top"}});
+    Do("change_feature", {{"feature", "Hinge"}, {"angleDeg", 30}});
+    const auto turned = Do("check_collisions", {{"joint", "Hinge"}, {"from", 45}, {"to", 90}, {"steps", 1}});
+    EXPECT_NEAR(turned["overlaps"][0]["largestVolume"].get<double>(), 8000.0, 0.5);
+    EXPECT_NEAR(turned["overlaps"][0]["largestAt"].get<double>(), 90.0, 1.0e-6);
+}
+
 TEST_F(ModelRequestsTest, UndoSaysWhatIsThere) {
     AddBox("One");
     AddBox("Two", 100.0);

@@ -14,6 +14,7 @@ All notable changes to **Spark Designer**, which was called SPARK3D until v0.8.0
 - **New Building and IFC files**: File, New and the Home page start a building in a document of its own, and **File > Open** opens IFC files from other BIM programs.
 - **Spark Build**: The Building tab and Spark Vault open buildings in Spark Build, a program of its own for buildings, and in Spark Assembler for work instructions. Spark Build uses the modules of Spark Designer, and both keep buildings in the same files.
 - **Workspace for buildings**: Workspace has the choice **Building**, which begins on the Building tab.
+- **Collisions for AI programs**: An AI program or a script can ask which parts take the same room and by how much, also at every step while a joint moves. The assembly stays as it is.
 - **Blueprint theme**: A third theme beside Light and Dark, in the blue of old blueprints. Sketches have white lines on blue. Choose it on the View tab or in Application Options. Spark Vault has it too.
 - **Model Based Definition**: The model can now take the place of a drawing.
   - **Annotation views** keep the camera, a section and some of the annotations under a name.

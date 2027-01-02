@@ -3001,6 +3001,7 @@ The assistant can also finish the job, for example "Save the plate, make an A3 d
 | Make a drawing with views, dimensions, hole notes, parts list, title block and general notes, and look at it | A drawing in a tab of its own |
 | Export the sheets of a drawing | PDF, DXF and DWG |
 
+- The assistant can look for parts that take the same room, also while a joint moves: "Turn the crank once and tell me what collides". The parts stay where they are. It checks a number of positions, so ask for more steps when a collision could be short.
 - A drawing shows the file of a model, so the model has to be saved first. The assistant makes it as [Automatic](#autoDrawingButton) does. Check the sizes before you use it, and change the drawing like any other.
 - One drawing can have several sheets, for example one for an assembly and one for each of its parts. A sheet can also show some of the bodies of one part, such as "one sheet for the left leg only". They are tabs below the drawing, and a PDF file has all of them.
 - Files go beside the open document, or into your Documents folder when it has no file yet. To let the assistant use another folder, click **Add...** in the AI Assistant window. The folders inside count too.

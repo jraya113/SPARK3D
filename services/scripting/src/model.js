@@ -132,6 +132,7 @@
         setParameter: (name, value) => { call("set_parameters", { values: { [name]: value } }); },
         setParameters: values => { call("set_parameters", { values: values }); },
         compare: (original, rebuilt) => call("compare", { original: original, rebuilt: rebuilt }),
+        checkCollisions: options => call("check_collisions", options || {}),
         crossSection: (body, place) => call("cross_section", Object.assign({ body: body }, place)),
         evaluate: formula => call("evaluate", { formula: String(formula) }),
 
