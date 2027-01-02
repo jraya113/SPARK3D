@@ -296,8 +296,15 @@ void AnnotationLayer::Color(Item& item) const {
         const bool isSelected = item.id == selected_ && selected_ != 0;
         item.weld->GetProperty()->SetColor(isSelected ? 0.95 : 0.85, isSelected ? 0.55 : 0.68, isSelected ? 0.15 : 0.36);
     }
-    const std::array<double, 3> color = item.id == selected_ && selected_ != 0 ? std::array{0.85, 0.35, 0.0} : std::array{0.05, 0.16, 0.42};
+    const std::array<double, 3> color = item.id == selected_ && selected_ != 0 ? std::array{0.85, 0.35, 0.0} : ink_;
     item.actor->GetProperty()->SetColor(color[0], color[1], color[2]);
+}
+
+void AnnotationLayer::SetInk(const std::array<double, 3>& ink) {
+    ink_ = ink;
+    for (auto& item : items_) {
+        Color(item);
+    }
 }
 
 void AnnotationLayer::Select(int id) {

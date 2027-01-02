@@ -199,6 +199,7 @@ AssemblyNode ReadXcafLabel(
     const TopLoc_Location& parentLoc,
     const opencascade::handle<XCAFDoc_ShapeTool>& shapeTool,
     std::vector<PartInFile>* parts = nullptr,
+    const WrittenMaterials* materials = nullptr,
     const std::optional<ColorRGBA>& inherited = std::nullopt) {
     AssemblyNode node;
     opencascade::handle<TDataStd_Name> nameAttr;
@@ -231,7 +232,7 @@ AssemblyNode ReadXcafLabel(
         node.hasColor = true;
         node.color = *color;
     }
-    ReadMaterialOfPart(refLabel, node);
+    ReadMaterialOfPart(refLabel, materials, node);
 
     auto readNamedData = [&](const TDF_Label& lbl) {
         opencascade::handle<TDataStd_NamedData> namedData;
@@ -270,7 +271,7 @@ AssemblyNode ReadXcafLabel(
         NCollection_Sequence<TDF_Label> components;
         shapeTool->GetComponents(refLabel, components);
         for (int i = 1; i <= components.Length(); ++i) {
-            auto child = ReadXcafLabel(components.Value(i), worldLoc, shapeTool, parts, color);
+            auto child = ReadXcafLabel(components.Value(i), worldLoc, shapeTool, parts, materials, color);
             if (child.children.empty() && (child.name.empty() || child.name == "SOLID" || child.name == "COMPOUND" || child.name == "SHELL")) {
                 child.name = node.name; // The file names only the product that the shape belongs to.
             }
@@ -516,8 +517,9 @@ kernel::Result<AssemblyDocument> IoPipeline::ImportStep(const std::filesystem::p
         AssemblyDocument doc;
         std::vector<PartInFile> parts;
         doc.name = process::PathToUtf8(path.stem());
+        const auto materials = ReadMaterials(reader.Reader().WS()->Model());
         for (int i = 1; i <= freeShapes.Length(); ++i) {
-            doc.roots.push_back(ReadXcafLabel(freeShapes.Value(i), TopLoc_Location(), shapeTool, &parts));
+            doc.roots.push_back(ReadXcafLabel(freeShapes.Value(i), TopLoc_Location(), shapeTool, &parts, &materials));
         }
         const auto densities = ReadDensities(reader.Reader().WS()->Model());
         for (auto& root : doc.roots) {

@@ -181,6 +181,10 @@ TEST_F(DefinitionChecks, QifHasDatumsFeaturesAndCharacteristics) {
     EXPECT_EQ(count("&lt;free&gt; of oil &amp; dust"), 2);
     EXPECT_EQ(count("<ExtentEnum>ALL_OVER</ExtentEnum>"), 1);
     EXPECT_EQ(count("<CompoundDatum n=\"2\">"), 1);
+    set.items[1].hidden = true; // B
+    const auto later = QifText(CharacteristicsOf(set, part), set, part, {{"Part Number", "P-1"}, {"Revision", "B"}}, "Plate");
+    const auto from = [](const std::string& all) { return all.substr(all.find("</QPId>")); }; // Each file has an ID of its own.
+    EXPECT_EQ(from(later), from(text)) << "A tolerance that is shown still names it";
     EXPECT_EQ(count("<ModelNumber>P-1</ModelNumber>"), 1);
 }
 
@@ -306,6 +310,9 @@ TEST_F(DefinitionChecks, PlacedPartsBringTheirAnnotations) {
     for (const auto& one : all) {
         ASSERT_EQ(one.set.items.size(), 2U) << "Without the hidden one";
         EXPECT_EQ(one.set.items[0].on[0].body, one.body);
+    }
+    for (const auto& one : ComponentAnnotations(assembly, true)) {
+        EXPECT_EQ(one.set.items.size(), 3U) << "Files for others have all";
     }
     const PartFeatures part(assembly);
     const auto near = [](const Vec3& a, const Vec3& b) { return std::hypot(a.x - b.x, a.y - b.y, a.z - b.z) < 1e-9; };

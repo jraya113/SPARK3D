@@ -5,6 +5,7 @@
 #include "document_exports.hpp"
 #include "spark3d/document/representations.hpp"
 #include "spark3d/mbd/annotation_views.hpp"
+#include "spark3d/mbd/hole_callout.hpp"
 #include "spark3d/mbd/step_annotations.hpp"
 #include "spark3d/mbd/step_views.hpp"
 #include "spark3d/mbd/weld_symbols.hpp"
@@ -156,7 +157,7 @@ ModelPage PageOf(const document::ICommandSession& session, const std::string& ti
         places = mbd::AddToFile(set.value, part, TextAsLines, drawn);
         faces.resize(drawn.annotations.size());
         for (const auto& [id, place] : places) {
-            faces[place] = FacesOf(*set.value.Find(id), session, page.parts);
+            faces[place] = FacesOf(mbd::OnEqualHoles(*set.value.Find(id), part), session, page.parts);
         }
     }
     auto onParts = mbd::ComponentAnnotations(session);

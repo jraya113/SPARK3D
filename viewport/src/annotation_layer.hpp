@@ -27,6 +27,7 @@ public:
     /// Turns the texts that would be mirrored or upside down for the camera. Call it before each picture.
     void FaceCamera();
     void Select(int id);
+    void SetInk(const std::array<double, 3>& ink);
     /// Welds end where the bodies are cut open.
     void SetCut(const Cut& cut);
     /// Leaves out the welds, or everything else.
@@ -66,6 +67,7 @@ private:
     vtkRenderer* renderer_;
     std::vector<Item> items_;
     int selected_ = 0;
+    std::array<double, 3> ink_{0.05, 0.16, 0.42};
     Cut cut_;
     bool othersShown_ = true;
     bool weldsShown_ = true;

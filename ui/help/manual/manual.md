@@ -3547,7 +3547,7 @@ Writes all about a hole as one size: its diameter, depth, counterbore, countersi
 Pick the wall of the hole. With a counterbore or countersink, pick the narrow wall. Everything comes from the model and changes with it. The tolerance that you choose is that of the diameter.
 
 - **With depth, counterbore, countersink and thread** writes more than the diameter. Without it, the callout is a plain size.
-- **For all equal holes** is on for a new callout, and puts the number of equal holes before it, such as `4X`.
+- **For all equal holes** is on for a new callout, and puts the number of equal holes before it, such as `4X`. A hole that gets another size later is no longer counted, and [Check Annotations](#checkAnnotationsButton) says so.
 - The [Inspection List](#inspectionListButton) has a line for the diameter and for each depth, counterbore, countersink and thread.
 - In a STEP file, other programs get the diameters, the depths of the hole and its counterbore, and the angle as sizes of their own, and the whole callout as text. The thread and its depth are only in the text, because the standard has no size for them.
 

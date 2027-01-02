@@ -242,7 +242,7 @@ std::map<int, std::size_t> AddToFile(const AnnotationSet& set, const PartFeature
         }
     }
     for (const auto& shown : Shown(set, part, true)) {
-        const auto& item = *set.Find(shown.id);
+        const auto item = OnEqualHoles(*set.Find(shown.id), part);
         StepAnnotation out;
         out.hasPlane = true;
         out.at = shown.at;

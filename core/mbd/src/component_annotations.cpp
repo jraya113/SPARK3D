@@ -80,7 +80,7 @@ AnnotationSet OnBody(AnnotationSet set, const document::ComponentPart& file, con
     return set;
 }
 
-std::vector<PartAnnotations> ComponentAnnotations(const document::ICommandSession& session) {
+std::vector<PartAnnotations> ComponentAnnotations(const document::ICommandSession& session, bool withHidden) {
     std::vector<PartAnnotations> out;
     const auto features = session.ListFeatures();
     if (std::none_of(features.begin(), features.end(), [](const auto& f) { return f.component && f.component->records.contains(kAnnotationsRecord); })) {
@@ -95,8 +95,8 @@ std::vector<PartAnnotations> ComponentAnnotations(const document::ICommandSessio
         }
         auto [known, isNew] = read.try_emplace(file);
         if (const auto record = file->records.find(kAnnotationsRecord); isNew && record != file->records.end()) {
-            if (auto own = Parse(record->second); own && own.value.shown) {
-                std::erase_if(own.value.items, [](const auto& item) { return item.hidden || !item.weld.empty(); });
+            if (auto own = Parse(record->second); own && (withHidden || own.value.shown)) {
+                std::erase_if(own.value.items, [&](const auto& item) { return (item.hidden && !withHidden) || !item.weld.empty(); });
                 known->second = std::move(own.value);
             }
         }

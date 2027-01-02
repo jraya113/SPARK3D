@@ -41,7 +41,7 @@ public:
         Gather();
         for (const auto& item : set_.items) {
             if (const auto* size = std::get_if<Size>(&item.content)) {
-                TakeSize(item, *size);
+                TakeSize(OnEqualHoles(item, part_), *size);
             } else if (const auto* sign = std::get_if<drawing::Sign>(&item.content)) {
                 TakeSign(item, *sign);
             }

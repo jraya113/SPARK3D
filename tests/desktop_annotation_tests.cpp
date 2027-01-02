@@ -153,6 +153,18 @@ TEST_F(DesktopAnnotationTest, CheckListsWhatIsWrong) {
     });
 }
 
+TEST_F(DesktopAnnotationTest, TheNextDatumIsOnlyAboutItsOwnFace) {
+    workspace.AttachViewport(new viewport::ViewportWidget);
+    AddOn("modelDatumButton", Face(body, {0, 0, -1}));
+    ClickAndUse(QStringLiteral("modelDatumButton"), [&](QDialog& panel) {
+        Select(Face(body, {-1, 0, 0}), true); // As a click in the view, which adds to what is selected
+        Accept(panel, {});
+    });
+    ASSERT_EQ(Set().items.size(), 2U) << refusal;
+    ASSERT_EQ(Set().items[1].on.size(), 1U);
+    EXPECT_EQ(Set().items[1].on[0].item, Face(body, {-1, 0, 0}));
+}
+
 TEST_F(DesktopAnnotationTest, SettingsAndHiding) {
     AddOn("modelDatumButton", Face(body, {0, 0, -1}));
     ClickAndAccept(QStringLiteral("annotationSettingsButton"), {{"general", 2}, {"textHeight", 5.0}});

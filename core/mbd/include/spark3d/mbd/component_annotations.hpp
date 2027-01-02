@@ -22,8 +22,8 @@ struct PartAnnotations {
     AnnotationSet set;
 };
 /// Of every body that is a placed part with annotations, in the order of the bodies. Without hidden ones, and without files
-/// that hide theirs.
-[[nodiscard]] std::vector<PartAnnotations> ComponentAnnotations(const document::ICommandSession& session);
+/// that hide theirs, unless `withHidden`: a file for others has all, as that of one part has.
+[[nodiscard]] std::vector<PartAnnotations> ComponentAnnotations(const document::ICommandSession& session, bool withHidden = false);
 
 /// What to draw for them. None of them can be picked, because they belong to other files.
 [[nodiscard]] std::vector<drawing::ModelAnnotation> ShownOnParts(const document::ICommandSession& session, const PartFeatures& part);

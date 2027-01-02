@@ -2,6 +2,7 @@
 
 #include "math.hpp"
 #include "spark3d/mbd/checks.hpp"
+#include "spark3d/mbd/hole_callout.hpp"
 
 #include <algorithm>
 #include <array>
@@ -99,10 +100,10 @@ public:
         : characteristics_(characteristics), set_(set), part_(part) {}
 
     std::string Run(const ProductData& product, const std::string& title) {
-        for (const auto& item : set_.items) {
+        for (const auto& item : set_.items) { // Also the hidden ones, because tolerances that are shown can name them
             const auto* sign = std::get_if<drawing::Sign>(&item.content);
             const auto* datum = sign ? std::get_if<drawing::Datum>(sign) : nullptr;
-            if (datum && !item.hidden && !item.on.empty() && !datums_.contains(datum->letter)) {
+            if (datum && !item.on.empty() && !datums_.contains(datum->letter)) {
                 AddDatum(datum->letter, FeatureOf(item.on.front()));
             }
         }
@@ -271,7 +272,7 @@ private:
         const int nominal = NewId();
         characteristicNominals_.push_back(
             Tag(kind + "CharacteristicNominal", nominal, Tag("CharacteristicDefinitionId", std::to_string(definition)) + target));
-        AddPlaces(one, *item, kind, nominal);
+        AddPlaces(one, OnEqualHoles(*item, part_), kind, nominal);
     }
 
     /// One to measure for each hole or face

@@ -2,6 +2,7 @@
 #include "spark3d/document/document_session.hpp"
 #include "spark3d/document/feature_params.hpp"
 #include "spark3d/mbd/characteristics.hpp"
+#include "spark3d/mbd/checks.hpp"
 #include "spark3d/mbd/control_check.hpp"
 #include "spark3d/mbd/hole_callout.hpp"
 #include "spark3d/mbd/qif_file.hpp"
@@ -113,6 +114,38 @@ TEST_F(HoleCallouts, SayDepthCounterboreAndEqualOnes) {
     EXPECT_EQ(std::get<Size>(saved.value.items[0].content), std::get<Size>(item.content));
     const auto shown = Shown(set, part);
     EXPECT_EQ(shown.size(), 1U);
+}
+
+TEST_F(HoleCallouts, HolesThatBecameDifferentAreNoLongerCounted) {
+    const std::map<std::string, double> bore{{"kind", kBore}, {"diameter", 6.0}, {"depth", 16.0}, {"headDiameter", 12.0}, {"headDepth", 6.0}};
+    const auto one = Drill(20, 20, bore);
+    const std::string first = session.ListFeatures().back().id;
+    Drill(60, 20, bore);
+    Write(one).also = EqualHoles(one, PartFeatures(session));
+    NumberCharacteristics(set);
+    EXPECT_EQ(Describe(set.items[0], PartFeatures(session)), "2X \u00d86 \u21a716 \u2334\u00d812 \u21a76");
+    const auto differing = [&]() {
+        const auto found = Check(set, PartFeatures(session));
+        return std::count_if(found.begin(), found.end(), [](const auto& each) { return each.text.find("no longer like this one") != std::string::npos; });
+    };
+    EXPECT_EQ(differing(), 0);
+
+    ASSERT_TRUE(session.SetParameter(first, "headDepth", 8.0).ok);
+    const PartFeatures part(session);
+    EXPECT_EQ(Describe(set.items[0], part), "\u00d86 \u21a716 \u2334\u00d812 \u21a78") << "The second still has 6";
+    const auto list = CharacteristicsOf(set, part);
+    EXPECT_TRUE(std::all_of(list.begin(), list.end(), [](const auto& each) { return each.places == 1; }));
+    const auto text = QifText(list, set, part, {}, "Holes");
+    EXPECT_EQ(text.find("1.1 (2)"), std::string::npos);
+    const auto other = Wall(60, 20);
+    const auto control = CheckControl(set, part);
+    const auto open = std::find_if(control.begin(), control.end(), [&](const auto& each) { return each.face == other; });
+    ASSERT_NE(open, control.end());
+    EXPECT_NE(open->control, Control::Fully) << "Nothing says its size any more";
+    EXPECT_EQ(differing(), 1);
+
+    ASSERT_TRUE(session.SetParameter(first, "headDepth", 6.0).ok);
+    EXPECT_EQ(Describe(set.items[0], PartFeatures(session)).substr(0, 2), "2X") << "They are equal again";
 }
 
 TEST_F(HoleCallouts, ListHasALineForEachThingToMeasure) {
