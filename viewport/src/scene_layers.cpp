@@ -37,17 +37,15 @@
 namespace spark3d::viewport {
 
 void ModelScene::Impl::AddLineActors() {
-    ColorSketches();
+    UseInks();
     sketchLines.actor->GetProperty()->SetLineWidth(2.5);
     trails.actor->GetProperty()->SetColor(0.52, 0.58, 0.64);
     trails.actor->GetProperty()->SetLineWidth(1.5);
-    previewLines.actor->GetProperty()->SetColor(0.08, 0.40, 0.85);
     previewLines.actor->GetProperty()->SetLineWidth(3.0);
     helperLines.actor->GetProperty()->SetColor(0.72, 0.43, 0.0);
     helperLines.actor->GetProperty()->SetLineWidth(1.5);
     chosenLines.actor->GetProperty()->SetColor(0.93, 0.45, 0.05);
     chosenLines.actor->GetProperty()->SetLineWidth(5.0);
-    guideDots.actor->GetProperty()->SetColor(0.08, 0.40, 0.85);
     guideDots.actor->GetProperty()->SetPointSize(8.0);
     chosenDots.actor->GetProperty()->SetColor(0.93, 0.45, 0.05);
     chosenDots.actor->GetProperty()->SetPointSize(11.0);
@@ -64,9 +62,13 @@ void ModelScene::Impl::AddLineActors() {
     standIn = std::make_unique<StandInLayer>(renderer);
 }
 
-void ModelScene::Impl::ColorSketches() {
+void ModelScene::Impl::UseInks() {
     const bool isPaper = style == SceneStyle::Paper || PartsOf(displayMode).paper;
-    sketchLines.actor->GetProperty()->SetColor(isPaper ? std::array{0.15, 0.39, 0.92}.data() : sketchColor.data());
+    SceneInks used = isPaper ? SceneInks{} : inks;
+    sketchLines.actor->GetProperty()->SetColor(used.sketch.data());
+    previewLines.actor->GetProperty()->SetColor(used.drawing.data());
+    guideDots.actor->GetProperty()->SetColor(used.drawing.data());
+    datums->SetInks(used);
 }
 
 void ModelScene::Impl::DrawSketches() {

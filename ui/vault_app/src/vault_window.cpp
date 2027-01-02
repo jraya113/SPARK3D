@@ -115,7 +115,7 @@ QWidget* VaultWindow::MakeProgramTab() {
     };
     auto* colors = desktop::MakeSmallButtons(this, {{QStringLiteral("lightThemeButton"), tr("Light"), QStringLiteral("light-theme"), theme(desktop::ThemeName::Light), {}},
                                                     {QStringLiteral("darkThemeButton"), tr("Dark"), QStringLiteral("dark-theme"), theme(desktop::ThemeName::Dark), {}},
-                                                    {QStringLiteral("navyThemeButton"), tr("Navy"), QStringLiteral("navy-theme"), theme(desktop::ThemeName::Navy), {}}});
+                                                    {QStringLiteral("blueprintThemeButton"), tr("Blueprint"), QStringLiteral("blueprint-theme"), theme(desktop::ThemeName::Blueprint), {}}});
     const auto choose = [this](Program program) {
         return [this, program]() { ChooseProgram(program); };
     };

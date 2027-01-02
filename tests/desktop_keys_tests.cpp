@@ -274,7 +274,7 @@ TEST_F(DesktopKeysTest, OptionsApplyAndAreKept) {
         window.accept();
     });
     const auto kept = LoadAppOptions();
-    EXPECT_EQ(kept.theme, ThemeName::Navy);
+    EXPECT_EQ(kept.theme, ThemeName::Blueprint);
     EXPECT_FALSE(kept.view.showCube);
     EXPECT_EQ(kept.recentFiles, 3);
     EXPECT_EQ(kept.selectOtherPause, 0);
@@ -284,7 +284,7 @@ TEST_F(DesktopKeysTest, OptionsApplyAndAreKept) {
         window.findChild<QComboBox*>(QStringLiteral("theme"))->setCurrentIndex(0);
         window.reject();
     });
-    EXPECT_EQ(LoadAppOptions().theme, ThemeName::Navy) << "Cancel changes nothing";
+    EXPECT_EQ(LoadAppOptions().theme, ThemeName::Blueprint) << "Cancel changes nothing";
 }
 
 TEST_F(DesktopKeysTest, DocumentSettingsChangeThisDocument) {

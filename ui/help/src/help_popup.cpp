@@ -325,20 +325,20 @@ void HelpPopup::HideWhenLeft() {
 
 void HelpPopup::UpdateColors() {
     const auto theme = icons::DesktopIconTheme();
-    const auto pick = [theme](const char* light, const char* dark, const char* navy) {
-        return QString::fromLatin1(theme == icons::IconTheme::DesktopNavy ? navy : theme == icons::IconTheme::DesktopDark ? dark
-                                                                                                                          : light);
+    const auto pick = [theme](const char* light, const char* dark, const char* blueprint) {
+        return QString::fromLatin1(theme == icons::IconTheme::DesktopBlueprint ? blueprint : theme == icons::IconTheme::DesktopDark ? dark
+                                                                                                                                    : light);
     };
     setStyleSheet(QStringLiteral("QFrame#helpPopup { background: %1; border: 1px solid %2; }"
                                  "QLabel { background: transparent; color: %3; font-size: %5px; border: none; }"
                                  "QLabel#helpTitle { font-size: %6px; }"
                                  "QLabel#helpShortcut, QLabel#helpNote { color: %4; }")
-                      .arg(pick("#ffffff", "#2e3642", "#091d3d"), pick("#9aa3ae", "#6d7a8c", "#2f5081"), pick("#2b2f36", "#f0f2f5", "#f2f7ff"),
+                      .arg(pick("#ffffff", "#2e3642", "#041468"), pick("#9aa3ae", "#6d7a8c", "#3f5fd0"), pick("#2b2f36", "#f0f2f5", "#f2f7ff"),
                            pick("#5b636e", "#b4bdc9", "#a9c3e6"))
                       .arg(Scaled(kTextPixels))
                       .arg(Scaled(kTextPixels + 1)));
     const QString link = QStringLiteral("<a href=\"%1\" style=\"color: %2\">%3</a>");
-    const QString color = pick("#0067a8", "#6cb2ff", "#7cc0f5");
+    const QString color = pick("#0067a8", "#6cb2ff", "#8fd0ff");
     link_->setText(link.arg(QStringLiteral("manual"), color, tr("Open in the manual")));
     ask_->setText(link.arg(QStringLiteral("ask"), color, tr("Ask")));
 }

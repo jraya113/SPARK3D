@@ -26,8 +26,6 @@ using document::DatumKind;
 using kernel::Vec3;
 using Rgb = std::array<double, 3>;
 
-constexpr Rgb kSelected{0.0, 0.47, 0.84};
-
 Vec3 Plus(const Vec3& a, const Vec3& b, double t) {
     return {a.x + b.x * t, a.y + b.y * t, a.z + b.z * t};
 }
@@ -42,11 +40,11 @@ bool IsOriginAxis(const document::Datum& datum) {
     return datum.kind == DatumKind::Axis && datum.id.starts_with("origin/");
 }
 
-/// Red, green and blue for X, Y and Z, as in the corner of the view.
-Rgb ColorOf(const document::Datum& datum) {
+Rgb ColorOf(const document::Datum& datum, const SceneInks& inks) {
     if (IsOriginAxis(datum)) {
         const Vec3& n = datum.place.normal;
-        return n.x > 0.5 ? Rgb{0.83, 0.13, 0.13} : n.y > 0.5 ? Rgb{0.10, 0.55, 0.15} : Rgb{0.12, 0.30, 0.85};
+        return n.x > 0.5 ? inks.axisX : n.y > 0.5 ? inks.axisY
+                                                  : inks.axisZ;
     }
     return datum.kind == DatumKind::Point ? Rgb{0.72, 0.42, 0.02} : Rgb{0.80, 0.50, 0.08};
 }
@@ -175,6 +173,11 @@ void DatumLayer::SetKinds(const ObjectVisibility& kinds) {
     Color();
 }
 
+void DatumLayer::SetInks(const SceneInks& inks) {
+    inks_ = inks;
+    Color();
+}
+
 void DatumLayer::Select(const std::string& id) {
     selected_ = Has(id) ? id : std::string();
     Color();
@@ -300,7 +303,7 @@ void DatumLayer::Color() {
     for (const auto& item : items_) {
         const bool isSelected = item.datum.id == selected_ || (preview_ && item.datum.id == preview_->id);
         const bool isHover = item.datum.id == hover_;
-        const Rgb color = isSelected || isHover ? kSelected : ColorOf(item.datum);
+        const Rgb color = isSelected || isHover ? inks_.chosen : ColorOf(item.datum, inks_);
         const int drawn = Draws(item) ? 1 : 0;
         item.border->SetVisibility(drawn);
         item.border->GetProperty()->SetColor(color[0], color[1], color[2]);

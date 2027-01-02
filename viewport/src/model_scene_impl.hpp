@@ -59,7 +59,7 @@ struct ModelScene::Impl : SceneState {
     std::unique_ptr<HandleLayer> handles;
 
     LineActor sketchLines;
-    std::array<double, 3> sketchColor{0.15, 0.39, 0.92};
+    SceneInks inks;
     LineActor previewLines; // Of a 3D sketch
     LineActor helperLines;
     LineActor chosenLines;
@@ -105,7 +105,7 @@ struct ModelScene::Impl : SceneState {
     bool originFramed = false; // Of a scene without bodies
 
     void AddLineActors();
-    void ColorSketches();
+    void UseInks();
     void DrawSketches();
     void ShowDatumLayer();
     /// Makes the planes and axes of the origin a little larger than the model.

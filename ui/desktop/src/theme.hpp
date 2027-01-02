@@ -6,10 +6,10 @@
 
 namespace spark3d::ui::desktop {
 
-/// The themes to choose from. Navy is a dark theme in the blue of old blueprints.
+/// The themes to choose from. Blueprint is a dark theme in the blue of old blueprints.
 enum class ThemeName { Light,
                        Dark,
-                       Navy };
+                       Blueprint };
 
 /// The colors of the desktop interface.
 struct Theme {
@@ -39,11 +39,19 @@ struct Theme {
     QColor cubeShade;    // The view cube, from its darkest side to its brightest
     QColor cubeLight;
     QColor compass;
+    QColor drawnInModel{0x14, 0x66, 0xd9};  // What is being drawn in the 3D view
+    QColor chosenDatum{0x00, 0x78, 0xd6};   // A plane or an axis that is selected
+    QColor axisX{0xd4, 0x21, 0x21};         // The axes in the 3D view
+    QColor axisY{0x1a, 0x8c, 0x26};
+    QColor axisZ{0x1f, 0x4d, 0xd9};
+    QColor cornerZ{0x00, 0x00, 0xff};       // Of the small axes in the corner of the view
+    QColor sketchAxisX{0xd9, 0x4a, 0x4a}; // The axes in an open sketch
+    QColor sketchAxisY{0x2e, 0x9e, 0x4f};
 };
 
 [[nodiscard]] const Theme& LightTheme();
 [[nodiscard]] const Theme& DarkTheme();
-[[nodiscard]] const Theme& NavyTheme();
+[[nodiscard]] const Theme& BlueprintTheme();
 
 /// The theme that the interface shows now.
 [[nodiscard]] const Theme& CurrentTheme();

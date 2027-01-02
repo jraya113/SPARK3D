@@ -195,7 +195,7 @@ OptionsWindow::OptionsWindow(const AppOptions& options, const QStringList& style
     save.Number("copyMinutes", tr("Every:"), tr(" minutes"), options_.copyMinutes, 1, 60);
 
     Page colors(tabs, tr("Colors"));
-    colors.Choice("theme", tr("Theme:"), {tr("Light"), tr("Dark"), tr("Navy")}, static_cast<int>(options_.theme),
+    colors.Choice("theme", tr("Theme:"), {tr("Light"), tr("Dark"), tr("Blueprint")}, static_cast<int>(options_.theme),
                   [this](int at) { options_.theme = static_cast<ThemeName>(at); });
 
     Page display(tabs, tr("Display"));

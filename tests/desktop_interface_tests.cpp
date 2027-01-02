@@ -240,20 +240,20 @@ TEST_F(DesktopInterfaceTest, ThemeIsRemembered) {
     EXPECT_GT(QApplication::palette().color(QPalette::Window).lightness(), dark.lightness());
 }
 
-TEST_F(DesktopInterfaceTest, NavyIsRememberedAndDrawsSketchesInWhite) {
+TEST_F(DesktopInterfaceTest, BlueprintIsRememberedAndDrawsSketchesInWhite) {
     using namespace spark3d::ui::desktop;
     namespace icons = spark3d::ui::icons;
-    Click(QStringLiteral("navyThemeButton"));
-    const QColor navy = QApplication::palette().color(QPalette::Window);
-    EXPECT_GT(navy.blue(), 2 * navy.red());
+    Click(QStringLiteral("blueprintThemeButton"));
+    const QColor blueprint = QApplication::palette().color(QPalette::Window);
+    EXPECT_GT(blueprint.blue(), 2 * blueprint.red());
     EXPECT_EQ(CurrentTheme().sketchFree, QColor(Qt::white));
     EXPECT_EQ(CurrentTheme().sketchHeld, QColor(Qt::white));
-    EXPECT_EQ(icons::DesktopIconTheme(), icons::IconTheme::DesktopNavy);
+    EXPECT_EQ(icons::DesktopIconTheme(), icons::IconTheme::DesktopBlueprint);
     EXPECT_TRUE(Settings().value(QStringLiteral("darkTheme")).toBool()) << "Older versions show their dark theme";
     {
         DocumentSession other;
         DesktopWorkspace next{other};
-        EXPECT_EQ(QApplication::palette().color(QPalette::Window), navy);
+        EXPECT_EQ(QApplication::palette().color(QPalette::Window), blueprint);
     }
     Settings().setValue(QStringLiteral("darkTheme"), false); // An older version went back to light.
     EXPECT_EQ(RememberedTheme(), ThemeName::Light);

@@ -9,7 +9,7 @@ enum class ThemeName;
 
 namespace spark3d::ui::vault_app {
 
-/// Light or dark, as chosen last, for tablets and phones. Navy is only for computers, and counts as dark here.
+/// Light or dark, as chosen last, for tablets and phones. Blueprint is only for computers, and counts as dark here.
 [[nodiscard]] bool WantsDark();
 void RememberDark(bool dark);
 

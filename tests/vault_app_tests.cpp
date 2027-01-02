@@ -512,8 +512,8 @@ TEST(OpenHandoverTest, AFileGoesToTheOpenWindow) {
 TEST_F(VaultAppTest, KeepsTheThemeOfSpark3d) {
     Button("darkThemeButton")->click();
     EXPECT_TRUE(spark3d::ui::desktop::Settings().value(QStringLiteral("darkTheme")).toBool());
-    Button("navyThemeButton")->click();
-    EXPECT_EQ(spark3d::ui::desktop::Settings().value(QStringLiteral("theme")).toString(), QStringLiteral("navy"));
+    Button("blueprintThemeButton")->click();
+    EXPECT_EQ(spark3d::ui::desktop::Settings().value(QStringLiteral("theme")).toString(), QStringLiteral("blueprint"));
     Button("lightThemeButton")->click();
     EXPECT_FALSE(spark3d::ui::desktop::Settings().value(QStringLiteral("darkTheme")).toBool());
 }

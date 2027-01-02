@@ -96,6 +96,31 @@ TEST_F(ModelSceneTest, ShowsDocumentBodiesAndFramesThem) {
     EXPECT_NEAR(scene_.Camera().focalPoint[0], 50.0, 1.0e-6);
 }
 
+TEST_F(ModelSceneTest, AxesTakeTheInksExceptOnPaper) {
+    using viewport::SceneInks;
+    scene_.SetDatums(document::ListDatums(session_));
+    const auto isDrawnIn = [this](const SceneInks::Ink& ink) {
+        auto* actors = renderer_->GetActors();
+        actors->InitTraversal();
+        while (auto* actor = actors->GetNextActor()) {
+            const double* color = actor->GetProperty()->GetColor();
+            if (color[0] == ink[0] && color[1] == ink[1] && color[2] == ink[2]) {
+                return true;
+            }
+        }
+        return false;
+    };
+    SceneInks inks;
+    inks.axisZ = {0.5, 0.75, 1.0};
+    EXPECT_TRUE(isDrawnIn(SceneInks{}.axisZ));
+    scene_.SetInks(inks);
+    EXPECT_TRUE(isDrawnIn(inks.axisZ));
+    EXPECT_FALSE(isDrawnIn(SceneInks{}.axisZ));
+    scene_.SetStyle(viewport::SceneStyle::Paper);
+    EXPECT_TRUE(isDrawnIn(SceneInks{}.axisZ));
+    EXPECT_FALSE(isDrawnIn(inks.axisZ));
+}
+
 TEST_F(ModelSceneTest, OriginPlanesAndAxesAreDrawnAndPicked) {
     scene_.Sync(CaptureBodies(session_)); // From 0 to 100, 60 and 40
     const auto framed = scene_.Camera();

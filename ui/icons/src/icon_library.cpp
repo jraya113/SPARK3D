@@ -29,29 +29,29 @@ const QString kFolder = QStringLiteral(":/spark3d/ui/icons/svg");
 struct ThemeColor {
     const char* light;
     const char* desktopDark;
-    const char* desktopNavy;
+    const char* desktopBlueprint;
     const char* tabletLight;
     const char* tabletDark;
 };
 
 constexpr std::array kColors{
     ThemeColor{"#1f2a37", "#dfe7f0", "#f2f7ff", "#1c2733", "#f2f5f9"}, // Outline
-    ThemeColor{"#eaf3fc", "#6d88a5", "#4f7fbf", "#ffffff", "#465363"}, // Solid, top
-    ThemeColor{"#bcd7f0", "#4e6883", "#35629f", "#f1f4f8", "#36414f"}, // Solid, front
-    ThemeColor{"#8db6dd", "#384e66", "#1f4377", "#e0e6ee", "#29323e"}, // Solid, side
+    ThemeColor{"#eaf3fc", "#6d88a5", "#4f78e0", "#ffffff", "#465363"}, // Solid, top
+    ThemeColor{"#bcd7f0", "#4e6883", "#3556c4", "#f1f4f8", "#36414f"}, // Solid, front
+    ThemeColor{"#8db6dd", "#384e66", "#1f3a9e", "#e0e6ee", "#29323e"}, // Solid, side
     ThemeColor{"#1565d8", "#6cb2ff", "#8fd0ff", "#0a6cff", "#5aa7ff"}, // Result of the command, line
     ThemeColor{"#8cc2fa", "#8fc7ff", "#d2ecff", "#d3e5ff", "#7fbcff"}, // Result of the command, top
-    ThemeColor{"#4a94ea", "#4397f0", "#8cc9f7", "#a9ccff", "#3d8ef0"}, // Result of the command, front
-    ThemeColor{"#2a72c8", "#2a70bd", "#5a9fdc", "#7fb2ff", "#2a6fc4"}, // Result of the command, side
-    ThemeColor{"#cfe4fb", "#2b4f78", "#2a5a9c", "#e3efff", "#2a4668"}, // Result of the command, flat area
+    ThemeColor{"#4a94ea", "#4397f0", "#8cb9f7", "#a9ccff", "#3d8ef0"}, // Result of the command, front
+    ThemeColor{"#2a72c8", "#2a70bd", "#5a8cf0", "#7fb2ff", "#2a6fc4"}, // Result of the command, side
+    ThemeColor{"#cfe4fb", "#2b4f78", "#2a4fc0", "#e3efff", "#2a4668"}, // Result of the command, flat area
     ThemeColor{"#d32f2f", "#ff7a70", "#ff8f84", "#e0433a", "#ff7a70"}, // Removed, line
     ThemeColor{"#f7b9b4", "#7d3b3b", "#7a4560", "#fde3e1", "#6b3636"}, // Removed, area
     ThemeColor{"#b86e00", "#f5b942", "#c3dcfb", "#6b7785", "#a9b4c1"}, // Plane, axis or folder, line
-    ThemeColor{"#ffd77a", "#7a5a1c", "#3d6eae", "#eef1f5", "#3a4452"}, // Plane, axis or folder, area
+    ThemeColor{"#ffd77a", "#7a5a1c", "#3d62d0", "#eef1f5", "#3a4452"}, // Plane, axis or folder, area
     ThemeColor{"#23863a", "#5fd07a", "#7fe3b0", "#0a6cff", "#5aa7ff"}, // Accepted
     ThemeColor{"#8593a3", "#9aa9b9", "#a3bfe2", "#93a0ae", "#93a0ae"}, // Helper line
-    ThemeColor{"#16202b", "#10161d", "#050f22", "#1c2733", "#0b1016"}, // Depth of a hole
-    ThemeColor{"#ffffff", "#222c38", "#0c2246", "#ffffff", "#1c2530"}, // Paper, and gaps between lines
+    ThemeColor{"#16202b", "#10161d", "#040b3a", "#1c2733", "#0b1016"}, // Depth of a hole
+    ThemeColor{"#ffffff", "#222c38", "#041468", "#ffffff", "#1c2530"}, // Paper, and gaps between lines
 };
 
 /// Other names for a drawing.
@@ -99,10 +99,10 @@ QByteArray ThemedSvg(const QString& name, IconTheme theme, int pixels) {
             std::find_if(kColors.begin(), kColors.end(), [color](const ThemeColor& c) { return color == c.light; });
         if (match != kColors.end()) {
             svg.replace(at, kColorLength,
-                        theme == IconTheme::DesktopDark   ? match->desktopDark
-                        : theme == IconTheme::DesktopNavy ? match->desktopNavy
-                        : theme == IconTheme::TabletLight ? match->tabletLight
-                                                          : match->tabletDark);
+                        theme == IconTheme::DesktopDark        ? match->desktopDark
+                        : theme == IconTheme::DesktopBlueprint ? match->desktopBlueprint
+                        : theme == IconTheme::TabletLight      ? match->tabletLight
+                                                               : match->tabletDark);
         }
     }
     return svg;
@@ -210,7 +210,7 @@ QStringList ThemeColors() {
 IconTheme ThemeFromName(const QString& name) {
     static const QHash<QString, IconTheme> kThemes{
         {QStringLiteral("desktop-dark"), IconTheme::DesktopDark},
-        {QStringLiteral("desktop-navy"), IconTheme::DesktopNavy},
+        {QStringLiteral("desktop-blueprint"), IconTheme::DesktopBlueprint},
         {QStringLiteral("tablet-light"), IconTheme::TabletLight},
         {QStringLiteral("tablet-dark"), IconTheme::TabletDark},
     };

@@ -173,7 +173,7 @@ Shows Spark Vault in dark colors, which are easier on the eyes in a dark room.
 
 Spark Vault remembers the choice. Spark Designer on the same computer has the same colors after its next start.
 
-#### Navy {#navyThemeButton icon=navy-theme}
+#### Blueprint {#blueprintThemeButton icon=blueprint-theme}
 
 Shows Spark Vault in the blue of old blueprints.
 

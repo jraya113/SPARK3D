@@ -36,6 +36,7 @@ public:
     void SetOriginVisible(bool on);
     /// Leaves whole kinds of them out, except the selected one and those to choose from.
     void SetKinds(const ObjectVisibility& kinds);
+    void SetInks(const SceneInks& inks);
     void Select(const std::string& id);
     bool SetHover(const std::string& id);
     [[nodiscard]] const std::string& Selected() const noexcept { return selected_; }
@@ -80,6 +81,7 @@ private:
     bool visible_ = true;
     bool originVisible_ = true;
     ObjectVisibility kinds_;
+    SceneInks inks_;
     std::string selected_;
     std::string hover_;
 };

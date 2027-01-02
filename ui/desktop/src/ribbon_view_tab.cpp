@@ -214,7 +214,7 @@ void DesktopWorkspace::BuildViewTab() {
              {tr("Theme"),
               {MakeSmallButtons(this, {{QStringLiteral("lightThemeButton"), tr("Light"), QStringLiteral("light-theme"), theme(ThemeName::Light), {}},
                                        {QStringLiteral("darkThemeButton"), tr("Dark"), QStringLiteral("dark-theme"), theme(ThemeName::Dark), {}},
-                                       {QStringLiteral("navyThemeButton"), tr("Navy"), QStringLiteral("navy-theme"), theme(ThemeName::Navy), {}}})}},
+                                       {QStringLiteral("blueprintThemeButton"), tr("Blueprint"), QStringLiteral("blueprint-theme"), theme(ThemeName::Blueprint), {}}})}},
              {tr("Options"),
               {large({QStringLiteral("workspaceButton"), tr("Workspace"), QStringLiteral("workspace-preset"), {}, tr("Chooses which tabs and commands the ribbon shows")}),
                reverse}}}),

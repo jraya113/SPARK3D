@@ -236,8 +236,8 @@ public:
     [[nodiscard]] std::optional<kernel::Vec3> PointInMiddle() const;
     /// The colors behind the model, at the top and at the bottom of the view.
     void SetBackground(const QColor& top, const QColor& bottom);
-    /// The color of finished sketches. On paper they stay blue.
-    void SetSketchColor(const QColor& color);
+    /// The colors of sketches, planes and axes, which have to stand out from the background.
+    void SetInks(const SceneInks& inks);
 
     /// Zooms while the model stays put under a point given in widget pixels from the top left.
     void ZoomAt(double x, double y, double factor);

@@ -23,6 +23,7 @@
 #include "render_settings.hpp"
 #include "ribbon_builder.hpp"
 #include "rocket_tab.hpp"
+#include "scene_inks.hpp"
 #include "section_tool.hpp"
 #include "server_question.hpp"
 #include "settings.hpp"
@@ -282,7 +283,7 @@ void DesktopWorkspace::ApplyTheme(ThemeName name) {
     RefreshThemedIcons(this);
     if (viewport_ && viewport_->parentWidget() == viewportHost_) {
         viewport_->SetBackground(theme.canvasTop, theme.canvasBottom);
-        viewport_->SetSketchColor(theme.sketchInModel);
+        viewport_->SetInks(InksOf(theme));
     }
     if (inSketch_) {
         ribbon_->tabBar()->setTabTextColor(sketchTabIndex_, theme.sketchTab);
@@ -309,7 +310,7 @@ void DesktopWorkspace::AttachViewport(viewport::ViewportWidget* vp) {
     options_.reset(); // The View tab changes some of them too.
     UseOptions();
     viewport_->SetBackground(CurrentTheme().canvasTop, CurrentTheme().canvasBottom);
-    viewport_->SetSketchColor(CurrentTheme().sketchInModel);
+    viewport_->SetInks(InksOf(CurrentTheme()));
     if (inSketch_) {
         ShowSketchCanvas(true);
     }
@@ -369,7 +370,7 @@ void DesktopWorkspace::ReleaseViewport() {
     viewport_->SetReverseZoom(false);
     viewport_->SetSelectionFilter(viewport::SelectionFilter::FacesAndEdges);
     viewport_->SetBackground(QColor(0xad, 0xc2, 0xdb), QColor(0xed, 0xf2, 0xfa));
-    viewport_->SetSketchColor(LightTheme().sketchInModel);
+    viewport_->SetInks({});
     filterChoice_->setCurrentIndex(0);
 }
 

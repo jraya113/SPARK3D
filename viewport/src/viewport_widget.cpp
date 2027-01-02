@@ -8,6 +8,7 @@
 #include <vtkInteractorStyleTrackballCamera.h>
 #include <vtkNew.h>
 #include <vtkOrientationMarkerWidget.h>
+#include <vtkProperty.h>
 #include <vtkRenderer.h>
 #include <vtkScalarBarActor.h>
 #include <vtkSmartPointer.h>
@@ -271,8 +272,13 @@ void ViewportWidget::SetBackground(const QColor& top, const QColor& bottom) {
     RefreshView();
 }
 
-void ViewportWidget::SetSketchColor(const QColor& color) {
-    impl_->scene->SetSketchColor({color.redF(), color.greenF(), color.blueF()});
+void ViewportWidget::SetInks(const SceneInks& inks) {
+    impl_->scene->SetInks(inks);
+    if (auto* axes = impl_->axesWidget ? vtkAxesActor::SafeDownCast(impl_->axesWidget->GetOrientationMarker()) : nullptr) {
+        for (vtkProperty* part : {axes->GetZAxisShaftProperty(), axes->GetZAxisTipProperty()}) {
+            part->SetColor(inks.cornerZ[0], inks.cornerZ[1], inks.cornerZ[2]);
+        }
+    }
     RefreshView();
 }
 

@@ -1195,7 +1195,7 @@ Shows the desktop layout in dark colors.
 
 Spark Designer remembers the choice.
 
-#### Navy {#navyThemeButton icon=navy-theme}
+#### Blueprint {#blueprintThemeButton icon=blueprint-theme}
 
 Shows the desktop layout in the blue of old blueprints, with white lines in sketches.
 
