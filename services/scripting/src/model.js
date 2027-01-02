@@ -82,7 +82,10 @@
         cylinder: (radius, height, more) => add(Object.assign({ type: "Cylinder", radius: radius, height: height }, more)),
         sphere: (radius, more) => add(Object.assign({ type: "Sphere", radius: radius }, more)),
         // On "XY", "XZ" or "YZ", on a face or on a work plane.
-        sketch: (on, shapes, more) => {
+        sketch: (on, shapes, more, ...rest) => {
+            if (rest.length > 0 || (more && more.kind !== undefined)) {
+                throw new Error("Several shapes go into one list: model.sketch(on, [shape, shape], {name: ...})");
+            }
             const place = on instanceof Face ? { face: on } : on instanceof Feature ? { reference: on } : { plane: on };
             return add(Object.assign({ type: "Sketch", shapes: list(shapes) }, place, more));
         },

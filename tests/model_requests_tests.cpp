@@ -40,6 +40,31 @@ protected:
     }
     static bool Says(const std::string& text, const char* part) { return text.find(part) != std::string::npos; }
 
+    /// The cubes One, which is grounded, and Two, in the same place.
+    void PlaceTwoParts() {
+        // Only parts from a file can move.
+        const auto path = std::filesystem::temp_directory_path() / "spark3d_joint_request.spark3d";
+        {
+            DocumentSession part;
+            FeatureNode box;
+            box.type = FeatureType::Box;
+            box.parameters = {{param::kDx, 20.0}, {param::kDy, 20.0}, {param::kDz, 20.0}};
+            EXPECT_TRUE(part.AddFeature(box).ok);
+            EXPECT_TRUE(SaveDocument(part.ExportState(), path).ok);
+        }
+        ComponentLibrary library;
+        for (const char* name : {"One", "Two"}) {
+            FeatureNode placed;
+            placed.type = FeatureType::Component;
+            placed.name = name;
+            placed.componentFile = ComponentFileName(path);
+            placed.component = library.Load(placed.componentFile);
+            placed.parameters[param::kGrounded] = std::string(name) == "One" ? 1.0 : 0.0;
+            EXPECT_TRUE(session.AddFeature(placed).ok);
+        }
+        std::filesystem::remove(path);
+    }
+
     DocumentSession session;
     ModelApi api{session};
 };
@@ -53,27 +78,7 @@ TEST_F(ModelRequestsTest, AConstraintIsAnsweredWithItsOwnId) {
 }
 
 TEST_F(ModelRequestsTest, AJointStaysWhereARequestTurnsIt) {
-    // Only parts from a file can move.
-    const auto path = std::filesystem::temp_directory_path() / "spark3d_joint_request.spark3d";
-    {
-        DocumentSession part;
-        FeatureNode box;
-        box.type = FeatureType::Box;
-        box.parameters = {{param::kDx, 20.0}, {param::kDy, 20.0}, {param::kDz, 20.0}};
-        ASSERT_TRUE(part.AddFeature(box).ok);
-        ASSERT_TRUE(SaveDocument(part.ExportState(), path).ok);
-    }
-    ComponentLibrary library;
-    for (const char* name : {"One", "Two"}) {
-        FeatureNode placed;
-        placed.type = FeatureType::Component;
-        placed.name = name;
-        placed.componentFile = ComponentFileName(path);
-        placed.component = library.Load(placed.componentFile);
-        placed.parameters[param::kGrounded] = std::string(name) == "One" ? 1.0 : 0.0;
-        ASSERT_TRUE(session.AddFeature(placed).ok);
-    }
-    std::filesystem::remove(path);
+    PlaceTwoParts();
     Do("add_feature", {{"type", "Constraint"}, {"name", "Hinge"}, {"kind", "Rotational"}, {"body", "Two"}, {"face", "left"}, {"toolBody", "One"}, {"toolFace", "right"}, {"angleDeg", 0}});
     const auto held = [&]() { const auto& sizes = session.ListFeatures().back().parameters; return sizes.contains("driven") && sizes.at("driven") != 0.0; };
     EXPECT_FALSE(held()) << "0 is where it is anyway";
@@ -84,6 +89,34 @@ TEST_F(ModelRequestsTest, AJointStaysWhereARequestTurnsIt) {
     EXPECT_FALSE(Do("change_feature", {{"feature", "Hinge"}, {"angleDeg", 40}}).contains("notes")) << "said once";
     Do("change_feature", {{"feature", "Hinge"}, {"angleDeg", 50}, {"driven", false}});
     EXPECT_FALSE(held()) << "what the request says counts";
+}
+
+TEST_F(ModelRequestsTest, ASliderMovesOutOfItsFace) {
+    PlaceTwoParts();
+    json guide{{"type", "Constraint"}, {"name", "Guide"}, {"kind", "Slider"}, {"asBuilt", true}, {"body", "Two"}, {"toolBody", "One"}};
+    // The face has this ID in the part, and another one in the assembly.
+    guide["toolFace"] = "body_1/face/0";
+    EXPECT_TRUE(Says(Fails("add_feature", guide), "list_faces"));
+    guide["toolFace"] = "left";
+    Do("add_feature", guide);
+    const auto moved = Do("change_feature", {{"feature", "Guide"}, {"offset", 15}});
+    EXPECT_EQ(moved["feature"], session.ListFeatures().back().id) << "not the first part, which is built again too";
+    EXPECT_NEAR(Do("list_bodies")[1]["box"]["min"][0].get<double>(), -15.0, 1.0e-4);
+}
+
+TEST_F(ModelRequestsTest, UndoSaysWhatIsThere) {
+    AddBox("One");
+    AddBox("Two", 100.0);
+    auto now = Do("undo");
+    EXPECT_EQ(now["bodies"].size(), 1U);
+    EXPECT_EQ(now["features"], 1);
+    EXPECT_EQ(now["lastFeature"], "One");
+    now = Do("redo");
+    EXPECT_EQ(now["bodies"].size(), 2U);
+    Do("undo");
+    now = Do("undo");
+    EXPECT_TRUE(now["bodies"].empty());
+    EXPECT_FALSE(now.contains("lastFeature"));
 }
 
 TEST_F(ModelRequestsTest, PlacesInASketchFollowTheirFormulas) {

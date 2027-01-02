@@ -269,8 +269,8 @@ void AssistantConnection::AddTools(services::mcp::McpServer& server) {
                     "Runs a script in JavaScript that builds or changes the part, as one step for undo. Use it for many features at once and for "
                     "calculations. print() writes to the answer. Example: const s = model.sketch(\"XY\", {kind: \"rectangle\", center: [0, 0], width: 60, "
                     "height: 40}); const plate = model.extrude(s, 5, {name: \"Plate\"}).body; model.hole(plate.face(\"top\"), 6, {at: [10, 0, 5], depth: 4}); "
-                    "model.fillet(plate.edges(e => e.kind === \"line\" && e.start[2] !== e.end[2]), 3); print(plate.volume). model.add({type: ...}) takes the "
-                    "fields of add_feature. When the script fails, the part stays as it was",
+                    "model.fillet(plate.edges(e => e.kind === \"line\" && e.start[2] !== e.end[2]), 3); print(plate.volume). A sketch with several shapes takes them as a list: "
+                    "model.sketch(\"XY\", [{kind: ...}, {kind: ...}]). model.add({type: ...}) takes the fields of add_feature. When the script fails, the part stays as it was",
                     kScriptSchema, true, [this](const std::string& arguments) { return RunScript(Parse(arguments)["script"].toString(), {}, "Script"); }});
 #ifdef SPARK3D_HAS_RECOGNITION
     server.AddTool({"find_features",

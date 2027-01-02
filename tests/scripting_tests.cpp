@@ -61,6 +61,20 @@ TEST_F(ScriptTest, BuildsAPart) {
     EXPECT_EQ(session.ListFeatures().size(), 5u);
 }
 
+TEST_F(ScriptTest, SeveralShapesOfASketchGoIntoOneList) {
+    for (const char* script : {R"(model.sketch("XY", { kind: "circle", center: [0, 0], diameter: 9 }, { kind: "circle", center: [0, 0], diameter: 5 });)",
+                               R"(const c = d => ({ kind: "circle", center: [0, 0], diameter: d }); model.sketch("XY", c(9), c(7), c(5));)"}) {
+        const auto result = Run(script);
+        EXPECT_FALSE(result.ok);
+        EXPECT_TRUE(result.error.contains("one list")) << result.error.toStdString();
+    }
+    const auto right = Run(R"(
+        const c = d => ({ kind: "circle", center: [0, 0], diameter: d });
+        model.extrude(model.sketch("XY", [c(9), c(5)], { name: "Ring" }), 2);
+    )");
+    EXPECT_TRUE(right.ok) << right.error.toStdString();
+}
+
 // What an AI assistant does with a part from a STEP file: it measures the shape, builds it again
 // beside the original and compares the two.
 TEST_F(ScriptTest, RebuildsAnImportedPartWithFeatures) {

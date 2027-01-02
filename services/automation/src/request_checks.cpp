@@ -181,6 +181,11 @@ std::vector<std::string> HoldWhereAsked(FeatureNode& f, const json& request, boo
 
 std::string WithRemedy(const std::string& error, const FeatureNode& f) {
     const auto says = [&](const char* text) { return error.find(text) != std::string::npos; };
+    if (f.type == FeatureType::Constraint && (says("The face is not in the part") || says("The edge is not in the part"))) {
+        return error +
+               ". In an assembly, IDs begin with the body of the assembly: a part's own body_1/face/feat_2/0 is "
+               "body_3/face/body_1/face/feat_2/0 when the part is body_3. list_faces and list_edges give them";
+    }
     if (!says("does not touch the body") && !says("Try the other direction")) {
         return error;
     }

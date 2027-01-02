@@ -242,7 +242,9 @@ json ChangeFeature(ICommandSession& session, const json& arguments) {
     auto result = session.UpdateFeature(f);
     result.error = WithRemedy(result.error, f);
     result.notes.insert(result.notes.end(), held.begin(), held.end());
-    return Done(result);
+    json j = Done(result);
+    j["feature"] = id; // In an assembly the first part is rebuilt too, and comes first.
+    return j;
 }
 
 json RemoveFeature(ICommandSession& session, const json& arguments) {
@@ -295,12 +297,27 @@ json ActivateConfiguration(ICommandSession& session, const json& arguments) {
     return Done(session.ActivateConfiguration(TextOf(arguments, "name")));
 }
 
+/// What the part consists of after a step back or forward, because the step itself names nothing.
+json WhatIsThere(const CommandResult& result, const ICommandSession& session) {
+    json j = Done(result);
+    j["bodies"] = json::array();
+    for (const auto& body : session.ListBodies()) {
+        j["bodies"].push_back(body.id);
+    }
+    const auto features = session.ListFeatures();
+    j["features"] = features.size();
+    if (!features.empty()) {
+        j["lastFeature"] = features.back().name;
+    }
+    return j;
+}
+
 json Undo(ICommandSession& session, const json&) {
-    return Done(session.Undo());
+    return WhatIsThere(session.Undo(), session);
 }
 
 json Redo(ICommandSession& session, const json&) {
-    return Done(session.Redo());
+    return WhatIsThere(session.Redo(), session);
 }
 
 struct Entry {
@@ -411,13 +428,13 @@ std::vector<Entry> MakeEntries() {
         {{"suppress_feature", "Leaves a feature out of the part, or brings it back with suppressed: false",
           Schema({{"feature", feature}, {"suppressed", {{"type", "boolean"}}}}, {"feature"}), true},
          Suppress},
-        {{"set_parameters", "Adds or changes parameters of the part, by name. A value is a number or a formula",
+        {{"set_parameters", "Adds or changes parameters of the part, by name. A value is a number or a formula. Answers with the bodies that were built again, which are none when nothing uses the parameters",
           Schema({{"values", {{"type", "object"}, {"properties", json::object()}, {"required", json::array()}}}}, {"values"}), true},
          SetParameters},
         {{"remove_parameter", "Deletes a parameter that no formula uses", Schema({{"name", text}}, {"name"}), true}, RemoveParameter},
         {{"list_configurations", "The versions of the part in its table of sizes", Schema(json::object())}, ListConfigurations},
         {{"activate_configuration", "Changes the part to another version from its table of sizes", Schema({{"name", text}}, {"name"}), true}, ActivateConfiguration},
-        {{"undo", "Takes back the last change", Schema(json::object()), true}, Undo},
+        {{"undo", "Takes back the last change. Answers with the bodies and the last feature that are there now", Schema(json::object()), true}, Undo},
         {{"redo", "Repeats the change that was taken back", Schema(json::object()), true}, Redo},
     };
 }
