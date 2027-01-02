@@ -183,9 +183,9 @@ void StackModel::Impl::AddGeometricOn(Graph& g, const Layer& layer, const Annota
             exact.nominal = At(g, *node).at - At(g, *datum).at;
             exact.name = (layer.own ? std::string() : NameOf(layer.prefix) + ": ") + "exact distance " + Number(std::abs(exact.nominal)) + " from " + letter->first;
             exact.on = {on, face};
-            const int from = ExactOf(g, *datum);
             const int to = ExactOf(g, *node);
-            Join(g, from, to, 1.5, AddStep(g, std::move(exact)));
+            // From the datum as it is, because it may be off from datums of its own.
+            Join(g, *datum, to, 1.5, AddStep(g, std::move(exact)));
         }
     }
 }
@@ -231,10 +231,10 @@ void StackModel::Impl::JoinExact(Graph& g) {
             continue;
         }
         const int node = static_cast<int>(i);
-        if (g.nodes[i].isDatum) {
-            Join(g, node, exact, 0.0, -1);
-        } else if (g.nodes[i].geometric) {
+        if (g.nodes[i].geometric) {
             Join(g, exact, node, 1.0, AddStep(g, *g.nodes[i].geometric));
+        } else if (g.nodes[i].isDatum) {
+            Join(g, node, exact, 0.0, -1);
         } else {
             Contributor step;
             step.kind = Kind::Geometric;

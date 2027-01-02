@@ -267,6 +267,22 @@ TEST_F(StackUps, OneToleranceForSeveralHolesCountsForEach) {
     EXPECT_TRUE(result.notes.empty());
 }
 
+TEST_F(StackUps, DatumWithAToleranceOfItsOwn) {
+    const auto body = Plate();
+    const auto left = Face(body, {-1, 0, 0});
+    const auto hole = Round(body);
+    Write({left}, drawing::Sign{drawing::Datum{"A"}});
+    Write({hole}, drawing::Sign{drawing::Datum{"B"}});
+    drawing::GeometricTolerance position;
+    position.diameter = true;
+    position.value = "0.2";
+    position.datums = {"A"};
+    Write({hole}, drawing::Sign{position});
+    const auto result = Solve(left, hole);
+    ASSERT_EQ(result.problem, "");
+    EXPECT_NEAR(result.highest - result.nominal, 0.1, 1e-6);
+}
+
 TEST_F(StackUps, PinInAHoleCanMove) {
     const auto plate = Plate();
     FeatureNode pin;

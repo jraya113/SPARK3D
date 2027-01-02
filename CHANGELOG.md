@@ -364,6 +364,7 @@ All notable changes to **Spark Designer**, which was called SPARK3D until v0.8.0
 ### Fixed
 - **Callouts of a counterbore or countersink** point at its outer rim. Before, the arrow ended inside the part.
 - **Tolerances for all equal holes**: a position tolerance can be about all holes that are alike, with `4X` above its frame. A tolerance stack-up counts the sizes and tolerances of every one of them. Suggest writes one tolerance for them instead of one for the first hole alone.
+- **Tolerance stack-ups and datums**: a datum that has a position or profile tolerance of its own now adds it to the chain. Before, the distance to it counted as exact, so the result was too narrow.
 - **STEP files follow the rules for annotations**: NIST's analyzer found texts on sizes, missing names and a wrong distance in saved views, which other programs can refuse. Angles are now written in degrees, so that other programs show 90° instead of 1.57, and the depths of a hole callout are sizes that they can read. Files from earlier versions open as before.
 - **New parts in the Building and Sheet Metal workspaces** begin on the Building tab and on the Sheet Metal tab.
 - **Start 2D Sketch in the command search** starts a sketch. Before, the search said that it works only in a sketch.
