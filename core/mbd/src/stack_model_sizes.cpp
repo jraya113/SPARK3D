@@ -8,7 +8,6 @@
 #include <algorithm>
 #include <cmath>
 #include <cstddef>
-#include <cstring>
 #include <map>
 #include <optional>
 #include <set>
@@ -137,11 +136,25 @@ std::optional<Limits> StackModel::Impl::DiameterLimits(const Reference& referenc
     return std::nullopt;
 }
 
-void StackModel::Impl::AddGeometricOn(Graph& g, const Layer& layer, const Annotation& item, const drawing::GeometricTolerance& tolerance,
-                                      const Reference& face, const std::map<std::string, std::vector<Reference>>& datums) const {
+std::optional<Zone> StackModel::Impl::ZoneOf(const drawing::GeometricTolerance& tolerance, const Reference& face) const {
     const auto value = ToleranceValue(tolerance.value, part.Unit());
+    if (!value) {
+        return std::nullopt;
+    }
+    const Feature* feature = part.Find(face);
+    if (tolerance.value.find("(M)") != std::string::npos && feature && feature->shape == Shape::Cylinder) {
+        if (const auto limits = DiameterLimits(face, *feature)) {
+            return Zone{*value + limits->Width(), true}; // What a hole gains when it is larger than its smallest size
+        }
+    }
+    return Zone{*value, false};
+}
+
+void StackModel::Impl::AddGeometricOn(Graph& g, const Layer& layer, const Annotation& item, const drawing::GeometricTolerance& tolerance,
+                                      const Reference& face, const DatumFaces& datums) const {
+    const auto zone = ZoneOf(tolerance, face);
     const auto node = NodeOf(g, face);
-    if (!value || !node) {
+    if (!zone || !node) {
         return;
     }
     Contributor step;
@@ -150,15 +163,8 @@ void StackModel::Impl::AddGeometricOn(Graph& g, const Layer& layer, const Annota
     step.name = TextOf(layer, item);
     step.annotation = layer.own ? item.id : 0;
     step.on = {face};
-    double zone = *value;
-    const Feature* feature = part.Find(face);
-    if (tolerance.value.find("(M)") != std::string::npos && feature && feature->shape == Shape::Cylinder) {
-        if (const auto limits = DiameterLimits(face, *feature)) {
-            zone += limits->Width(); // What a hole gains when it is larger than its smallest size
-            step.name += " and what the size of the hole adds to it";
-        }
-    }
-    step.limits = {0.5 * zone, -0.5 * zone};
+    step.name += zone->isLarger ? " and what the size of the hole adds to it" : "";
+    step.limits = {0.5 * zone->width, -0.5 * zone->width};
     auto& known = At(g, *node).geometric;
     if (!known || known->limits.Width() < step.limits.Width()) {
         known = std::move(step);
@@ -184,12 +190,22 @@ void StackModel::Impl::AddGeometricOn(Graph& g, const Layer& layer, const Annota
     }
 }
 
-void StackModel::Impl::AddGeometric(Graph& g, const Layer& layer) const {
-    std::map<std::string, std::vector<Reference>> datums;
+DatumFaces StackModel::Impl::DatumsOf(const Layer& layer) {
+    DatumFaces out;
     for (const auto& item : layer.set.items) {
         const auto* sign = std::get_if<drawing::Sign>(&item.content);
         if (const auto* datum = sign && item.on.size() == 1 ? std::get_if<drawing::Datum>(sign) : nullptr) {
-            datums[datum->letter].push_back(item.on[0]);
+            out[datum->letter].push_back(item.on[0]);
+        }
+    }
+    return out;
+}
+
+void StackModel::Impl::AddGeometric(Graph& g, const Layer& layer) const {
+    const auto datums = DatumsOf(layer);
+    for (const auto& item : layer.set.items) { // In the order of the annotations, which decides between chains of one length
+        const auto* sign = std::get_if<drawing::Sign>(&item.content);
+        if (sign && item.on.size() == 1 && std::holds_alternative<drawing::Datum>(*sign)) {
             if (const auto node = NodeOf(g, item.on[0])) {
                 At(g, *node).isDatum = true;
             }
@@ -268,6 +284,22 @@ void StackModel::Impl::AddContacts(Graph& g) const {
     }
 }
 
+std::optional<Fit> StackModel::Impl::FitOf(const Face& hole, const Face& shaft) const {
+    const Feature& pin = *shaft.feature;
+    if (pin.shape != Shape::Cylinder || pin.inside || shaft.reference.body == hole.reference.body || !Parallel(pin.direction, hole.feature->direction)) {
+        return std::nullopt;
+    }
+    const double play = 2.0 * (hole.feature->radius - pin.radius);
+    const bool fits = play > -0.02 * pin.radius - kSamePlace && play < std::max(0.2 * pin.radius, 2.0);
+    if (!fits || FromAxis(pin.point, hole.feature->point, hole.feature->direction) > kSamePlace ||
+        !Meet(part, hole.reference, shaft.reference, 0.5 * std::abs(play) + kSamePlace)) {
+        return std::nullopt;
+    }
+    const auto holeLimits = DiameterLimits(hole.reference, *hole.feature);
+    const auto pinLimits = DiameterLimits(shaft.reference, pin);
+    return Fit{std::max(0.0, play + (holeLimits ? holeLimits->upper : 0.0) - (pinLimits ? pinLimits->lower : 0.0)), !holeLimits || !pinLimits};
+}
+
 void StackModel::Impl::AddClearances(Graph& g) const {
     std::set<std::pair<int, int>> done;
     for (const auto& hole : faces) {
@@ -275,33 +307,19 @@ void StackModel::Impl::AddClearances(Graph& g) const {
             continue;
         }
         for (const auto& shaft : faces) {
-            const Feature& pin = *shaft.feature;
-            if (pin.shape != Shape::Cylinder || pin.inside || shaft.reference.body == hole.reference.body || !Parallel(pin.direction, hole.feature->direction)) {
+            const auto fit = FitOf(hole, shaft);
+            if (!fit || !done.insert({*NodeOf(g, hole.reference), *NodeOf(g, shaft.reference)}).second) {
                 continue;
             }
-            const double play = 2.0 * (hole.feature->radius - pin.radius);
-            const bool fits = play > -0.02 * pin.radius - kSamePlace && play < std::max(0.2 * pin.radius, 2.0);
-            if (!fits || FromAxis(pin.point, hole.feature->point, hole.feature->direction) > kSamePlace) {
-                continue;
-            }
-            const int first = *NodeOf(g, hole.reference);
-            const int second = *NodeOf(g, shaft.reference);
-            if (done.contains({first, second}) || !Meet(part, hole.reference, shaft.reference, 0.5 * std::abs(play) + kSamePlace)) {
-                continue;
-            }
-            done.insert({first, second});
-            const auto holeLimits = DiameterLimits(hole.reference, *hole.feature);
-            const auto pinLimits = DiameterLimits(shaft.reference, pin);
-            const double most = play + (holeLimits ? holeLimits->upper : 0.0) - (pinLimits ? pinLimits->lower : 0.0);
             Contributor step;
             step.kind = Kind::Clearance;
             step.key = "play:" + hole.reference.item + ":" + shaft.reference.item;
             step.name = "Play of " + NameOf(shaft.reference.body) + " in " + NameOf(hole.reference.body);
             step.on = {hole.reference, shaft.reference};
-            step.limits = {std::max(0.0, 0.5 * most), -std::max(0.0, 0.5 * most)};
+            step.limits = {0.5 * fit->most, -0.5 * fit->most};
             step.spread = Spread::Even;
-            step.open = !holeLimits || !pinLimits;
-            Join(g, first, second, 3.0, AddStep(g, std::move(step)));
+            step.open = fit->open;
+            Join(g, *NodeOf(g, hole.reference), *NodeOf(g, shaft.reference), 3.0, AddStep(g, std::move(step)));
         }
     }
 }

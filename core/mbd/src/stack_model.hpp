@@ -6,7 +6,6 @@
 #include "spark3d/mbd/stack_up.hpp"
 
 #include <cstddef>
-#include <cstring>
 #include <map>
 #include <optional>
 #include <string>
@@ -69,6 +68,24 @@ struct Graph {
     std::map<std::string, int> hubs; // One for each body, joined to all its nodes
 };
 
+/// The faces and edges that the letters of the datums stand for
+using DatumFaces = std::map<std::string, std::vector<Reference>>;
+
+/// A shaft that sits in a hole
+struct Fit {
+    double most = 0.0; // The largest play of the diameters
+    bool open = false; // One of the diameters has no tolerance
+};
+
+/// Where a geometric tolerance allows a face to be
+struct Zone {
+    double width = 0.0;
+    bool isLarger = false; // By what the size of a hole adds to it
+};
+
+/// Works out the results from the chain.
+void WorkOut(const StackUp& stack, StackResult& out);
+
 struct StackModel::Impl {
     const PartFeatures& part;
     std::vector<Layer> layers;
@@ -81,8 +98,6 @@ struct StackModel::Impl {
         : part(features) {}
 
     void Read(const document::ICommandSession& session, const AnnotationSet& set);
-
-    /// The same annotations on the faces that the part has in the assembly.
 
     [[nodiscard]] std::string NameOf(const std::string& body) const;
     [[nodiscard]] std::string KeyOf(const Layer& layer, const Annotation& item) const {
@@ -111,15 +126,19 @@ struct StackModel::Impl {
     /// Limits of the diameter of a round face.
     [[nodiscard]] std::optional<Limits> DiameterLimits(const Reference& reference, const Feature& feature) const;
 
+    [[nodiscard]] std::optional<Zone> ZoneOf(const drawing::GeometricTolerance& tolerance, const Reference& face) const;
     void AddGeometric(Graph& g, const Layer& layer) const;
     /// The same for one of the faces that the tolerance is about
     void AddGeometricOn(Graph& g, const Layer& layer, const Annotation& item, const drawing::GeometricTolerance& tolerance, const Reference& face,
-                        const std::map<std::string, std::vector<Reference>>& datums) const;
+                        const DatumFaces& datums) const;
+    static DatumFaces DatumsOf(const Layer& layer);
 
     static void JoinExact(Graph& g);
 
     void AddContacts(Graph& g) const;
 
+    /// Nothing when the shaft does not sit in the hole.
+    [[nodiscard]] std::optional<Fit> FitOf(const Face& hole, const Face& shaft) const;
     void AddClearances(Graph& g) const;
 
     Graph& GraphFor(const Vec3& way) const;
