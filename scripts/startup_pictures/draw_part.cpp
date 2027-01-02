@@ -31,6 +31,7 @@ const std::map<std::string, startup_pictures::Bodies (*)()>& Parts() {
     static const std::map<std::string, startup_pictures::Bodies (*)()> kParts{
         {"turbo-wheel", startup_pictures::TurboWheel},
         {"gearbox", startup_pictures::Gearbox},
+        {"house", startup_pictures::House},
         {"drone", startup_pictures::Drone},
         {"radial-engine", startup_pictures::RadialEngine},
         {"rocket-engine", startup_pictures::RocketEngine},
